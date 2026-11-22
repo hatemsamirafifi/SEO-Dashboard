@@ -49,14 +49,14 @@ function buildPlanForMode(
   >();
   const localKeywords = preview.keywords.map((k) => {
     const identity = normalizeKeywordIdentity(k.keyword);
+    if (k.mappedRemoteKeywordId && k.mappingStatus) {
+      mappings.set(k.trackingKeywordId, {
+        remoteKeywordId: k.mappedRemoteKeywordId,
+        status: k.mappingStatus,
+      });
+    }
     if (k.remoteKeywordId) {
       byIdentity.set(identity, { id: k.remoteKeywordId, keyword: k.keyword });
-      if (k.mappedLocally) {
-        mappings.set(k.trackingKeywordId, {
-          remoteKeywordId: k.remoteKeywordId,
-          status: k.mappingStatus ?? "synced",
-        });
-      }
       for (const [engineId, member] of Object.entries(k.engineMembership)) {
         if (!member) continue;
         const engineKey = Number(engineId);
@@ -117,6 +117,8 @@ export function SeRankingSelectiveSyncModal({
 
   const previewQuery = useQuery({
     queryKey: ["seRankingSelectiveSyncPreview", projectId, configId, scopeKey],
+    // The same selection can have different assignments or remote availability.
+    staleTime: 0,
     queryFn: () =>
       previewSeRankingSelectiveSync({
         data: {
@@ -129,7 +131,10 @@ export function SeRankingSelectiveSyncModal({
       }),
   });
 
-  const preview = previewQuery.data;
+  const preview =
+    previewQuery.isFetching || previewQuery.isError
+      ? undefined
+      : previewQuery.data;
   const plan = useMemo(
     () => (preview ? buildPlanForMode(preview, engineMode) : null),
     [preview, engineMode],
@@ -247,7 +252,7 @@ export function SeRankingSelectiveSyncModal({
           </button>
         </div>
 
-        {previewQuery.isPending && (
+        {(previewQuery.isPending || previewQuery.isFetching) && (
           <div className="flex items-center gap-2 text-sm text-base-content/60 py-8 justify-center">
             <Loader2 className="size-4 animate-spin" />
             Reading remote project state…

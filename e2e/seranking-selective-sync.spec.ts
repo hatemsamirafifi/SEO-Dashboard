@@ -8,7 +8,7 @@ const missing = "أرضيات ملاعب بادل";
 const unselected = "ملاعب تنس خارجية";
 
 test.use({ viewport: { width: 1512, height: 982 } });
-test.setTimeout(120_000);
+test.describe.configure({ timeout: 120_000 });
 
 function row(page: Page, keyword: string) {
   return page.getByRole("row").filter({ hasText: keyword });
@@ -51,20 +51,41 @@ async function openSelectedPreview(page: Page, action: Locator) {
 test("preview reads the linked project and supports explicit all-missing review", async ({
   page,
 }, testInfo) => {
+  const previewRequests: string[] = [];
+  page.on("request", (request) => {
+    const body = request.postData();
+    if (
+      request.method() === "POST" &&
+      body?.includes("428239c7-eed4-4d30-82ea-c3133db4682f") &&
+      body.includes("a47f201a-3f5e-43d8-841e-4ca02cb2c828")
+    ) {
+      previewRequests.push(request.url());
+    }
+  });
+
   const action = await selectKeywords(page);
   await page.screenshot({
     path: testInfo.outputPath("rank-tracking-bulk-action.png"),
     animations: "disabled",
   });
   const modal = await openSelectedPreview(page, action);
+  await expect.soft(stat(modal, "Already mapped")).toContainText("1");
   await expect(stat(modal, "Missing Desktop")).toContainText("1");
   await expect(stat(modal, "Missing Mobile")).toContainText("1");
+  await expect(stat(modal, "Est. added capacity")).toContainText("2");
   await modal.getByRole("button", { name: "Both", exact: true }).click();
   await expect(stat(modal, "Missing Mobile")).toContainText("2");
+  await expect(stat(modal, "Est. added capacity")).toContainText("3");
+  await expect.soft(stat(modal, "Already mapped")).toContainText("1");
   await page.screenshot({
     path: testInfo.outputPath("rank-tracking-sync-confirmation.png"),
     animations: "disabled",
   });
+  await modal.getByRole("button", { name: "Cancel" }).click();
+
+  await openSelectedPreview(page, action);
+  expect.soft(previewRequests).toHaveLength(2);
+  await expect(stat(modal, "Est. added capacity")).toContainText("2");
   await modal.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByTitle("More actions", { exact: true }).click();

@@ -450,6 +450,7 @@ describe("Selective SE Ranking sync — preview", () => {
       expect(preview.keywords[0]).toMatchObject({
         remoteKeywordId: "r1",
         mappedLocally: false,
+        mappedRemoteKeywordId: "stale",
       });
       expect(preview.approvedKeywordIds).toEqual(["one", "two"]);
       expect(h.store.mappingWrites).toEqual([]);

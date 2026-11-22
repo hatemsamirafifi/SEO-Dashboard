@@ -39,6 +39,7 @@ export interface SeRankingSelectiveSyncPreviewKeyword {
   /** Verified engine membership per remote site engine id. */
   engineMembership: Record<string, boolean>;
   mappedLocally: boolean;
+  mappedRemoteKeywordId: string | null;
   mappingStatus: string | null;
 }
 
@@ -198,6 +199,7 @@ export async function previewSelectiveSeRankingSync(
         mappedLocally: Boolean(
           remote && mapping && mapping.remoteKeywordId === remote.id,
         ),
+        mappedRemoteKeywordId: mapping?.remoteKeywordId ?? null,
         mappingStatus: mapping?.status ?? null,
       };
     },
