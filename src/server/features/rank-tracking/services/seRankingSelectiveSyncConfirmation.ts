@@ -188,7 +188,8 @@ async function executeConfirmedSync(input: {
     throw classifyProjectApiError(
       new AppError(
         "TRANSIENT_UPSTREAM",
-        "SE Ranking keyword inventory could not be read; nothing was uploaded.",
+        initialRead.accessFailure ??
+          "SE Ranking keyword inventory could not be read; nothing was uploaded.",
       ),
       "keyword_sync",
     );

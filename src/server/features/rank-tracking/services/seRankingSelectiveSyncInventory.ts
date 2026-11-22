@@ -1,3 +1,4 @@
+import { SeRankingError } from "@/server/lib/seranking/errors";
 import type { SeRankingProjectKeyword } from "@/server/lib/seranking";
 import {
   computeSelectiveSyncPlan,
@@ -16,6 +17,7 @@ import type {
 
 export interface RemoteInventoryRead {
   inventory: SeRankingSelectiveSyncInventory;
+  accessFailure: string | null;
   /** All remote site engine ids, or null when the engine listing failed. */
   siteEngineIds: number[] | null;
   fullKeywordRecords: Map<string, SeRankingProjectKeyword>;
@@ -40,12 +42,27 @@ function readEngineMembers(
   return ids;
 }
 
+function getSiteAccessFailure(error: unknown, siteId: number): string | null {
+  if (!(error instanceof SeRankingError)) return null;
+  switch (error.upstreamStatus) {
+    case 401:
+      return "SE Ranking rejected the current credentials. Check them in Settings.";
+    case 403:
+      return `The current SE Ranking credentials cannot access site ${siteId}.`;
+    case 404:
+      return `SE Ranking site ${siteId} could not be found under the current credentials.`;
+    default:
+      return null;
+  }
+}
+
 export async function readRemoteInventory(
   transport: SelectiveSyncTransport,
   remoteSiteId: number,
 ): Promise<RemoteInventoryRead> {
   let fullKeywords: SeRankingProjectKeyword[] = [];
   let fullOk = true;
+  let accessFailure: string | null = null;
   try {
     fullKeywords = await transport.listKeywords(remoteSiteId);
     const identities = fullKeywords.map((k) =>
@@ -55,7 +72,8 @@ export async function readRemoteInventory(
       identities.every(Boolean) &&
       new Set(identities).size === fullKeywords.length &&
       new Set(fullKeywords.map((k) => k.id)).size === fullKeywords.length;
-  } catch {
+  } catch (error) {
+    accessFailure = getSiteAccessFailure(error, remoteSiteId);
     fullOk = false;
   }
 
@@ -68,8 +86,8 @@ export async function readRemoteInventory(
       new Set(ids).size === ids.length
         ? ids
         : null;
-  } catch {
-    siteEngineIds = null;
+  } catch (error) {
+    accessFailure ??= getSiteAccessFailure(error, remoteSiteId);
   }
 
   const engineMembership = new Map<number, Set<string>>();
@@ -109,8 +127,9 @@ export async function readRemoteInventory(
   }
 
   return {
+    accessFailure,
     inventory: {
-      status: fullOk ? "ok" : "unknown",
+      status: fullOk && !accessFailure ? "ok" : "unknown",
       byIdentity,
       engineMembership,
       enginesWithUnknownMembership,

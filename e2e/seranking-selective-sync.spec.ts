@@ -39,6 +39,8 @@ async function openSelectedPreview(page: Page, action: Locator) {
   const modal = page.getByRole("dialog");
   await expect(modal).toContainText("13188608", { timeout: 45_000 });
   await expect(modal).toContainText("Matchday Sports");
+  await expect(modal).toContainText("Desktop engine: 539194");
+  await expect(modal).toContainText("Mobile engine: 545914");
   await expect(stat(modal, "Selected keywords")).toContainText("2");
   await expect(stat(modal, "Already remote")).toContainText("1");
   await expect(stat(modal, "Missing remotely")).toContainText("1");

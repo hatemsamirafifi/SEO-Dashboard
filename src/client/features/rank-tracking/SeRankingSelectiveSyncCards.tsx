@@ -122,6 +122,10 @@ export function SyncPreview({
             SE Ranking site ID{" "}
             <span className="font-mono">{preview.remoteProject?.siteId}</span>
           </p>
+          <p className="text-xs text-base-content/55">
+            Desktop engine: {preview.engineBindings?.desktop ?? "Unbound"} ·
+            Mobile engine: {preview.engineBindings?.mobile ?? "Unbound"}
+          </p>
         </div>
       </div>
 
@@ -245,7 +249,9 @@ export function SyncPreview({
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <p className="text-xs text-base-content/55">
           {plan.counts.keywordsWithWork === 0
-            ? "Nothing to do — every keyword in this scope is fully synced."
+            ? plan.inventoryStatus === "ok"
+              ? "Nothing to do — every keyword in this scope is fully synced."
+              : "Remote keywords must be verified before confirmation."
             : blockedCount > 0
               ? `${blockedCount} keyword(s) cannot be safely modified (see Blocked results after sync).`
               : `This will upload missing keywords to SE Ranking. No rankings are rechecked.`}
@@ -259,20 +265,22 @@ export function SyncPreview({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm gap-1.5"
-            disabled={disabled}
-            onClick={onConfirm}
-            data-testid="seranking-sync-confirm"
-          >
-            {pending ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <CloudUpload className="size-3.5" />
-            )}
-            Confirm — Add Missing Keywords
-          </button>
+          {(!disabled || pending) && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm gap-1.5"
+              disabled={disabled}
+              onClick={onConfirm}
+              data-testid="seranking-sync-confirm"
+            >
+              {pending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="size-3.5" />
+              )}
+              Confirm — Add Missing Keywords
+            </button>
+          )}
         </div>
       </div>
     </div>

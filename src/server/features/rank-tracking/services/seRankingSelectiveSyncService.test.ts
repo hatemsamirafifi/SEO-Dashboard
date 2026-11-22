@@ -9,7 +9,11 @@ import {
   type SelectiveSyncTransport,
   type SeRankingSelectiveSyncDeps,
 } from "./seRankingSelectiveSyncService";
-import { SeRankingRateLimitError } from "@/server/lib/seranking/errors";
+import {
+  SeRankingAuthError,
+  SeRankingNotFoundError,
+  SeRankingRateLimitError,
+} from "@/server/lib/seranking/errors";
 import { AppError } from "@/server/lib/errors";
 import type { ProjectApiAccessReport } from "@/server/lib/seranking/projectAccess";
 import type {
@@ -33,6 +37,10 @@ interface HarnessOptions {
   configFound?: boolean;
   configDevices?: "desktop" | "mobile" | "both";
   accountActive?: boolean;
+  accountMismatch?: boolean;
+  bindingStatus?: string;
+  missingDevice?: "desktop" | "mobile";
+  providerReadError?: Error;
   projectBindingFound?: boolean;
   keywords?: Array<{ id: string; keyword: string }>;
   assignments?: Record<string, string[]>;
@@ -117,7 +125,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
         : {
             id: "binding-1",
             remoteSiteId: SITE_ID,
-            status: "connected",
+            status: options.bindingStatus ?? "connected",
             lastSuccessfulSync: "2026-11-20T00:00:00Z",
           };
     },
@@ -125,7 +133,10 @@ function makeHarness(options: HarnessOptions = {}): Harness {
       return [
         { trackingTargetId: "target-desktop", remoteSiteEngineId: DESKTOP },
         { trackingTargetId: "target-mobile", remoteSiteEngineId: MOBILE },
-      ];
+      ].filter(
+        (row) =>
+          row.trackingTargetId !== `target-${options.missingDevice ?? ""}`,
+      );
     },
     async getKeywordMappings() {
       return mappings.map((m) => ({ ...m }));
@@ -215,6 +226,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
     },
     async listKeywords() {
       calls.push({ method: "listKeywords", detail: "full" });
+      if (options.providerReadError) throw options.providerReadError;
       if (options.failFullListing) throw new Error("upstream read failure");
       return remote.map<SeRankingProjectKeyword>((k) => ({
         id: k.id,
@@ -297,11 +309,15 @@ function makeHarness(options: HarnessOptions = {}): Harness {
 
   const deps: SeRankingSelectiveSyncDeps = {
     store,
-    resolveAccount: async () => ({
-      status: options.accountActive === false ? "account_inactive" : "linked",
-      accountBindingId: "account-1",
-      apiKey: "test-key",
-    }),
+    resolveAccount: async () =>
+      options.accountMismatch
+        ? { status: "account_unmatched" }
+        : {
+            status:
+              options.accountActive === false ? "account_inactive" : "linked",
+            accountBindingId: "account-1",
+            apiKey: "test-key",
+          },
     makeTransport: () => transport,
   };
 
@@ -394,8 +410,116 @@ describe("Selective SE Ranking sync — preview", () => {
       h.deps,
     );
     expect(preview.linked).toBe(false);
-    expect(preview.reason).toContain("not linked");
+    expect(preview.reason).toContain("No remote site is linked");
   });
+
+  it.each(["connected", "syncing"])(
+    "reuses the %s binding for exactly two selected keywords",
+    async (bindingStatus) => {
+      const h = makeHarness({
+        bindingStatus,
+        keywords: [
+          { id: "one", keyword: "existing" },
+          { id: "two", keyword: "missing" },
+          { id: "outside", keyword: "unselected" },
+        ],
+        remote: [{ id: "r1", keyword: "existing", engines: [DESKTOP, MOBILE] }],
+        mappings: [
+          {
+            id: "old",
+            trackingKeywordId: "one",
+            remoteKeywordId: "stale",
+            status: "synced",
+            createdAt: "2026-11-01",
+          },
+        ],
+      });
+      const preview = await previewSelectiveSeRankingSync(
+        { ...BASE, keywordIds: ["one", "two"] },
+        h.deps,
+      );
+      expect(preview.remoteProject?.siteId).toBe(SITE_ID);
+      expect(preview.engineBindings).toMatchObject({
+        desktop: DESKTOP,
+        mobile: MOBILE,
+      });
+      expect(preview.keywords.map((row) => row.trackingKeywordId)).toEqual([
+        "one",
+        "two",
+      ]);
+      expect(preview.keywords[0]).toMatchObject({
+        remoteKeywordId: "r1",
+        mappedLocally: false,
+      });
+      expect(preview.approvedKeywordIds).toEqual(["one", "two"]);
+      expect(h.store.mappingWrites).toEqual([]);
+      expect(
+        h.transport.addKeywordsCalls + h.transport.updateKeywordCalls,
+      ).toBe(0);
+    },
+  );
+
+  it("requires a matching account before reading any bound site", async () => {
+    const h = makeHarness({ accountMismatch: true, bindingStatus: "syncing" });
+    const preview = await previewSelectiveSeRankingSync(
+      { ...BASE, keywordIds: ["one"] },
+      h.deps,
+    );
+    expect(preview).toMatchObject({ linked: false, approvedKeywordIds: [] });
+    expect(preview.reason).toContain("credentials do not match");
+    expect(h.transport.calls).toEqual([]);
+  });
+
+  it.each([
+    [new SeRankingNotFoundError(), "could not be found"],
+    [new SeRankingAuthError(undefined, 403), "cannot access"],
+  ])(
+    "blocks preview and confirmation when the linked site is inaccessible (%s)",
+    async (providerReadError, message) => {
+      const h = makeHarness({
+        bindingStatus: "syncing",
+        providerReadError,
+        keywords: [{ id: "one", keyword: "existing" }],
+      });
+      const scope = { ...BASE, keywordIds: ["one"] };
+      const preview = await previewSelectiveSeRankingSync(scope, h.deps);
+      expect(preview).toMatchObject({ linked: false, approvedKeywordIds: [] });
+      expect(preview.reason).toContain(message);
+      await expect(
+        confirmSelectiveSeRankingSync(
+          { ...scope, approvedKeywordIds: ["one"], engineMode: "both" },
+          h.deps,
+        ),
+      ).rejects.toMatchObject({ message: expect.stringContaining(message) });
+      expect(
+        h.transport.addKeywordsCalls + h.transport.updateKeywordCalls,
+      ).toBe(0);
+      expect(h.store.mappingWrites).toEqual([]);
+    },
+  );
+
+  it.each(["desktop", "mobile"] as const)(
+    "blocks both-device confirmation when the %s binding is missing",
+    async (missingDevice) => {
+      const h = makeHarness({
+        bindingStatus: "syncing",
+        missingDevice,
+        keywords: [{ id: "one", keyword: "missing" }],
+      });
+      const scope = { ...BASE, keywordIds: ["one"] };
+      const preview = await previewSelectiveSeRankingSync(scope, h.deps);
+      expect(preview.engineBindings?.[missingDevice]).toBeNull();
+      expect(preview.approvedKeywordIds).toEqual([]);
+      const result = await confirmSelectiveSeRankingSync(
+        { ...scope, approvedKeywordIds: ["one"], engineMode: "both" },
+        h.deps,
+      );
+      expect(result.blocked).toHaveLength(1);
+      expect(
+        h.transport.addKeywordsCalls + h.transport.updateKeywordCalls,
+      ).toBe(0);
+    },
+  );
 
   it("fails closed with unknown statuses when the inventory cannot be read", async () => {
     const h = makeHarness({

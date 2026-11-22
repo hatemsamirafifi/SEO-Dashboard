@@ -122,6 +122,7 @@ export interface SelectiveSyncTransport {
 
 export type SelectiveSyncAccountResolution =
   | { status: "unconfigured" }
+  | { status: "account_unmatched" }
   | { status: "account_inactive" }
   | {
       status: "linked";
@@ -250,7 +251,8 @@ async function productionResolveAccount(
     organizationId,
     fingerprint,
   );
-  if (!account || account.status !== "active") {
+  if (!account) return { status: "account_unmatched" };
+  if (account.status !== "active") {
     return { status: "account_inactive" };
   }
   return {
@@ -317,7 +319,12 @@ export async function resolveContext(params: {
   | {
       linked: false;
       config: SelectiveSyncConfig;
-      reason: "unconfigured" | "account_inactive" | "not_linked";
+      reason:
+        | "unconfigured"
+        | "account_unmatched"
+        | "account_inactive"
+        | "not_linked"
+        | "binding_inactive";
     }
   | ({ linked: true } & SelectiveSyncContext)
 > {
@@ -333,22 +340,20 @@ export async function resolveContext(params: {
     params.organizationId,
     params.projectId,
   );
-  if (account.status === "unconfigured") {
-    return { linked: false, config, reason: "unconfigured" };
-  }
-  if (account.status === "account_inactive") {
-    return { linked: false, config, reason: "account_inactive" };
+  if (account.status !== "linked") {
+    return { linked: false, config, reason: account.status };
   }
 
   const projectBinding = await params.deps.store.getProjectBinding(
     params.projectId,
     account.accountBindingId,
   );
-  if (
-    !projectBinding ||
-    !["connected", "failed"].includes(projectBinding.status)
-  ) {
+  if (!projectBinding) {
     return { linked: false, config, reason: "not_linked" };
+  }
+  // Bulk sync can leave this lifecycle state on a valid, already bound site.
+  if (!["connected", "syncing", "failed"].includes(projectBinding.status)) {
+    return { linked: false, config, reason: "binding_inactive" };
   }
 
   const [engineBindingRows, targets, mappingRows] = await Promise.all([
@@ -400,9 +405,13 @@ export function notLinkedMessage(reason: string): string {
   switch (reason) {
     case "unconfigured":
       return "SE Ranking is not configured for this project";
+    case "account_unmatched":
+      return "The current SE Ranking credentials do not match a saved account binding. Check the project credentials in Settings.";
     case "account_inactive":
       return "The SE Ranking account for this project is not active";
+    case "binding_inactive":
+      return "The saved SE Ranking project binding is inactive or requires account reconciliation. Review it in Settings.";
     default:
-      return "This project is not linked to a SE Ranking project yet. Run the initial project sync first.";
+      return "No remote site is linked to this OpenSEO project under the current SE Ranking account.";
   }
 }

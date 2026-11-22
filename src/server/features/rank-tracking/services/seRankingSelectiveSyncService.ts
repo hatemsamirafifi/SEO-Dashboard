@@ -150,7 +150,11 @@ export async function previewSelectiveSeRankingSync(
       classified instanceof AppError &&
       classified.code === "UNAUTHENTICATED"
     ) {
-      throw classified;
+      return {
+        ...baseResponse,
+        reason:
+          "SE Ranking rejected the current credentials. Check them in Settings.",
+      };
     }
     quotaWarnings.push(
       `SE Ranking quota could not be verified: ${classified.message}`,
@@ -161,6 +165,10 @@ export async function previewSelectiveSeRankingSync(
     transport,
     projectBinding.remoteSiteId,
   );
+
+  if (read.accessFailure) {
+    return { ...baseResponse, reason: read.accessFailure };
+  }
 
   const plan = buildPlan(scopedKeywords, read, resolved, "assignments");
 
@@ -212,7 +220,10 @@ export async function previewSelectiveSeRankingSync(
 
   return {
     linked: true,
-    reason: null,
+    reason:
+      read.inventory.status === "ok"
+        ? null
+        : "SE Ranking could not verify the remote keyword inventory. Try previewing again.",
     selectedCount: scopedKeywords.length,
     remoteProject: {
       siteId: projectBinding.remoteSiteId,

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -208,6 +209,7 @@ export function SeRankingSelectiveSyncModal({
 
   const confirmDisabled =
     !plan ||
+    previewQuery.isError ||
     approvedKeywordIds.length === 0 ||
     confirmMutation.isPending ||
     previewQuery.isFetching;
@@ -264,12 +266,19 @@ export function SeRankingSelectiveSyncModal({
           </div>
         )}
 
-        {preview && !preview.linked && (
+        {preview?.reason && (
           <div className="alert alert-warning text-sm">
             <AlertTriangle className="size-4 shrink-0" />
-            <span>
-              {preview.reason ?? "This project is not linked to SE Ranking."}
-            </span>
+            <span>{preview.reason}</span>
+            {!preview.linked && (
+              <Link
+                to="/p/$projectId/settings"
+                params={{ projectId }}
+                className="btn btn-outline btn-xs"
+              >
+                Review connection in Settings
+              </Link>
+            )}
           </div>
         )}
 
