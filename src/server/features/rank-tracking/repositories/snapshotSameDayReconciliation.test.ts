@@ -1,5 +1,13 @@
 import type { Client } from "@libsql/client";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 
@@ -173,6 +181,21 @@ describe("Same-Day Observation Reconciliation & Deterministic Daily History", ()
       `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, imported_at, url)
        VALUES (9771, 'run-sync-2', '367587e1-0c77-4d58-a2f8-7d7a171adfcb', '2971425d-d350-4ee3-89b2-c83567c87713', 'kw-multipurpose', 'إنشاء ملاعب متعددة الأغراض', 'mobile', 47, 46, 'RANKED', 'seranking', 'CONFIRMED', 'daily_sync', 'target-mobile', '2026-11-14 15:04:33', '2026-11-14', '2026-11-14 15:04:33', 'https://sports-ms.com/الخدمات/ملاعب-متعددة-الأغراض/')`,
     );
+  });
+
+  // getKeywordHistory computes its rolling-window cutoff in UTC from Date.now()
+  // (see cutoffTimestamp in snapshotQueries.ts). The hardcoded observations in
+  // this suite span 2026-11-08..2026-11-15, so pin the system clock to make the
+  // suite deterministic under the 30-day window regardless of the real
+  // wall-clock date the suite runs on (e.g. 2026-12-09 would otherwise exclude
+  // 2026-11-08, which is exactly 31 days earlier).
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-16T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("reconciles same-day Desktop observations deterministically: chooses authoritative CONFIRMED pos 85 over baseline pos 62", async () => {
@@ -579,5 +602,165 @@ describe("Same-Day Observation Reconciliation & Deterministic Daily History", ()
     );
     expect(rows.rows).toHaveLength(3);
     expect(rows.rows.map((r) => r.id)).toEqual([9810, 9811, 9812]);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 30-day rolling window boundary & timezone consistency regression tests.
+  //
+  // These use a dedicated tracking_keyword_id ("kw-window-boundary") and
+  // snapshot ids >= 9820 so they never perturb the kw-padel /
+  // kw-multipurpose assertions above. The production cutoff in
+  // snapshotQueries.ts is computed in UTC as
+  // toSqliteTimestamp(new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000)).slice(0, 10)
+  // — an inclusive UTC calendar date compared against coalesce(checked_date, checked_at).
+  // ---------------------------------------------------------------------------
+
+  it("regression: same-day reconciliation under pinned clock (2026-11-16T12:00:00.000Z) stays deterministic inside the 30-day window", async () => {
+    const client = database.client!;
+    const projId = "367587e1-0c77-4d58-a2f8-7d7a171adfcb";
+    const cfgId = "2971425d-d350-4ee3-89b2-c83567c87713";
+
+    // Baseline manual check on Nov 15 (pos 71, LIKELY_COMPLETE)
+    await client.execute(
+      `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, url)
+       VALUES (9820, 'run-baseline', '${projId}', '${cfgId}', 'kw-window-boundary', 'نافذة حد الثلاثين يومًا', 'desktop', 71, null, 'RANKED', 'seranking', 'LIKELY_COMPLETE', 'manual_recheck', 'target-desktop', '2026-11-15 09:00:00', '2026-11-15', 'https://sports-ms.com/window')`,
+    );
+    // Later manual recheck on the same day (pos 70, CONFIRMED) — must lose to the authoritative daily_sync row
+    await client.execute(
+      `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, url)
+       VALUES (9822, 'run-manual-all', '${projId}', '${cfgId}', 'kw-window-boundary', 'نافذة حد الثلاثين يومًا', 'desktop', 70, 71, 'RANKED', 'seranking', 'CONFIRMED', 'manual_recheck', 'target-desktop', '2026-11-15 18:00:00', '2026-11-15', 'https://sports-ms.com/window')`,
+    );
+    // Authoritative daily import for Nov 15 (pos 72, CONFIRMED daily_sync)
+    await client.execute(
+      `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, imported_at, url)
+       VALUES (9821, 'run-sync-2', '${projId}', '${cfgId}', 'kw-window-boundary', 'نافذة حد الثلاثين يومًا', 'desktop', 72, 71, 'RANKED', 'seranking', 'CONFIRMED', 'daily_sync', 'target-desktop', '2026-11-15 15:04:33', '2026-11-15', '2026-11-15 15:04:33', 'https://sports-ms.com/window')`,
+    );
+
+    const history = await getKeywordHistory(
+      cfgId,
+      "kw-window-boundary",
+      30,
+      "target-desktop",
+    );
+
+    expect(history).toHaveLength(1);
+    const nov15 = history.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-15",
+    );
+    expect(nov15).toBeDefined();
+    expect(nov15?.position).toBe(72);
+    expect(nov15?.id).toBe(9821);
+    expect(nov15?.observationSource).toBe("daily_sync");
+  });
+
+  it("regression: exact 30-day boundary - a valid CONFIRMED snapshot exactly 30 days old IS returned", async () => {
+    const client = database.client!;
+    const projId = "367587e1-0c77-4d58-a2f8-7d7a171adfcb";
+    const cfgId = "2971425d-d350-4ee3-89b2-c83567c87713";
+
+    // Clock 2026-12-09T12:00:00.000Z -> UTC cutoff date 2026-11-09 (exactly 30 days earlier).
+    // The window filter is coalesce(checked_date, checked_at) >= cutoff, so the
+    // boundary date itself must be included.
+    vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+
+    await client.execute(
+      `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, imported_at, url)
+       VALUES (9823, 'run-sync-1', '${projId}', '${cfgId}', 'kw-window-boundary', 'نافذة حد الثلاثين يومًا', 'desktop', 33, null, 'RANKED', 'seranking', 'CONFIRMED', 'daily_sync', 'target-desktop', '2026-11-09 10:00:00', '2026-11-09', '2026-11-10 15:01:36', 'https://sports-ms.com/window')`,
+    );
+
+    const history = await getKeywordHistory(
+      cfgId,
+      "kw-window-boundary",
+      30,
+      "target-desktop",
+    );
+
+    const nov9 = history.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-09",
+    );
+    expect(nov9).toBeDefined();
+    expect(nov9?.position).toBe(33);
+    expect(nov9?.id).toBe(9823);
+  });
+
+  it("regression: just outside the 30-day boundary - a valid CONFIRMED snapshot 31 days old is NOT returned", async () => {
+    const client = database.client!;
+    const projId = "367587e1-0c77-4d58-a2f8-7d7a171adfcb";
+    const cfgId = "2971425d-d350-4ee3-89b2-c83567c87713";
+
+    // Same clock as the boundary-inclusion case: UTC cutoff date is 2026-11-09,
+    // so an observation dated 2026-11-08 (31 days earlier) must be excluded.
+    vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+
+    await client.execute(
+      `INSERT INTO rank_snapshots (id, run_id, project_id, config_id, tracking_keyword_id, keyword, device, position, previous_position, ranking_status, provider, completion_confidence, observation_source, tracking_target_id, checked_at, checked_date, imported_at, url)
+       VALUES (9824, 'run-sync-1', '${projId}', '${cfgId}', 'kw-window-boundary', 'نافذة حد الثلاثين يومًا', 'desktop', 34, null, 'RANKED', 'seranking', 'CONFIRMED', 'daily_sync', 'target-desktop', '2026-11-08 10:00:00', '2026-11-08', '2026-11-09 15:01:36', 'https://sports-ms.com/window')`,
+    );
+
+    const history = await getKeywordHistory(
+      cfgId,
+      "kw-window-boundary",
+      30,
+      "target-desktop",
+    );
+
+    const nov8 = history.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-08",
+    );
+    expect(nov8).toBeUndefined();
+    // Nov 9 (exactly at the boundary) must still be present.
+    const nov9 = history.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-09",
+    );
+    expect(nov9).toBeDefined();
+  });
+
+  it("regression: timezone consistency - the 30-day UTC cutoff rolls over at UTC midnight, not local midnight", async () => {
+    const cfgId = "2971425d-d350-4ee3-89b2-c83567c87713";
+
+    // 2026-12-09 01:30 at +02:00 is 2026-12-08T23:30:00.000Z in UTC. Thirty days
+    // back lands on 2026-11-08, so the Nov 8 observation is still in window even
+    // though the local (+02:00) calendar already says Dec 9.
+    vi.setSystemTime(new Date("2026-12-09T01:30:00+02:00"));
+
+    const historyBeforeRollover = await getKeywordHistory(
+      cfgId,
+      "kw-window-boundary",
+      30,
+      "target-desktop",
+    );
+    const obsDatesBefore = historyBeforeRollover.map(
+      (h) => h.checkedDate ?? h.checkedAt.slice(0, 10),
+    );
+    expect(obsDatesBefore).toEqual(["2026-11-08", "2026-11-09", "2026-11-15"]);
+    const nov8BeforeRollover = historyBeforeRollover.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-08",
+    );
+    expect(nov8BeforeRollover).toBeDefined();
+    expect(nov8BeforeRollover?.id).toBe(9824);
+
+    // One local hour later (2026-12-09 02:30 at +02:00 = 2026-12-09T00:30:00.000Z),
+    // the UTC cutoff date rolls over to 2026-11-09: Nov 8 drops out, Nov 9 stays.
+    vi.setSystemTime(new Date("2026-12-09T02:30:00+02:00"));
+
+    const historyAfterRollover = await getKeywordHistory(
+      cfgId,
+      "kw-window-boundary",
+      30,
+      "target-desktop",
+    );
+    const obsDatesAfter = historyAfterRollover.map(
+      (h) => h.checkedDate ?? h.checkedAt.slice(0, 10),
+    );
+    expect(obsDatesAfter).toEqual(["2026-11-09", "2026-11-15"]);
+    const nov8AfterRollover = historyAfterRollover.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-08",
+    );
+    expect(nov8AfterRollover).toBeUndefined();
+    const nov9AfterRollover = historyAfterRollover.find(
+      (h) => (h.checkedDate ?? h.checkedAt.slice(0, 10)) === "2026-11-09",
+    );
+    expect(nov9AfterRollover).toBeDefined();
+    expect(nov9AfterRollover?.id).toBe(9823);
   });
 });

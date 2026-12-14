@@ -78,6 +78,7 @@ vi.mock("@/server/lib/seo-data/config", async (importOriginal) => {
 vi.mock("@/server/lib/runtime-env", () => ({
   getOptionalEnvValue: vi.fn(async (key: string) => {
     if (key === "SERANKING_ENABLED") return "true";
+    if (key === "SERANKING_KEYWORD_RESEARCH_CREDIT_CAP") return "500";
     if (key === "SERANKING_API_KEY") return "mock-seranking-token-workflows";
     if (key === "DATAFORSEO_ENABLED") return "false";
     return undefined;

@@ -57,6 +57,7 @@ function DomainOverviewRoute() {
   return (
     <DomainOverviewPage
       projectId={projectId}
+      defaultDomain={projectMarket?.domain ?? ""}
       onShowRecentSearches={() => {
         void navigate({
           search: () => ({}),

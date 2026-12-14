@@ -5,6 +5,10 @@ import remarkGfm from "remark-gfm";
 import { rehypeBidiMarkdown } from "@/client/components/chat/bidiMarkdown";
 
 const BIDI_PLUGINS: Options["rehypePlugins"] = [rehypeBidiMarkdown];
+// Module-scope like BIDI_PLUGINS: an inline `[remarkGfm]` array was rebuilt
+// per render, so every streaming chunk handed ReactMarkdown a fresh plugin
+// reference. Hoisted, settled text keeps one identity for its lifetime.
+const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm];
 
 type Props = {
   /** Raw Markdown source to render. */
@@ -37,7 +41,7 @@ export const Markdown = memo(function Markdown({
   return (
     <div className={bidi ? `sam-bidi-markdown ${className ?? ""}` : className}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={bidi ? BIDI_PLUGINS : undefined}
         components={MARKDOWN_COMPONENTS}
       >

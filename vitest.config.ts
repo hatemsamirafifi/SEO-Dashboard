@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import tsConfigPaths from "vite-tsconfig-paths";
+import { agentsChatReactFix } from "./vite-plugin-agents-chat-fix";
 
 export default defineConfig({
-  plugins: [tsConfigPaths()],
+  plugins: [tsConfigPaths(), agentsChatReactFix()],
   test: {
     environment: "node",
     setupFiles: ["./scripts/vitest-provider-safety.ts"],

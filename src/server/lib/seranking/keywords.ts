@@ -65,7 +65,6 @@ export function extractKeywordDiscoveryPayload(
       `SE Ranking ${endpoint} returned an unexpected response shape (object with keys: [${keys}])`,
       undefined,
       200,
-      0,
     );
   }
   const receivedType = raw === null ? "null" : typeof raw;
@@ -73,7 +72,6 @@ export function extractKeywordDiscoveryPayload(
     `SE Ranking ${endpoint} returned an unexpected response shape (${receivedType})`,
     undefined,
     200,
-    0,
   );
 }
 
@@ -204,12 +202,13 @@ export type KeywordExportOptions = {
 };
 
 export async function getExportKeywords(
-  client: SeRankingClient,
+  client: Pick<SeRankingClient, "request">,
   options: KeywordExportOptions,
 ): Promise<SeRankingKeywordExportItem[]> {
   const source = options.source ?? "us";
   const raw = await client.request<unknown>("/keywords/export", {
     method: "POST",
+    noRetry: true,
     params: { source },
     body: {
       keywords: options.keywords,
@@ -241,6 +240,7 @@ async function fetchKeywordDiscovery(
   const source = options.source ?? "us";
   const raw = await client.request<unknown>(endpoint, {
     method: "GET",
+    noRetry: true,
     params: {
       keyword: options.keyword,
       source,
@@ -248,6 +248,7 @@ async function fetchKeywordDiscovery(
       offset: options.offset,
       sort: options.sort,
       sort_order: options.sortOrder,
+      history_trend: endpoint === "/keywords/longtail" ? undefined : true,
     },
   });
 
@@ -267,7 +268,14 @@ async function fetchKeywordDiscovery(
       0,
     );
   }
-  const parsed = parseKeywordSuggestionItems(array, endpoint);
+  const parsed = parseKeywordSuggestionItems(
+    endpoint === "/keywords/longtail"
+      ? array.map((item) =>
+          typeof item === "string" ? { keyword: item } : item,
+        )
+      : array,
+    endpoint,
+  );
   const meta: SeRankingKeywordDiscoveryMeta = {
     endpoint: `/v1${endpoint}`,
     upstreamTotal,

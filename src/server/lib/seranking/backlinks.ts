@@ -5,7 +5,11 @@ import {
   seRankingAuthorityHistoryItemSchema,
   seRankingBacklinkItemSchema,
   seRankingBacklinkPageItemSchema,
+  seRankingBacklinksAuthorityRequestSchema,
+  seRankingBacklinksAuthorityResponseSchema,
   seRankingBacklinksHistoryItemSchema,
+  seRankingBacklinksRefdomainsCountRequestSchema,
+  seRankingBacklinksRefdomainsCountResponseSchema,
   seRankingBacklinksSummarySchema,
   seRankingReferringDomainItemSchema,
 } from "./schemas";
@@ -13,10 +17,20 @@ import type {
   SeRankingAuthorityHistoryItem,
   SeRankingBacklinkItem,
   SeRankingBacklinkPageItem,
+  SeRankingBacklinksAuthorityResponse,
   SeRankingBacklinksHistoryItem,
+  SeRankingBacklinksRefdomainsCountResponse,
   SeRankingBacklinksSummary,
   SeRankingReferringDomainItem,
 } from "./types";
+
+/**
+ * API contract for `POST /v1/backlinks/metrics` (documented, NOT implemented
+ * here): it returns aggregate backlink counts, referring domains, subnets, IPs,
+ * and dofollow/nofollow statistics for a target. It does NOT return
+ * `inlink_rank` or `domain_inlink_rank` page authority values — those come
+ * exclusively from the dedicated `POST /v1/backlinks/authority` endpoint.
+ */
 
 function extractArrayData(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
@@ -34,16 +48,35 @@ function extractArrayData(raw: unknown): unknown[] {
 export type BacklinksSummaryOptions = {
   target: string;
   mode?: "domain" | "host" | "url";
+  noRetry?: boolean;
 };
+
+function requireNonEmptyBacklinkTarget(
+  target: string | undefined,
+  endpoint: string,
+): string {
+  const trimmed = typeof target === "string" ? target.trim() : "";
+  if (trimmed.length === 0) {
+    throw new SeRankingError(
+      `SE Ranking ${endpoint} requires a non-empty target before upstream HTTP dispatch.`,
+    );
+  }
+  return trimmed;
+}
 
 export async function getBacklinksSummary(
   client: SeRankingClient,
   options: BacklinksSummaryOptions,
 ): Promise<SeRankingBacklinksSummary> {
+  const target = requireNonEmptyBacklinkTarget(
+    options.target,
+    "/backlinks/summary",
+  );
   const raw = await client.request<unknown>("/backlinks/summary", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
-      target: options.target,
+      target,
       mode: options.mode ?? "domain",
     },
   });
@@ -58,6 +91,7 @@ export type BacklinksListOptions = {
   offset?: number;
   sort?: string;
   sortOrder?: "asc" | "desc";
+  noRetry?: boolean;
 };
 
 export async function getReferringDomains(
@@ -67,10 +101,15 @@ export async function getReferringDomains(
   items: SeRankingReferringDomainItem[];
   totalCount: number | null;
 }> {
+  const target = requireNonEmptyBacklinkTarget(
+    options.target,
+    "/backlinks/refdomains",
+  );
   const raw = await client.request<unknown>("/backlinks/refdomains", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
-      target: options.target,
+      target,
       mode: options.mode ?? "domain",
       limit: options.limit ?? 100,
       offset: options.offset ?? 0,
@@ -98,10 +137,15 @@ export async function getBacklinks(
   client: SeRankingClient,
   options: BacklinksListOptions,
 ): Promise<{ items: SeRankingBacklinkItem[]; totalCount: number | null }> {
+  const target = requireNonEmptyBacklinkTarget(
+    options.target,
+    "/backlinks/all",
+  );
   const raw = await client.request<unknown>("/backlinks/all", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
-      target: options.target,
+      target,
       mode: options.mode ?? "domain",
       limit: options.limit ?? 100,
       offset: options.offset ?? 0,
@@ -129,10 +173,15 @@ export async function getBacklinkPages(
   client: SeRankingClient,
   options: BacklinksListOptions,
 ): Promise<{ items: SeRankingBacklinkPageItem[]; totalCount: number | null }> {
+  const target = requireNonEmptyBacklinkTarget(
+    options.target,
+    "/backlinks/indexed-pages",
+  );
   const raw = await client.request<unknown>("/backlinks/indexed-pages", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
-      target: options.target,
+      target,
       mode: options.mode ?? "domain",
       limit: options.limit ?? 100,
       offset: options.offset ?? 0,
@@ -159,6 +208,7 @@ export type BacklinksHistoryOptions = {
   mode?: "domain" | "host" | "url";
   dateFrom?: string;
   dateTo?: string;
+  noRetry?: boolean;
 };
 
 export async function getBacklinksHistory(
@@ -170,6 +220,7 @@ export async function getBacklinksHistory(
   try {
     raw = await client.request<unknown>("/backlinks/history/cumulative", {
       method: "GET",
+      noRetry: options.noRetry ?? true,
       params: {
         target: options.target,
         mode: options.mode ?? "domain",
@@ -181,6 +232,7 @@ export async function getBacklinksHistory(
     if (err instanceof SeRankingError && err.statusCode === 404) {
       raw = await client.request<unknown>("/backlinks/history", {
         method: "GET",
+        noRetry: options.noRetry ?? true,
         params: {
           target: options.target,
           mode: options.mode ?? "domain",
@@ -202,6 +254,7 @@ export type DomainAuthorityHistoryOptions = {
   dateFrom?: string;
   dateTo?: string;
   granularity?: "by_day" | "by_week" | "by_month";
+  noRetry?: boolean;
 };
 
 export async function getDomainAuthorityHistory(
@@ -212,6 +265,7 @@ export async function getDomainAuthorityHistory(
     "/backlinks/authority/domain/history",
     {
       method: "GET",
+      noRetry: options.noRetry ?? true,
       params: {
         target: options.target,
         date_from: options.dateFrom,
@@ -223,4 +277,68 @@ export async function getDomainAuthorityHistory(
 
   const array = extractArrayData(raw);
   return z.array(seRankingAuthorityHistoryItemSchema).parse(array);
+}
+
+export type BacklinksAuthorityBatchOptions = {
+  targets: string[];
+  noRetry?: boolean;
+};
+
+/**
+ * Batch page-authority lookup via `POST /v1/backlinks/authority`.
+ *
+ * The request carries ONLY `{ target: string[] }` — no `mode` parameter exists
+ * for this endpoint and none is ever assumed or sent. Up to 100 targets per
+ * batch at 10 credits per target. The raw response is parsed with a strict
+ * schema that preserves measured `0` values while mapping missing/null
+ * authority values to `null`.
+ */
+export async function getBacklinksAuthorityBatch(
+  client: SeRankingClient,
+  options: BacklinksAuthorityBatchOptions,
+): Promise<SeRankingBacklinksAuthorityResponse> {
+  const payload = seRankingBacklinksAuthorityRequestSchema.parse({
+    target: options.targets,
+  });
+
+  const raw = await client.request<unknown>("/backlinks/authority", {
+    method: "POST",
+    params: { output: "json" },
+    body: payload,
+    noRetry: options.noRetry ?? true,
+  });
+
+  return seRankingBacklinksAuthorityResponseSchema.parse(raw);
+}
+
+export type BacklinksRefdomainsCountBatchOptions = {
+  targets: string[];
+  mode?: "domain" | "host" | "url";
+  noRetry?: boolean;
+};
+
+/**
+ * Batch referring-domain counts via `POST /v1/backlinks/refdomains/count`.
+ *
+ * Unlike `/backlinks/authority`, this endpoint accepts an explicit `mode`
+ * (`domain` | `host` | `url`) which defaults to `"url"` for specific-page
+ * batches. Up to 100 targets per batch at 2 credits per target.
+ */
+export async function getBacklinksRefdomainsCountBatch(
+  client: SeRankingClient,
+  options: BacklinksRefdomainsCountBatchOptions,
+): Promise<SeRankingBacklinksRefdomainsCountResponse> {
+  const payload = seRankingBacklinksRefdomainsCountRequestSchema.parse({
+    target: options.targets,
+    mode: options.mode ?? "url",
+  });
+
+  const raw = await client.request<unknown>("/backlinks/refdomains/count", {
+    method: "POST",
+    params: { output: "json" },
+    body: payload,
+    noRetry: options.noRetry ?? true,
+  });
+
+  return seRankingBacklinksRefdomainsCountResponseSchema.parse(raw);
 }

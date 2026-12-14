@@ -1,3 +1,10 @@
+import { KeywordResearchBudgetRequiredError } from "@/server/lib/seranking/errors";
+import { hasKeywordMarketMetrics } from "@/shared/keyword-research-sources";
+import {
+  getKeywordResearchCreditCap,
+  estimateCreditCost,
+  getRequestCreditCap,
+} from "@/server/lib/seranking/credits";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
 import { KeywordResearchRepository } from "@/server/features/keywords/repositories/KeywordResearchRepository";
@@ -32,6 +39,20 @@ import {
   MAX_LOCAL_CANDIDATES,
 } from "./fallback-opportunities";
 
+function discoveryLimit(
+  requested: number,
+  remainingCredits: number,
+  providerCap: number,
+  perRow: number,
+) {
+  if (remainingCredits <= 0) return Math.min(requested, 200);
+  return Math.min(
+    requested,
+    200,
+    Math.max(1, Math.floor(Math.min(remainingCredits, providerCap) / perRow)),
+  );
+}
+
 export async function researchMultipleSources(
   input: ResolvedResearchKeywordsInput,
   seed: string,
@@ -53,11 +74,22 @@ export async function researchMultipleSources(
     ARABIC_LETTER.test(keyword) &&
     scoreKeywordRelevance(keyword, seed, input.languageCode).relevanceTier ===
       "high";
+  const providerRequestCap = await getRequestCreditCap();
+  let remainingCredits = await getKeywordResearchCreditCap();
   let validPrimary = false;
   let primaryFailed = false;
   let plannerEnvelope: ResearchResult["plannerEnvelope"];
 
   for (const source of primarySources) {
+    const operation =
+      source === "longtail" ? "keyword_longtail" : "keyword_ideas";
+    const perRow = estimateCreditCost(operation, 1);
+    const requestLimit = discoveryLimit(
+      input.resultLimit,
+      remainingCredits,
+      providerRequestCap,
+      perRow,
+    );
     try {
       const result = await fetchResearchRowsBySource(
         {
@@ -65,13 +97,27 @@ export async function researchMultipleSources(
           seedKeyword: seed,
           locationCode: input.locationCode,
           languageCode: input.languageCode,
-          resultLimit: input.resultLimit,
+          resultLimit: requestLimit,
+          seRankingResearchCredits: remainingCredits,
           creditFeature,
           onlyProvider: "seranking",
         },
         billingCustomer,
       );
       const diagnostics = result.diagnostics;
+      if (
+        !diagnostics?.fromCache &&
+        diagnostics?.attemptedProviders?.includes("seranking")
+      ) {
+        remainingCredits = Math.max(
+          0,
+          remainingCredits -
+            estimateCreditCost(
+              operation,
+              diagnostics.rawItemCount ?? requestLimit,
+            ),
+        );
+      }
       const accepted = result.rows.filter((row) =>
         ARABIC_LETTER.test(row.keyword),
       );
@@ -116,15 +162,12 @@ export async function researchMultipleSources(
         status: classifyFailure(error),
         rowCount: 0,
         nonSeedCount: 0,
-        endpoint:
-          source === "related"
-            ? "/v1/keywords/related"
-            : "/v1/keywords/similar",
+        endpoint: `/v1/keywords/${source === "ideas" || source === "suggestions" ? "similar" : source}`,
         ...(error instanceof ProviderUnavailableError
           ? { reason: error.message }
           : {}),
       });
-      primaryFailed = true;
+      primaryFailed = !(error instanceof KeywordResearchBudgetRequiredError);
       // Suggestions and ideas share an endpoint. No additional paid SE request
       // follows an error, including credit, quota, validation and auth errors.
       break;
@@ -239,7 +282,11 @@ export async function researchMultipleSources(
     base,
     requestedMode,
     threshold,
-    nonSeedCount: nonSeedCount(),
+    measuredCount: [...rows.values()].filter(
+      (row) =>
+        keywordOpportunityKey(row.keyword) !== seedKey &&
+        hasKeywordMarketMetrics(row),
+    ).length,
     plannerEnvelope,
     primaryFailed,
   });
@@ -252,7 +299,7 @@ function buildResearchResult({
   base,
   requestedMode,
   threshold,
-  nonSeedCount,
+  measuredCount,
   plannerEnvelope,
   primaryFailed,
 }: {
@@ -262,7 +309,7 @@ function buildResearchResult({
   base: Partial<ResearchDiagnostics>;
   requestedMode: KeywordMode;
   threshold: number;
-  nonSeedCount: number;
+  measuredCount: number;
   plannerEnvelope: ResearchResult["plannerEnvelope"];
   primaryFailed: boolean;
 }): ResearchResult {
@@ -310,7 +357,7 @@ function buildResearchResult({
             fromCache === true || (fromCache === undefined && rowCount === 0),
         ),
       coverage:
-        nonSeedCount >= threshold
+        measuredCount >= threshold
           ? "sufficient"
           : resultRows.length
             ? "partial"
@@ -326,7 +373,12 @@ function buildResearchResult({
             .reduce(
               (total, attempt) =>
                 total +
-                (attempt.parsedItemCount ?? attempt.mappedRowCount ?? 0) * 10,
+                estimateCreditCost(
+                  attempt.source === "longtail"
+                    ? "keyword_longtail"
+                    : "keyword_ideas",
+                  attempt.rawItemCount ?? attempt.mappedRowCount ?? 0,
+                ),
               0,
             ),
     },

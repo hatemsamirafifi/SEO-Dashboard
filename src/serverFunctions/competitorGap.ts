@@ -7,6 +7,7 @@
 // gate consumed by future Part B/C code paths.
 
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import {
   allVerdictsForProject,
   checkSpikeExecutionEligibility,
@@ -157,3 +158,112 @@ export const getCompetitorGapVerdict = createServerFn({ method: "POST" })
 
     return toVerdictStatusResponse(verdictRow, previousRow);
   });
+
+export const mangoolsCompetitorGapStatusSchema = z.object({
+  projectId: z.string().min(1),
+  targetDomain: z.string().optional(),
+  competitorDomains: z.array(z.string().min(1).max(253)).min(1).max(5),
+  locationId: z.number().int().positive().optional(),
+  languageId: z.number().int().positive().optional(),
+});
+
+export const mangoolsCompetitorGapFetchSchema =
+  mangoolsCompetitorGapStatusSchema.extend({
+    confirmedByUser: z.boolean().optional(),
+    confirmationToken: z.string().min(1).max(128).optional(),
+  });
+
+export const mangoolsCompetitorKeywordsStatusSchema = z.object({
+  projectId: z.string().min(1),
+  domain: z.string().min(1).max(253),
+  locationId: z.number().int().positive().optional(),
+  languageId: z.number().int().positive().optional(),
+});
+
+export const mangoolsCompetitorKeywordsSchema =
+  mangoolsCompetitorKeywordsStatusSchema.extend({
+    confirmedByUser: z.boolean().optional(),
+    confirmationToken: z.string().min(1).max(128).optional(),
+  });
+
+export const checkMangoolsCompetitorGapStatus = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(mangoolsCompetitorGapStatusSchema)
+  .handler(async ({ data, context }) => {
+    const { MangoolsCompetitorResearchService } =
+      await import("@/server/features/competitor-gap/services/MangoolsCompetitorResearchService");
+    return MangoolsCompetitorResearchService.checkStatus(
+      {
+        projectId: context.projectId,
+        targetDomain: data.targetDomain,
+        competitorDomains: data.competitorDomains,
+        locationId: data.locationId,
+        languageId: data.languageId,
+      },
+      context,
+    );
+  });
+
+export const fetchMangoolsCompetitorGap = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(mangoolsCompetitorGapFetchSchema)
+  .handler(async ({ data, context }) => {
+    const { MangoolsCompetitorResearchService } =
+      await import("@/server/features/competitor-gap/services/MangoolsCompetitorResearchService");
+    return MangoolsCompetitorResearchService.fetchGapAnalysis(
+      {
+        projectId: context.projectId,
+        targetDomain: data.targetDomain,
+        competitorDomains: data.competitorDomains,
+        locationId: data.locationId,
+        languageId: data.languageId,
+        confirmedByUser: data.confirmedByUser,
+        confirmationToken: data.confirmationToken,
+      },
+      context,
+    );
+  });
+
+export const checkMangoolsCompetitorKeywordsStatus = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(mangoolsCompetitorKeywordsStatusSchema)
+  .handler(async ({ data, context }) => {
+    const { MangoolsCompetitorResearchService } =
+      await import("@/server/features/competitor-gap/services/MangoolsCompetitorResearchService");
+    return MangoolsCompetitorResearchService.checkCompetitorKeywordsStatus(
+      {
+        projectId: context.projectId,
+        domain: data.domain,
+        locationId: data.locationId,
+        languageId: data.languageId,
+      },
+      context,
+    );
+  });
+
+export const fetchMangoolsCompetitorKeywords = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(mangoolsCompetitorKeywordsSchema)
+  .handler(async ({ data, context }) => {
+    const { MangoolsCompetitorResearchService } =
+      await import("@/server/features/competitor-gap/services/MangoolsCompetitorResearchService");
+    return MangoolsCompetitorResearchService.fetchCompetitorKeywords(
+      {
+        projectId: context.projectId,
+        domain: data.domain,
+        locationId: data.locationId,
+        languageId: data.languageId,
+        confirmedByUser: data.confirmedByUser,
+        confirmationToken: data.confirmationToken,
+      },
+      context,
+    );
+  });
+
+export type { EnrichedKeywordGapItem } from "@/server/features/competitor-gap/services/MangoolsCompetitorResearchService";

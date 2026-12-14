@@ -14,6 +14,11 @@ import { getDomainKeywordSuggestionsTool } from "@/server/mcp/tools/get-domain-k
 import { getDomainOverviewTool } from "@/server/mcp/tools/get-domain-overview";
 import { getGoogleAdsOverviewTool } from "@/server/mcp/tools/google-ads-tools";
 import { getRankTrackerTool } from "@/server/mcp/tools/get-rank-tracker";
+import { getKeywordGapTool } from "@/server/mcp/tools/get-keyword-gap";
+import { getMangoolsCachedIntelligenceTool } from "@/server/mcp/tools/get-mangools-cached-intelligence";
+import { getSerperCachedKeywordsTool } from "@/server/mcp/tools/get-serper-cached-keywords";
+import { getKgrCachedIntelligenceTool } from "@/server/mcp/tools/get-kgr-cached-intelligence";
+import { getOpenPageRankIntelligenceTool } from "@/server/mcp/tools/get-open-page-rank-intelligence";
 import { getSerpResultsTool } from "@/server/mcp/tools/get-serp-results";
 import { listSavedKeywordsTool } from "@/server/mcp/tools/list-saved-keywords";
 import {
@@ -48,6 +53,7 @@ import { discoverSiteUrls, readPages, readSite } from "@/server/lib/scrape";
 import openSeoFactSheet from "@/server/features/onboarding/openseo-fact-sheet.md?raw";
 import { boundAgentGscOutput } from "@/server/features/sam/samGscBounding";
 import { boundAgentKeywordResearchOutput } from "@/server/features/sam/samKeywordResearchBounding";
+import { boundAgentSavedKeywordsOutput } from "@/server/features/sam/samSavedKeywordsBounding";
 import {
   nullToolExecutionTracker,
   type ToolExecutionTracker,
@@ -361,7 +367,15 @@ export function buildSamMcpTools(
       organizationId: authContext.organizationId,
       userId: authContext.userId,
     }),
-    list_saved_keywords: adapt(listSavedKeywordsTool),
+    list_saved_keywords: adapt(listSavedKeywordsTool, {
+      // Live telemetry: one 179-keyword call returned 361,808 bytes (78.5% of
+      // it 12-month monthlySearches arrays), pushing the next step's input to
+      // ~150k tokens. The postProcess bounds only the agent's copy — the MCP
+      // route and the saved-keywords UI keep the full contract.
+      description:
+        "Lists keywords saved to a project with cached metrics (search volume, difficulty, CPC, competition, intent, tags, KGR scalars). Uses no credits — reads OpenSEO's database. Filter with `search` (text) and `tags` (tag names, match ANY); `limit` 50/100/250. Agent output is compacted: per-keyword monthlySearches trend arrays are omitted and long lists are truncated — re-call with the search/tags filters to pull specific slices.",
+      postProcess: boundAgentSavedKeywordsOutput,
+    }),
     research_keywords: adapt(researchKeywordsTool, {
       description:
         "Research keyword data (search volume, difficulty, CPC, related ideas) for seed keywords. Returns related keywords with volume/difficulty/CPC. Bulk-friendly.",
@@ -373,6 +387,11 @@ export function buildSamMcpTools(
     get_backlinks_overview: adapt(getBacklinksOverviewTool),
     get_backlinks_profile: adapt(getBacklinksProfileTool),
     get_serp_results: adapt(getSerpResultsTool),
+    get_keyword_gap: adapt(getKeywordGapTool),
+    get_mangools_cached_intelligence: adapt(getMangoolsCachedIntelligenceTool),
+    get_open_page_rank_intelligence: adapt(getOpenPageRankIntelligenceTool),
+    get_serper_cached_keywords: adapt(getSerperCachedKeywordsTool),
+    get_kgr_cached_intelligence: adapt(getKgrCachedIntelligenceTool),
     get_rank_tracker: adapt(getRankTrackerTool),
     get_ranked_keywords: adapt(getRankedKeywordsTool),
     find_serp_competitors: adapt(findSerpCompetitorsTool),

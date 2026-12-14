@@ -3,7 +3,7 @@ import { useAgent } from "agents/react";
 // variant skips the client->server transcript sync Think doesn't support.
 import { useAgentChat } from "@cloudflare/think/react";
 import { Radio } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChatComposer } from "@/client/features/onboarding/OnboardingChatParts";
 import { invalidateSamSessions } from "@/client/features/sam/samQueries";
 import { SamDebugTracePanel } from "@/client/features/sam/SamDebugTrace";
@@ -26,6 +26,37 @@ import {
 const resolveSamToolLabel: ResolveToolLabel = (partType) =>
   samToolLabel(partType);
 
+function SamSuggestions({ onSelect }: { onSelect: (prompt: string) => void }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {WORKFLOW_PRESETS.map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            className="rounded-full border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs font-medium text-base-content/80 transition-colors hover:border-primary/70 hover:bg-primary/10"
+            onClick={() => onSelect(preset.prompt)}
+          >
+            <bdi dir="ltr">{preset.label}</bdi>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {SUGGESTIONS.map((question) => (
+          <button
+            key={question}
+            type="button"
+            className="rounded-full border border-base-300 bg-base-100 px-3 py-1.5 text-xs font-medium text-base-content/70 transition-colors hover:border-primary/50 hover:text-base-content"
+            onClick={() => onSelect(question)}
+          >
+            <bdi dir="ltr">{question}</bdi>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SamConversation({
   projectId,
   sessionId,
@@ -41,6 +72,11 @@ export function SamConversation({
   // session id. The WebSocket is authorized in the Worker (src/server.ts) before
   // it reaches the DO; billing gates come back as normal assistant messages.
   const agent = useAgent({ agent: "sam-chat", name: sessionId });
+  // Keep `body` referentially stable across throttled streaming commits.
+  const chatBody = useMemo(
+    () => ({ samReplyLanguage: replyLanguage }),
+    [replyLanguage],
+  );
   // Multi-tool turns stream hundreds of WS chunks per assistant message (and a
   // single tool part can carry hundreds of KB). Each chunk replaces the whole
   // message in chat state, so an unthrottled store re-renders the chat tree
@@ -58,7 +94,7 @@ export function SamConversation({
     stop,
   } = useAgentChat({
     agent,
-    body: { samReplyLanguage: replyLanguage },
+    body: chatBody,
     experimental_throttle: 100,
   });
 
@@ -283,34 +319,7 @@ export function SamConversation({
             </div>
           ) : null}
 
-          {showSuggestions ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                {WORKFLOW_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    className="rounded-full border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs font-medium text-base-content/80 transition-colors hover:border-primary/70 hover:bg-primary/10"
-                    onClick={() => sendText(preset.prompt)}
-                  >
-                    <bdi dir="ltr">{preset.label}</bdi>
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {SUGGESTIONS.map((question) => (
-                  <button
-                    key={question}
-                    type="button"
-                    className="rounded-full border border-base-300 bg-base-100 px-3 py-1.5 text-xs font-medium text-base-content/70 transition-colors hover:border-primary/50 hover:text-base-content"
-                    onClick={() => sendText(question)}
-                  >
-                    <bdi dir="ltr">{question}</bdi>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          {showSuggestions ? <SamSuggestions onSelect={sendText} /> : null}
 
           {messages.map((message, index) => (
             <ChatMessage

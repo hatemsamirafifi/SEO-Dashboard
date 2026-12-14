@@ -53,7 +53,7 @@ function NoResultsState({
             </span>
             {currentMode !== "auto" ? ` using "${currentMode}" mode` : ""}.
           </p>
-          {currentMode !== "auto" ? (
+          {currentMode !== "auto" && !controller.separateMarketMetrics ? (
             <p className="text-xs text-base-content/60 pt-2">
               Tip: If you are looking for Google's "People also search for" (تم
               البحث أيضاً عن), try{" "}

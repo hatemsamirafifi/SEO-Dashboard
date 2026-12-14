@@ -1,3 +1,5 @@
+export { hasKeywordMarketMetrics } from "@/shared/keyword-research-sources";
+
 export { LOCATIONS } from "./locations";
 
 export function scoreTierClass(value: number | null): string {

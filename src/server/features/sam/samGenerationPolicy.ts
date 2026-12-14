@@ -1,12 +1,17 @@
 import { parsePositiveIntEnv, samStepToolChoice } from "./samTurnControls";
 
-export type SamTask = "lookup" | "standard" | "comprehensive" | "investigation";
+export type SamTask =
+  | "lookup"
+  | "standard"
+  | "focused"
+  | "comprehensive"
+  | "investigation";
 export type SamGenerationStage =
   | "gather"
   | "analyze"
   | "synthesize"
   | "recover";
-export type SamReasoningEffort = "low" | "high" | "max";
+export type SamReasoningEffort = "low" | "medium" | "high" | "max";
 export type SamGenerationDecision = {
   task: SamTask;
   stage: SamGenerationStage;
@@ -26,6 +31,7 @@ const GLM_CONTEXT = 1_000_000;
 export const SAM_OUTPUT_TARGETS = {
   lookup: 4096,
   standard: 8192,
+  focused: 8192,
   comprehensive: 16384,
   investigation: 32768,
 } satisfies Record<SamTask, number>;
@@ -110,6 +116,17 @@ export function classifySamTask(request: string): SamTask {
   ) {
     return "comprehensive";
   }
+  const conceptual =
+    /^(?:what\s+(?:does|is|are)\b|explain\b|define\b|ما\s+هو|ما\s+هي)/iu.test(
+      text,
+    );
+  const seoFocusTarget =
+    /\b(?:kgr|allintitle|mangools|serper|openpagerank|keyword|kd|difficulty|volume|gsc|search console|rank|opportunit)\b|كجر|كلم|صعوبة|حجم البحث|فرص|موقع/iu.test(
+      text,
+    );
+  if (analysis && !conceptual && seoFocusTarget) {
+    return "focused";
+  }
   if (
     !analysis &&
     !deliverable &&
@@ -117,7 +134,9 @@ export function classifySamTask(request: string): SamTask {
     sections === 0 &&
     sources <= 1 &&
     words <= 30 &&
-    /keyword|rank|search console|كلم|ترتيب|كونسول/iu.test(text)
+    /keyword|rank|search console|kgr|allintitle|كلم|ترتيب|كونسول|كجر/iu.test(
+      text,
+    )
   ) {
     return "lookup";
   }
@@ -139,7 +158,9 @@ export function samGenerationDecision(input: {
         ? "max"
         : task === "comprehensive"
           ? "high"
-          : "low"));
+          : task === "focused"
+            ? "medium"
+            : "low"));
   return {
     task,
     stage,
@@ -186,11 +207,22 @@ function haveKeywordReportEvidence(output: unknown): boolean {
   );
 }
 
+const CACHED_LOOKUP_TOOLS = new Set([
+  "get_kgr_cached_intelligence",
+  "get_mangools_cached_intelligence",
+  "get_serper_cached_keywords",
+  "get_open_page_rank_intelligence",
+  "list_saved_keywords",
+]);
+
+const HOUSEKEEPING_TOOLS = new Set(["set_context", "save_keywords"]);
+
 function haveLookupEvidence(toolName: string, output: unknown): boolean {
   if (!output || typeof output !== "object" || !("data" in output))
     return false;
   const data = output.data;
   if (!data || typeof data !== "object") return false;
+  if ("ok" in data && data.ok === false) return false;
   if (toolName === "get_rank_tracker") {
     if ("targetResults" in data && Array.isArray(data.targetResults))
       return data.targetResults.length > 0;
@@ -202,6 +234,9 @@ function haveLookupEvidence(toolName: string, output: unknown): boolean {
       Array.isArray(results.rows) &&
       results.rows.length > 0,
     );
+  }
+  if (CACHED_LOOKUP_TOOLS.has(toolName)) {
+    return true;
   }
   return (
     toolName === "get_search_console_performance" &&
@@ -225,6 +260,14 @@ export function samGenerationStep(
   broadKeywordReport = false,
 ) {
   const results = ctx.steps.flatMap((step) => step.toolResults);
+  const lastStep = ctx.steps[ctx.steps.length - 1];
+  const onlyHousekeepingLastStep =
+    Boolean(lastStep) &&
+    lastStep.toolResults.length > 0 &&
+    lastStep.toolResults.every(({ toolName }) =>
+      HOUSEKEEPING_TOOLS.has(toolName),
+    ) &&
+    results.some(({ toolName }) => !HOUSEKEEPING_TOOLS.has(toolName));
   const usableLookup =
     task === "lookup" &&
     results.some(({ toolName, output }) =>
@@ -238,7 +281,10 @@ export function samGenerationStep(
     );
   const reserved =
     samStepToolChoice(ctx, limits) ??
-    (remainingOutput <= 8192 || usableLookup || completeKeywordReport
+    (remainingOutput <= 8192 ||
+    usableLookup ||
+    completeKeywordReport ||
+    onlyHousekeepingLastStep
       ? { activeTools: [], toolChoice: "none" as const }
       : undefined);
   const stage = reserved ? "synthesize" : results.length ? "analyze" : "gather";

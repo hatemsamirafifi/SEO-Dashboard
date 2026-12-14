@@ -3,7 +3,7 @@ import process from "node:process";
 const liveDataforseo = process.env.RUN_LIVE_DATAFORSEO_TESTS === "true";
 if (!liveDataforseo) Reflect.deleteProperty(process.env, "DATAFORSEO_API_KEY");
 for (const key of Object.keys(process.env)) {
-  if (/^(?:SERANKING_|SE_RANKING_|GOOGLE_ADS_)/u.test(key)) {
+  if (/^(?:SERANKING_|SE_RANKING_|GOOGLE_ADS_|BRIGHTDATA_)/u.test(key)) {
     delete process.env[key];
   }
 }
@@ -21,7 +21,13 @@ globalThis.fetch = (input, init) => {
     domain === "seranking.com" ||
     domain.endsWith(".seranking.com") ||
     domain === "seranking.ru" ||
-    domain.endsWith(".seranking.ru");
+    domain.endsWith(".seranking.ru") ||
+    domain === "mangools.com" ||
+    domain.endsWith(".mangools.com") ||
+    domain === "kwfinder.com" ||
+    domain.endsWith(".kwfinder.com") ||
+    domain === "brightdata.com" ||
+    domain.endsWith(".brightdata.com");
   if (blocked) {
     return Promise.reject(
       new Error(`Live provider network is disabled in Vitest (${domain}).`),

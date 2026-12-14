@@ -6,6 +6,16 @@ import {
   type ProviderCircuitIdentity,
 } from "@/server/features/serp/circuitBreaker";
 import { resolveEffectiveSerpProviderConfig } from "@/server/features/settings/services/SerpProviderSettingsService";
+import { setCached } from "@/server/lib/r2-cache";
+import {
+  buildSerperAccountHash,
+  commitSerperReservation,
+  hasVerifiedSerperNonChargeEvidence,
+  markSerperReservationUncertain,
+  releaseSerperReservation,
+  reserveSerperCredits,
+  SerperQuotaError,
+} from "@/server/lib/serper/credits";
 
 export type SerpProviderConnectionTestResult = {
   ok: boolean;
@@ -74,6 +84,33 @@ export async function testSerpProviderConnection(input: {
     return result;
   };
   const startedAt = Date.now();
+  let serperReservation: Awaited<
+    ReturnType<typeof reserveSerperCredits>
+  > | null = null;
+  if (input.provider === "serper") {
+    try {
+      serperReservation = await reserveSerperCredits({
+        organizationId: input.organizationId,
+        accountHash: buildSerperAccountHash(apiKey),
+        projectId: input.projectId ?? null,
+        operationType: "connection_test",
+        units: 1,
+        requestFingerprint: `serper:connection_test:${input.organizationId}`,
+        creditSettings: effective.creditSettings,
+      });
+    } catch (err) {
+      if (err instanceof SerperQuotaError) {
+        return {
+          ok: false,
+          status: 429,
+          reason: "QUOTA_EXHAUSTED",
+          durationMs: 0,
+          consumesQuery: true,
+        };
+      }
+      throw err;
+    }
+  }
   try {
     const response =
       input.provider === "serper"
@@ -96,10 +133,27 @@ export async function testSerpProviderConnection(input: {
     const body = await response.text();
     const durationMs = Date.now() - startedAt;
     if (!response.ok) {
+      const reason = classifyStatus(response.status, body);
+      if (serperReservation) {
+        if (
+          hasVerifiedSerperNonChargeEvidence({
+            status: response.status,
+            body,
+            code: reason,
+          })
+        ) {
+          await releaseSerperReservation(serperReservation.id, reason);
+        } else {
+          await markSerperReservationUncertain({
+            reservation: serperReservation,
+            reason: `HTTP ${response.status} ${reason}`,
+          });
+        }
+      }
       return failed({
         ok: false,
         status: response.status,
-        reason: classifyStatus(response.status, body),
+        reason,
         durationMs,
         consumesQuery: true,
       });
@@ -107,6 +161,12 @@ export async function testSerpProviderConnection(input: {
     try {
       JSON.parse(body);
     } catch {
+      if (serperReservation) {
+        await markSerperReservationUncertain({
+          reservation: serperReservation,
+          reason: "Invalid JSON from connection test",
+        });
+      }
       return failed({
         ok: false,
         status: response.status,
@@ -116,6 +176,19 @@ export async function testSerpProviderConnection(input: {
       });
     }
     closeProviderCircuit(circuitIdentity);
+    if (input.provider === "serper") {
+      if (serperReservation) {
+        await commitSerperReservation({
+          reservation: serperReservation,
+          summary: "Serper connection test (1 query)",
+        });
+      }
+      await setCached(
+        `serper:last_verified:org=${input.organizationId}`,
+        new Date().toISOString(),
+        30 * 86400,
+      ).catch(() => {});
+    }
     return {
       ok: true,
       status: response.status,
@@ -124,6 +197,12 @@ export async function testSerpProviderConnection(input: {
       consumesQuery: true,
     };
   } catch {
+    if (serperReservation) {
+      await markSerperReservationUncertain({
+        reservation: serperReservation,
+        reason: "Network/timeout during Serper connection test",
+      });
+    }
     return failed({
       ok: false,
       status: 503,

@@ -31,7 +31,7 @@ test.describe("Google Ads browser E2E", () => {
 
     // Heading & description
     await expect(
-      page.getByRole("heading", { name: "Google Ads", exact: true }),
+      page.getByRole("heading", { name: "Google Ads", exact: true, level: 1 }),
     ).toBeVisible({ timeout: 20_000 });
     await expect(
       page.getByText(
@@ -40,9 +40,11 @@ test.describe("Google Ads browser E2E", () => {
     ).toBeVisible();
 
     // Honest disconnected connection card (either "Not connected" or self-hosted "Setup required")
-    const connectCard = page
-      .getByRole("heading", { name: "Google Ads" })
-      .first();
+    const connectCard = page.getByRole("heading", {
+      name: "Google Ads",
+      exact: true,
+      level: 2,
+    });
     await expect(connectCard).toBeVisible({ timeout: 15_000 });
     await expect(
       page.getByText(/Not connected|Setup required/i).first(),

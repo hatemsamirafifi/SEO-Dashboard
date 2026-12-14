@@ -10,7 +10,7 @@ export default defineConfig({
     process.env.PLAYWRIGHT_SERANKING_MOCK === "1"
       ? []
       : ["**/seranking-selective-sync.spec.ts"],
-  timeout: 60_000,
+  timeout: 75_000,
   expect: {
     timeout: 10_000,
   },
@@ -20,7 +20,7 @@ export default defineConfig({
   use: {
     baseURL: existingBaseUrl || fixtureUrl,
     actionTimeout: 15_000,
-    navigationTimeout: 30_000,
+    navigationTimeout: 45_000,
     channel: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
@@ -30,14 +30,13 @@ export default defineConfig({
   webServer: existingBaseUrl
     ? undefined
     : {
-        command: `pnpm exec vite dev --mode e2e --host 127.0.0.1 --port ${fixturePort} --strictPort`,
+        // The runner creates a disposable D1/R2 persistence root, applies the
+        // local migrations there, and starts `vite dev --mode e2e` with
+        // provider credentials scrubbed. It never touches `.wrangler/state/v3`.
+        command: "node scripts/e2e-isolated-server.mjs",
         url: fixtureUrl,
         env: {
           NODE_OPTIONS: "",
-          AUTH_MODE: "local_noauth",
-          VITE_E2E_DOMAIN_FIXTURES: "1",
-          VITE_E2E_KEYWORD_FIXTURES: "1",
-          VITE_E2E_AUDIT_FIXTURES: "1",
           PORT: String(fixturePort),
         },
         reuseExistingServer: false,

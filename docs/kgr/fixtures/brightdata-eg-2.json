@@ -1,0 +1,264 @@
+{
+  "general": {
+    "search_engine": "google",
+    "query": "allintitle:شركة إنشاء ملاعب صناعية",
+    "detected_query": "allintitle:شركة إنشاء ملاعب صناعية",
+    "results_cnt": 331,
+    "search_time": 0.36,
+    "language": "ar",
+    "country": "مصر",
+    "country_code": "EG",
+    "location": "مصر",
+    "location_country": "EG",
+    "gl": "EG",
+    "mobile": false,
+    "basic_view": false,
+    "search_type": "text",
+    "page_title": "allintitle:شركة إنشاء ملاعب صناعية - بحث Google‏",
+    "timestamp": "2026-12-07T15:08:56.672Z"
+  },
+  "input": {
+    "original_url": "https://www.google.com/search?q=allintitle%3A%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&gl=eg&hl=ar&brd_json=1",
+    "request_id": "[REDACTED]"
+  },
+  "navigation": [
+    {
+      "title": "وضع AI",
+      "href": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&udm=50&source=hp&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&aep=1&ntc=1&cs=0&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ2J8OegQIFhAD"
+    },
+    {
+      "title": "صور",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&udm=2&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQtKgLegQIHBAB"
+    },
+    {
+      "title": "فيديوهات",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&udm=vids&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQtKgLegQIGxAB"
+    },
+    {
+      "title": "أخبار",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&tbm=nws&source=lnms&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ0pQJegQIGBAB"
+    },
+    {
+      "title": "فيديوهات قصيرة",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&udm=short_vids&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQs6gLegQIGRAB"
+    },
+    {
+      "title": "خرائط Google",
+      "href": "https://maps.google.com/maps?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&source=lnms&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&entry=mc&ved=1t:200715&ictx=111"
+    },
+    {
+      "title": "الويب",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&udm=web&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQs6gLegQITBAB"
+    },
+    {
+      "title": "كتب",
+      "href": "https://www.google.com/search?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&udm=books&source=lnms&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ0pQJegQITRAB"
+    },
+    {
+      "title": "رحلات طيران",
+      "href": "https://www.google.com/travel/flights?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&source=lnms&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&ved=1t:200715&ictx=111"
+    },
+    {
+      "title": "شؤون مالية",
+      "href": "https://www.google.com/finance?sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&source=lnms&fbs=ACAhTvz8d41x_A21WFIODBzJwSaoOVmvlwIt-I22t81CAqytk_bQJt_lGEwljvwlHQ6P8bYM5nBdSHTm5jgZE4cGJWwcFvZx8-NcpL6ISu1Nqw8-FK7ARyA7IFIvu_7_d0Jdcpbf8D9U8PELCyKkkJ9hDjWDDzsGfgtMzkIb7G9Sghz_XfQ3B5vmV1IeQon27LipCG-UMAmSG-8wCjlhSPSbzeqCEtwD_RjiWNbMrbse1AE4V6uZ8enxPmbmf7HhZAIukizr5vVLWVX0-K_QvOkC6ailUEcYCw&sa=X&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ0pQJegQIThAB"
+    }
+  ],
+  "organic": [
+    {
+      "link": "https://grassegypt.com/",
+      "source": "Grass Egypt",
+      "display_link": "https://grassegypt.com",
+      "title": "Fields Builder Group متخصصون في تجهيز وانشاء الملاعب ...",
+      "description": "FieldsBuilder & Grass EGYPT هي شركة رائدة في تصميم وإنشاء وتجهيز الملاعب الرياضية، الاستادات، والصالات المغطاة واللاندسكيب، وفقا لتعليمات الاتحادات الدولية ...",
+      "snippet_highlighted_words": ["FieldsBuilder & Grass EGYPT"],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAbFBMVEVHcEwJNXkIN3sJNXkHNHgAI3EAesIBc7kJNXkAe8IJNXkBd70CdbsAe8IINXn///8Ad8EBLHUAcr8lhcazz+eFk7LU3unk6/K6wtQAFm2Su97x9vrD1eUhRIJneqKapr9Ym886Vo1ecp2lr8aiQj8IAAAADXRSTlMA2xas8fv0Fqry84F7F0a42AAAALxJREFUKJHN0UcWgzAMBFBSSEjTyBiDaSHA/e8YmfISDAdgFmz+8wjLQbDPHA/385DbmMvzDyMiVZN8+DXl+sMTqc4oQa3XGFFo+5CoLuNNrLKc8jTdRotW1UgcMnuoDGxuHHJcFLxEqgHVCLIus9g7KfPQDFhC+7Wut+wFk3HuEomADInGcNBH6QWKCuNtPJReQeDDW9hJb4UsXi9B8J3CTBO9xTu077l0/beqtYZ5vdvpscNwfuxHsMd8AXJlE+8bkgPIAAAAAElFTkSuQmCC",
+      "rank": 1,
+      "global_rank": 1
+    },
+    {
+      "link": "https://egy-green.com/%D8%B4%D8%B1%D9%83%D8%A9-%D8%AA%D8%B5%D9%85%D9%8A%D9%85-%D9%85%D9%84%D8%A7%D8%B9%D8%A8/",
+      "source": "Egy green",
+      "display_link": "https://egy-green.com › شركة-تصميم-ملاعب",
+      "title": "شركة تصميم ملاعب » Egy green » 01004169406",
+      "description": "خدمات الشركة: · توفير العشب الصناعي باعلي جوده للملاعب · تصميم ملاعب بافضل الطرق الحديثه حيث يوفر لك المال والوقت · مهندسين متخصيين في مجالات تصميم وتجهيزالملاعب ...",
+      "snippet_highlighted_words": ["توفير العشب الصناعي باعلي جوده للملاعب"],
+      "icon": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5OjcBCgoKDQwNGg8PGjclHyU3Nzc3NzUrNy03Nzc3KzU1Nzc3NysrKysrLjU1Ny0rLSsrKystKy0rKysrKysrKy0rK//AABEIABwAHAMBIgACEQEDEQH/xAAZAAACAwEAAAAAAAAAAAAAAAAFBgEDBwL/xAAkEAABAwIGAwEBAAAAAAAAAAABAgMEABEFEiExQVEGE2Gxwf/EABcBAQEBAQAAAAAAAAAAAAAAAAIABQH/xAAbEQACAgMBAAAAAAAAAAAAAAAAAgEDEyEiEf/aAAwDAQACEQMRAD8A03HseajrXFjvZH7auCxCNOetwaDe90tKm4gtC/WB6nmTm9l9LcDkbd1Z4+WHWJcrEGQ4XnQ2oqGawKbfeq6cYTCxIQhZyJKTmYCtQk2Kj/Oqzndn6ARCxqTEcS9MdS0zl0htkFaR9B17FNsOYxMjpfaWChX0UuQIEbD1stYgBInybBeYXyg9bjcd80vuTZEJ1xhhaw2larAKsN67FzVRsgu8wnCZ8qHIBTBnDKhY2QogJ1vp33Q2QqVDxCIJSg5DYUooeTroRYa6Dqn+fEYlR1ofQFJsfys+xaK1HkFlvP6yTopZP7RvTHGikILmxGZsmeJSZUp0FEdttQUU3sRcacj7vRDDPHUqiJXMXZ5ZKyAdrm/IqfFcHgoaEkM3d7UonqmcAHinTXFi+sR//9k=",
+      "rank": 2,
+      "global_rank": 2
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESjgIBxCJF1yT9IXGS8Qswz3vUa2Cut0aopcoqo5oxm_oACfBnroG34QobUPPRP8w8yceJnwtex0Za-9AvQTzTt-sZxak5XLOlUE18DM1MGdUG56ihSS4ebjfgEGvgGrtmdKnZf0abdN8QtcXwv2zjCV4QN5KLRgA8r_zyk0y0UuGczS0pdo7mnfmN4aalHQE-eOcfprmObUA_wO8fFrvVwJNmZNxi3mwIrW9U6Jq5hTrLi0xYr8c0OpN4_5tRSWQfzJNoJF3F9NgUKdyNhwR2Q6vIYNp9GMZHCS8xYNGaBsRQaGMqIx-Gt_WqMkYu1DFGKYk48o_JXaYJbuh3gHCtSgTfjNuAXVbg3AkkaupmL14&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "sportech-eg.com",
+      "display_link": "https://sportech-eg.com › شركات-تجهيز-ملاعب-نجيل-...",
+      "title": "افضل شركات تجهيز ملاعب نجيل صناعى وترتان​ - شركة سبورتك",
+      "description": "تُعد شركة سبورتك واحدة من أفضل شركات تجهيز ملاعب نجيل صناعي وترتان في مصر، حيث إنها شركة مصرية متخصصة في إنشاء وتطوير المنشآت والملاعب الرياضية بمختلف أنواعها.",
+      "snippet_highlighted_words": ["شركة سبورتك"],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAA2FBMVEVHcEwdIR4dIyAQORceIx8qVz8aGRo+VkY2VDwsd0z///9soGnw7/H////j6eXS3dWzvLSbp565yr270sEfLSMAHQAAMQOJl410p4UAdSwZekEdHh2euqUQRRtqpHwUfT0efURdm3IidT8hgEQAZCNGj18VgEAffUM5ilMXfEAafkFjZ4Yob0cpc0tdqVZZsVJVtE1YslJcr1ZYslJYslFdr1cdeUYafEEeeUZZsVIWfkNasVJYsVIheUZcrVZYslBRhGkeGx0gICEgICEgHyEhICEhHyEgICAORE56AAAASHRSTlMATZuzdwkd6/9pERH//7f//////xL//////4hk/////8f/Rv////+j/9vqAiQWJYv//Gns80t5slG09b7NODLjByw3sz9ZjNQhSf1SAAABfUlEQVR4AXTPBZLDMBAEwAnjhpkUNDvGMP7/Vbf2saGrVDRawh+ZbC6XLyBJsVQOVaqIqdWJiB9DVKFBzVar3WlSs9uLNe1SuT8Y9Ic0Gk8QMW0TzebzQZsWYomIyrxFRPPBjFbxcL3Zzrs023ZpJ8mIUhRlRrNxlxRpjSgK7MZN2qiIaTQ63ZUQs66mI8FaFZuNmCCRjoJhArV9oIZEls0cNyX0fNv3DgitJ0cTzOSeId2yg8i1XJwkdoauSlIFny4c6h43h7hWJpLARLpq38ffOLzY98MF4gGuPstczdsaQe+7/YRtW64LYYLLKidpDRx5whJ42fu3bfuOA3EEVOmxlB4capomA55dgx8uJST1KmmcG/jm2DoOfKuP9ZVbvbHUTHx7eQA+uiIKGwaCEDSECYiySR2733+idz/Bne/r9xrR7GKzWNivE40sKQs2dVNKTFYBUVNB4MYUj/EoRVSNRJBD1HgDAJPcMxMaFgp6esdgDSVpCnzfLm3EABjhNgATgboeAAAAAElFTkSuQmCC",
+      "rank": 3,
+      "global_rank": 3
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESaQHEIkXXX-5KE1wO5Ivguc3YwSfl1e9WueuIu2QZI3vCr7vl2PEMGdbOmGAV9Ei4u99fqaynJYCfPGfEQESeC7o1ojbRfwgmQBxkvQDX6eEzLF8uUk95fbn1-xNVJmqjjdSThKeP0i7-Pw&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "Facebook · نجيلة Negila شركة تجهيز ملاعب ونجيل صناعى ولاندسكيب",
+      "display_link": "أكثر من ١١٤٫١ ألف متابع",
+      "title": "نجيلة Negila شركة تجهيز ملاعب ونجيل صناعى ولاندسكيب",
+      "description": "١١٤ ألف. 01285888999 - 01111896902 شركة نجيلة لتصميم وانشاء ملاعب النجيل الصناعى وملاعب البادل ووحدات اللاندسكيب. متجر أدوات رياضية · +20 11 11896902. متابعة.",
+      "snippet_highlighted_words": [
+        "شركة نجيلة لتصميم وانشاء ملاعب النجيل الصناعى"
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAXVBMVEVHcEwHZv8HaP8IZ/8IZ/8IZv8IaP8IZ/8HZv8Haf8IZ/8IaP8IZ/8AXv8AV/8AYv+SqP/P1//m6//e5f9wlP////+tvP9jiv82c/8IZ/8Iaf+fsf////////8AW/+wrobhAAAAH3RSTlMAM4bC6v1h7v8Z3UL///////7/////////wRiFwenBhp/Z0gAAAOhJREFUeAFtk0UWwzAMBWWHFHOZe/9bBn9Nr7Mdg5AiQjZt17WNFFTTDxwZ+kKNigvUmJw2XGF0dByx1jlnPTPDjiYqDofj8XQ4L9bsL6vozpedq13/3eJk4G+XXPIac8zBHUs5EIl48Q4Tws3ziiAZ5f7j3Vq7O5b0iOGE1Z0cRxpqS3mwSbbU4VHndukW8GwHiQ/BzUO2KceIw7MIqJBHyIZk/WwKSv6KcD/frlsqt/P5joBELJ+3iNZD8YDC/82zz1pWS5U1u5bmmY1JLdMQmVoaOIxmIdVYDXWUxVAD8Xp/FvnN1mEG0f0e5ixC4ikAAAAASUVORK5CYII=",
+      "rank": 4,
+      "global_rank": 4
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESnAIBxCJF1_nDii6jW5n2vblXWgx0f9raE0zF8PMNeNBZCy6doWud--nJv5cYPVz-aEr0ICBjef9hzmGf1jXWCyvc0GUMDtb51NQP94Po4ejE26y7x0hwu_JiR3qF_astg5UUa4gxStTI9HknydcM9oXfJi8knGyi0U95ODVwLE12a4NWWHKvEGZSkW1KMJad5JJX-rU-__rt16TGNhSan-75WZbpvWox0HzxTW3seQ_vIVg91nDzdf6vSDMQBRc-IDWxA4bUxuYuP699rmHZtZTr-lse1nV2cXo0EyLbGdkA1MgQ1oxDKQI33876os8KCum0fxYKtWBpc0Tm-vjFToe1Y7zTjFrFkPM79aT4ILPn4tBIh2gnSHndfDXJ9Q&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "goalsport-eg.com",
+      "display_link": "https://goalsport-eg.com › أفضل-شركات-انشاء-الملاعب-...",
+      "title": "أفضل شركات انشاء الملاعب الخماسية في مصر - Goal sport",
+      "description": "تعتبر شركة جول سبورت أبرز وأفضل شركات انشاء الملاعب الخماسية في مصر والوطن العربي ككل نظراً لما تقدمه من خدمات عديدة ومتطورة في المجال الرياضي، أما عن مقوماتها ...",
+      "snippet_highlighted_words": [
+        "تعتبر شركة جول سبورت أبرز وأفضل شركات انشاء الملاعب الخماسية"
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAh1BMVEVHcEyfzTCizy+k0C+p0y6byzCk0S+gzi+l0TB7uEWp1C6Uxzil0S+q1DCFvjp5slCm0i+dzS+n0jCezTCZyi+ezi+XyTCTxzCQxjBxsjOGvzGIwTCGvy98uC5wsjh0sitxsDB6ty9nqCdztDVyszZyszRtrzVxsDBsrjNrrTJusUJtsj9nqjkLPnY/AAAALXRSTlMANpFE/1azgyAI6Az9KRUCV3di3Kr//9j/PW7u/+VI4ov/+59ry9r/tP4eWhGozN/fAAABFElEQVR4AazMVYKDMBRA0QvFod7g7rb/9U1d+ZwTzxP+gySzaCU9b4rKL03nyVA0vpjWx5ftKGvebRSLD1tH2fFiK4oBfPXY82QpMt8M5ZWhKQpPpsHNTlEOz5vOy+4o3S4nx7ndHMfZfjQXMreAEDYgC6HxYePePlQhPLCFECs+Se6JM46uu0d2XZdvur8HgtD3fdv1/RM/olhik5yP+OT5scqPNI7IcsI4Ls5rw6+kyMoAsyiKKilYUBdFaUJzzshbFthdVwJ113V5z5J26LYwdsPQpizJh2EChrOZX1vStqmAvm0XO2yZp3QCpnqagsUERtM2z/vGNDfLCeZt38L2b1gVIBBWFfwwEkrjAuQooBwAADNlEw3rwx11AAAAAElFTkSuQmCC",
+      "rank": 5,
+      "global_rank": 9
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESigIBxCJF1zsEgtpA4MtcANguF-H3yzLvLp9S183woU9zNkXBg9ICWDhVZPkRucFcQWndIbkfTohfiqeZCY9BcjQgtRJrZnstoJJDoj7Joggf47fikaWE2PjTG912F6Yvxyepm1BntZeARPYcRc2EHvSKkhWkUTrUF224WoXgZoM0lAnq3JcDpQ10or4VN1up9fTDzeKgewVmnKwbUFSztBbgzd3mQpaKg8i-d_5CNCfNV1avCvbuTdr96uznRlpldKtM_Pyq8zvLEM37EirWnbaKaWYvyhZPxo3KHLbxVgs0ZhUjx3jcloqlu-mo-Z7KLrjrb4-EQj5sr3Ac_7INKVkyeB94x1epB9sImA&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "جرين جراس",
+      "display_link": "https://greengrasseg.com › أفضل-شركة-تجهيز-ملاعب-م...",
+      "title": "تجهيز ملاعب متعددة في مصر واختيار الأرضيات ونطاق التنفيذ",
+      "description": "تجهيز ملاعب متعددة يبدأ بتحديد الألعاب وكثافة الاستخدام ومساحة اللعب والمرافق، ثم اختيار أرضية وخطوط وتجهيزات تناسب هذه المتطلبات.",
+      "snippet_highlighted_words": ["ملاعب"],
+      "extensions": [
+        {
+          "inline": true,
+          "type": "text",
+          "text": "٢٥/٠٣/٢٠٢٦",
+          "rank": 1
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAhFBMVEVHcEyIpYmOnFSJmlSJm1VxjVJZeElVbT88bkszb01ehVtZgVtaglt9klKHmVSJmlSToV6JmlWGmFNQaz1jhGBag11UbUB0kV5TbkJPb0J2n4BUbEJEcVCJmlZlimV9lmoYbEwHaEcGZ0Y6bkpchF8KakkRakoPa00tcUoqbUtUcUUAUFS3xJSVAAAALHRSTlMABHLU////xltIo/T//+maKVv//xzgojj54BlvJLdlDr/u+jjA/92p/4O6FEbQUkIAAAEUSURBVHgBZNIFYoNAFEXRB8FhoB087rr//fX9kVpOgl4cYAWw3pfCRRQnSZpB5EVZxapuPiA+daRaK0PXV5WKokhr3bA1vtEwVmxaKKXqAJzh6mniaF66Vmujho6SdgWgG9p1z6gXcrZxwxgytmsY+ZYt3sDZcYjUCo7sqPBDIrwtjX/jBmK9PxwPdDzJGc+l6F08XbycrbJKF6/fkXv2P7EA7cVV4g44U2+iusGb2Q6wtow9LrcQVnhnfOxgPBnPEuudafpC6/YEWiWMW4lab5qmjhK2POUjHoa5rWgnMTJitsejteyOuGQLTaZleNo22YYHxo2Kq/vl+ggAnJ6T7NYXu+/v5bVe49tu3QX47WvDAQAA9rYe27UAoeMAAAAASUVORK5CYII=",
+      "rank": 6,
+      "global_rank": 10
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESVwHEIkXXT1FwGvjfpYEOmDsEpw5Nnj1UsnCJF3QWIOyLpjagK9a4ZA2VKRIybSKpUG_IcG4l-A6xStCpFNWHJuFpXLltGQsxj47LVAAkiuOc5m1Ji3VgMQ&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "Reform Sports",
+      "display_link": "https://ar.reformsports.com",
+      "title": "Reform Sports: المنشآت الرياضية بنظام تسليم المفتاح",
+      "description": "نقوم بتصنيع أنظمة الأسطح لجميع أنواع الملاعب الرياضية، بما في ذلك ملاعب كرة القدم، ومضامير ألعاب القوى، وملاعب كرة السلة والتنس، والمساحات متعددة الأغراض. يتم ...",
+      "snippet_highlighted_words": [
+        "نقوم بتصنيع أنظمة الأسطح لجميع أنواع الملاعب الرياضية"
+      ],
+      "icon": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3OkY6Iys/RD84QzQ5OjcBCgoKDQwNGg8PGjclHyU3Nzc3Nzc3Nzc3Nzc3NzU3Nzc3Nzc3Ny43Nzc3Nzc3Nzc3Nzc2Nzc3NzA3NTY3ODU1N//AABEIABwAHAMBEQACEQEDEQH/xAAZAAACAwEAAAAAAAAAAAAAAAACBQEDBgD/xAAjEAACAQQBBAMBAAAAAAAAAAABAgMABBEhEjFBUWEGEyIF/8QAGgEAAgMBAQAAAAAAAAAAAAAAAAQCAwUGAf/EACMRAAICAwABAwUAAAAAAAAAAAABAhEDBBJRBSExQWFxwfH/2gAMAwEAAhEDEQA/AEddSYraSthpG7nCgknsKlz5E3uwukrLLq2ktZAkhQniGyjhhsZ6ioJ2rGIZYyfP1KK9LAkHJgKlET3pNQSNv8MtreKG8v8A6TNPa28kgw5UJrAGu5BbvrHnopuOTccd0m0Uen8pTy1bim/x/fcQf0gLl2l4qgwFCrnCgDAAz4AFORhzGjOhsyeVTEtQOlCRgrAnOPVeNySfPyU5sKyx5ZorP5KqTRiSdIrcN+7dIOAKkEEa0TgnZJrAzb+bG+Za7vz1f6KY4ZKSudR8VSFt7cxfWVhnMmTrC8de+tPam5ubM7nj4h9/lkMXp+DG792La0h46gCaAIoA6gD/2Q==",
+      "rank": 7,
+      "global_rank": 11
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAES4gEBxCJF12-oCcX4SP3V36OkENbEQIWJc1Kjz-pUnlWJVhtahHfopbLfSAo_li4HNnxEKEGRYfpfh5Ao2--eYOLOe4kFf1LSaz84x86kIgiGxM3CGj_-RFjdALai23EfGrjvadmgxF__3Zoah5YWX5m-Wnq7TFkyfqohBTzRabFF5oHs5OKNOQrvMopAmB_NmDtuWVouTgFv-wxjvcVSRWhI_PTS1i3RMTa-jIfu3SJW5lkK6xdTpi7tqaGGyYF2451ZooXTM1YHnt8sP1rqGj8XBzoPGrlXan7pBLN_TcWbiI6J&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "يلوبيدجز مصر",
+      "display_link": "https://yellowpages.com.eg › نجيل-صناعي-وتجهيز-ملاعب",
+      "title": "شركات انشاء الملاعب الرياضية في مصر",
+      "description": "التصنيفات: نجيل صناعي وتجهيز ملاعب. التليفون الموقع. تكنوتريد سبورتس لإنشاء الملاعب وتوريد النجيل الصناعي · المزيد. , الهضبة الوسطى, المقطم, القاهرة. التصنيفات ...",
+      "snippet_highlighted_words": [
+        "تكنوتريد سبورتس لإنشاء الملاعب وتوريد النجيل الصناعي"
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAVFBMVEVHcEx2dU6Bfk2FgUpqaVNDRl9ubVGTj0QAA3YXIGg/Q2BQU1ooKXdWV1kzOWP/8gD/+AD/9ABXWFtKTV5SVFz57QS9tTCjnTzk2RnKwSrx5Q/XzSKuQJp6AAAAD3RSTlMA/Oj8/oLM+g4narUH4kqU+Fz1AAABUklEQVQokW1SCbKFIAxDRVBxoezi/e/5W5a3zY+OI4QUEsrYBxbEzv7BsqlRxihHtS2/3DyEfGkE5HuYv6j1uAGuBtDPsX5wQ9ZQ0Gg/nW/Ogw+EWzf2mrr2yKjg1uGTXlrezkLrYXLGGCeb9NKPKh6GMsENwXXppSUV3m4a+8IZG7sUHjIkchlwV6W5S71gbJ+gLiQG35dUy50tdaRvZCIt8J2MayMh436PlM7Y0L2GTqJNm4KVdObrl/QxJk+yt5TKsrEcCO9DOswgWsPfB2KqWoFkHceMubPFeLHCzvoPg6N44LFugOJtQ3IvdeG2ZTPAwvbBGT2VhtgoeJybykEAuMW0a3oIReVu09xD4nhz/mj3uQsK9BUq4K8fe5fti0g90eoijx9NtKtw6d4EAEF9t+YpMCLAKHwK4mTbPH919zqLUcpRzFTx3I5/W7/uU75/i8ckR3vbv5wAAAAASUVORK5CYII=",
+      "rank": 8,
+      "global_rank": 12
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESmQIBxCJF16hsc8HTyrP2Lj7UKWrNfH5d9X4j7OAb9Aj_osXx8L27OmBw8l8BC_wH5z-a3anpvYVipeLpARSzj-xD1Blu9_JUxR0f_kWj72Vao0xUtLNBY4X5e3MpGp1tZ-J0L30F1NeEl9e0KKccfh7VrlZM0x_-kuChc6qi0nKQpIQ8wozVk_W1XiJtEnxLc3VgpXP2BOzNWAmikpjtEhcCmDUzs39QgZ8y7ZAZ1ZGkqHHRgE7LO42TNn8VCX1w0cLY726ZlY7G-AV0zOESPWigH0ujaH59MycYwx856w0mAg_qSC-GPxsbdj3utJdhWr2azmO9Eia8Pcdjc6HUx3YmphWfNlCCF8urZZWxgoZLOiYvKM0Pkna8Ig&gsessionid=MimrpgMHmayGb2faD-Tm6FOU_97MYxdQzhPQb1tpxF2sUg4g79PdsQ",
+      "source": "turkan-eg",
+      "display_link": "https://turkan-eg.com › شركة-توركان-تجهيز-ملاعب-نج...",
+      "title": "شركة توركان تجهيز ملاعب نجيل صناعى وطبيعي",
+      "description": "ملاعب نجيل صناعي البديل الأمثل للنجيل الطبيعي. تكاليف الصيانة منخفضة. امكانية استخدام 24 ساعة على مدى 7 أيام في الأسبوع. مقاوم لجميع الأحوال الجوي.",
+      "snippet_highlighted_words": [
+        "ملاعب نجيل صناعي البديل الأمثل للنجيل الطبيعي"
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAbFBMVEVHcEwAVyaR1zoAVyYveimHyzgAWSeBxTcAVCYAWSeFyTiBxDcAXCeJzTmCxjcAWCcBXCeBxTcAXCc1eyqBxTdvtjQBWCcAWyeBxDeDxzea4DsAXCcAXihQny9RoS9RoS9RoS9RoS9RoS9RoS9B+us5AAAAJHRSTlMAGB1fBEk0jyShOafaYHqIacjsD/0JSv/fFRB6xiocNkhWYn0van3QAAABPUlEQVR4AXSPBWLDMAwAL+QYQ3YV/P8754y3umcUSxSoeEVN0/KCrm4UL2h7bSigwOLwlNANwQ7jRBFj3dwu2LIxpmCagQKPupEUVxwFbNAmjKYLthAYhriwVrPtCsP3fb2KZ+ufI+vBObuYJjg37E+Bbts6vzJv8/AU6lJKnffkZ/41zHHs+/7YsjZ4E1Jme2TNcR9krKjOKKdMKupR0TQtIBAnKg+c6IvmgoVqBFq1AtV/oz65Ocfpt9GbBvD+vlHSLrcxfkWKARb8HTqKXEIFi0ZNKI+5YG25DHoCtdxGpklApMIskyiUZMiPVuRx3kfN560OqThgEABiqfzr3hjsP2ML/LmL33g8aqpzXgbsBVm3G6Bb3hA0J+1vl/0FbWoNuSW3ZjoHo5q2L5ivQTbLXmqXF8MenRorx0X/s2QZLv8anMUAAAAASUVORK5CYII=",
+      "rank": 9,
+      "global_rank": 13
+    }
+  ],
+  "pagination": {
+    "pages": [
+      {
+        "page": 2,
+        "start": 10,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=10&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAE"
+      },
+      {
+        "page": 3,
+        "start": 20,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=20&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAG"
+      },
+      {
+        "page": 4,
+        "start": 30,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=30&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAI"
+      },
+      {
+        "page": 5,
+        "start": 40,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=40&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAK"
+      },
+      {
+        "page": 6,
+        "start": 50,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=50&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAM"
+      },
+      {
+        "page": 7,
+        "start": 60,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=60&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAO"
+      },
+      {
+        "page": 8,
+        "start": 70,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=70&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAQ"
+      },
+      {
+        "page": 9,
+        "start": 80,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=80&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAS"
+      },
+      {
+        "page": 10,
+        "start": 90,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=90&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAU"
+      }
+    ],
+    "current_page": 1,
+    "next_page": 2,
+    "next_page_start": 10,
+    "next_page_link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A9+%D8%A5%D9%86%D8%B4%D8%A7%D8%A1+%D9%85%D9%84%D8%A7%D8%B9%D8%A8+%D8%B5%D9%86%D8%A7%D8%B9%D9%8A%D8%A9&sca_esv=0b6469bb51a5ca0f&hl=ar&gl=eg&sxsrf=AKL5yDjg5u9mN1Wgurl4ERXkgCb41TAIWw:1796656135480&ei=B8wWa9OmGvLFruEP6NihkQI&start=10&sa=N&sstk=AYl2yk94Qz9dBTC1-Pmp_45kX7QmlVOa9WsUtVR5SZmqGsiT3JQT3Bj9aL_ar8uRHtVYRYOMdUr-4jTIZc-rZC3tufrWSAOXzEiQ0A&ved=2ahUKEwiTxvHVycGYAxXyoisGHWhsKCIQ8tMDegQIJxAE"
+  },
+  "people_also_ask": [
+    {
+      "question": "ما هي أفضل شركات تجهيز الملاعب في مصر؟",
+      "question_type": "ai_overview",
+      "rank": 1,
+      "global_rank": 5
+    },
+    {
+      "question": "ما هي تكلفة إنشاء ملعب خماسي بالنجيل الصناعي؟",
+      "question_type": "ai_overview",
+      "rank": 2,
+      "global_rank": 6
+    },
+    {
+      "question": "ما هي أفضل شركات النجيل الصناعي في مصر؟",
+      "question_type": "ai_overview",
+      "rank": 3,
+      "global_rank": 7
+    },
+    {
+      "question": "ما هي أسعار نجيلة الملاعب الصناعية؟",
+      "question_type": "ai_overview",
+      "rank": 4,
+      "global_rank": 8
+    }
+  ]
+}

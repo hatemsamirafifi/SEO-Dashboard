@@ -13,6 +13,11 @@ import type {
 import type { Connection, ConnectionContext, WSMessage } from "agents";
 import type { UIMessage } from "ai";
 import { eq } from "drizzle-orm";
+import {
+  sanitizeOutboundAiValue,
+  sanitizeTraceMetadata,
+  wrapWithOutboundGovernance,
+} from "@/server/features/ai/outbound-governance";
 import { db, withPgClient } from "@/db";
 import { user } from "@/db/schema";
 import { handleRewindRequest } from "@/server/features/sam/samRewind";
@@ -56,6 +61,8 @@ import {
   samGenerationStep,
   type SamTask,
 } from "@/server/features/sam/samGenerationPolicy";
+import { selectSamActiveTools } from "@/server/features/sam/samToolSelection";
+import { buildSamTerminalTelemetry } from "@/server/features/sam/samTurnTelemetry";
 import {
   DEFAULT_MAX_STEPS,
   DEFAULT_MAX_TOOL_CALLS,
@@ -139,6 +146,9 @@ export class SamChatAgent extends Think {
   private generation: ReturnType<typeof createSamGeneration> | null = null;
   private turnTask: SamTask = "standard";
   private broadKeywordReport = false;
+  private turnUserPrompt = "";
+  private turnToolNames: string[] = [];
+  private turnStartedAt = 0;
   private turnPhase = "context";
   private executedToolCalls = 0;
   private modelSteps = 0;
@@ -379,6 +389,9 @@ export class SamChatAgent extends Think {
         : latestUser?.content.find((part) => part.type === "text")?.text;
     this.turnTask = classifySamTask(latestText ?? "");
     this.broadKeywordReport = samBroadKeywordReport(latestText ?? "");
+    this.turnUserPrompt = latestText ?? "";
+    this.turnToolNames = [];
+    this.turnStartedAt = Date.now();
     this.turnReplyInArabic =
       replyLanguage === "ar" ||
       (replyLanguage !== "en" && /\p{Script=Arabic}/u.test(latestText ?? ""));
@@ -493,16 +506,19 @@ export class SamChatAgent extends Think {
         { poll, pollCoordinator: this.auditPolls, recovery: this.turnRecovery },
       );
       this.turnPhase = "tool-trace";
-      for (const name of Object.keys(tools)) {
+      this.turnToolNames = Object.keys(tools);
+      for (const name of this.turnToolNames) {
         const tool = tools[name];
         const execute = tool.execute;
         if (execute) {
           tools[name] = {
             ...tool,
-            execute: (args, options): unknown =>
-              runWithSamTraceBus(this.traceBus, (): unknown =>
+            execute: async (args, options): Promise<unknown> => {
+              const res = await runWithSamTraceBus(this.traceBus, (): unknown =>
                 execute(args, options),
-              ),
+              );
+              return sanitizeOutboundAiValue(res);
+            },
           };
         }
       }
@@ -536,7 +552,7 @@ export class SamChatAgent extends Think {
           return this.refusalTurn(modelResult.message);
         }
         if (modelResult.kind === "model") {
-          turn.model = modelResult.model;
+          turn.model = wrapWithOutboundGovernance(modelResult.model);
         }
       }
 
@@ -547,7 +563,7 @@ export class SamChatAgent extends Think {
         task: this.turnTask,
         limits: generationLimits,
         trace: (event) => {
-          this.traceBus.push(event);
+          this.traceBus.push(sanitizeTraceMetadata(event));
           this.traceFlush.request();
         },
         billRecovery: (metadata) => {
@@ -571,7 +587,19 @@ export class SamChatAgent extends Think {
       this.generation.remainingOutput(),
       this.broadKeywordReport,
     );
-    return { ...reserved, model: this.generation.wrap(ctx.model, stage) };
+    const activeTools = reserved
+      ? undefined
+      : selectSamActiveTools({
+          request: this.turnUserPrompt,
+          task: this.turnTask,
+          stage,
+          allToolNames: this.turnToolNames,
+        });
+    return {
+      ...reserved,
+      ...(activeTools ? { activeTools } : {}),
+      model: this.generation.wrap(ctx.model, stage),
+    };
   }
 
   override beforeToolCall(): ToolCallDecision | void {
@@ -601,21 +629,29 @@ export class SamChatAgent extends Think {
 
   async onChatResponse(result: ChatResponseResult): Promise<void> {
     if (this.generation) {
-      this.traceBus.push({
-        event: "generation_terminal",
-        metadata: {
-          status:
-            result.status === "completed" &&
-            !result.message.parts.some(
-              (part) => part.type === "text" && part.text.trim(),
-            )
-              ? "paused"
-              : result.status,
-          modelSteps: this.modelSteps,
-          toolCalls: this.modelToolCalls,
-          recoveryAttempts: this.generation.recoveryAttempts(),
-        },
-      });
+      const completionStatus =
+        result.status === "completed" &&
+        !result.message.parts.some(
+          (part) => part.type === "text" && part.text.trim(),
+        )
+          ? "paused"
+          : result.status;
+      this.traceBus.push(
+        sanitizeTraceMetadata({
+          event: "generation_terminal",
+          metadata: buildSamTerminalTelemetry({
+            taskType: this.turnTask,
+            model: this.turnModelId,
+            provider: this.turnProviderId,
+            totalElapsedMs: Date.now() - this.turnStartedAt,
+            modelSteps: this.modelSteps,
+            toolCalls: this.modelToolCalls,
+            recoveryAttempts: this.generation.recoveryAttempts(),
+            completionStatus,
+            events: this.traceBus.snapshot()?.events ?? [],
+          }),
+        }),
+      );
     }
     // Debug Trace: synchronous final flush — the last tool events (fallback/completion)
     // land with zero delay.

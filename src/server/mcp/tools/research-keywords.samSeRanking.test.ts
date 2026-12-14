@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { ToolExtra } from "@/server/mcp/context";
 import { MCP_AUTH_CONTEXT_PROP } from "@/server/mcp/context";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
@@ -97,6 +97,7 @@ const toolExtra: ToolExtra = {
 describe("SAM Integration: research_keywords Tool with SE Ranking", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("SERANKING_KEYWORD_RESEARCH_CREDIT_CAP", "500");
     process.env.SERANKING_ENABLED = "true";
     process.env.DATAFORSEO_ENABLED = "false"; // Verify DataForSEO is disabled
 
@@ -120,6 +121,8 @@ describe("SAM Integration: research_keywords Tool with SE Ranking", () => {
       priority: 1,
     });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it("executes SAM -> Tool -> Service -> Data Router -> SE Ranking -> SAM Structured Response for Arabic keyword in Egypt", async () => {
     mocks.getSimilarKeywords.mockResolvedValueOnce([
@@ -225,13 +228,13 @@ describe("SAM Integration: research_keywords Tool with SE Ranking", () => {
       intent: "commercial",
     });
 
-    // 3. Verify SE Ranking client called with source=eg and Arabic keyword
+    // 3. Verify Egypt routing and the approved 500-credit ceiling
     expect(mocks.getSimilarKeywords).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         keyword: "عطور رجالية",
         source: "eg",
-        limit: 150,
+        limit: 50,
       }),
     );
 

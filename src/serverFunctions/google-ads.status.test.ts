@@ -63,10 +63,15 @@ vi.mock("@/server/features/gsc/selfHostedOAuth", () => ({
 
 vi.mock("@/server/features/gsc/oauth-config", () => ({
   hasSelfHostedGscConfig: mocks.hasSelfHostedConfig,
+  getGscOAuthClientConfig: vi.fn().mockResolvedValue({
+    clientId: "client-id",
+    clientSecret: "client-secret",
+  }),
 }));
 
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: mocks.isHostedAuthMode,
+  getOptionalEnvValue: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/server/mcp/public-origin", () => ({
@@ -184,6 +189,9 @@ describe("Google Ads server-function database-only status", () => {
       grantAccountId: "google-sub-1",
       connectedAt: new Date("2026-01-01T00:00:00.000Z"),
       connectedByEmail: "owner@example.com",
+      plannerReadiness: expect.objectContaining({
+        readinessState: "cloud_api_access_missing",
+      }),
     });
     // No token, no refresh token: the projection is safe to send to the client.
     expect(sortedKeys(result)).toEqual([
@@ -198,6 +206,7 @@ describe("Google Ads server-function database-only status", () => {
       "grantAccountId",
       "isTestAccount",
       "loginCustomerId",
+      "plannerReadiness",
       "timeZone",
     ]);
     expect(mocks.getConnection).toHaveBeenCalledTimes(1);
@@ -229,6 +238,9 @@ describe("Google Ads server-function database-only status", () => {
       grantAccountId: null,
       connectedAt: null,
       connectedByEmail: null,
+      plannerReadiness: expect.objectContaining({
+        readinessState: "account_not_connected",
+      }),
     });
     expectNoAdsApi();
   });

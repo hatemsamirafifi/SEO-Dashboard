@@ -1,0 +1,55 @@
+{
+  "fixture": "brightdata-preflight-422-zone",
+  "capturedAt": "2026-12-07T14:45:07.494Z",
+  "provider": "brightdata",
+  "phase": "KGR-1B",
+  "sanitized": true,
+  "observations": {
+    "getActiveZones": {
+      "endpoint": "GET https://api.brightdata.com/zone/get_active_zones",
+      "httpStatus": 200,
+      "body": []
+    },
+    "getAllZones": {
+      "endpoint": "GET https://api.brightdata.com/zone/get_all_zones",
+      "httpStatus": 200,
+      "body": [
+        {
+          "name": "serp_api1",
+          "type": "serp",
+          "status": "disabled"
+        }
+      ]
+    },
+    "customerBalance": {
+      "endpoint": "GET https://api.brightdata.com/customer/balance",
+      "httpStatus": 200,
+      "body": {
+        "balance": 0,
+        "credit": 0,
+        "prepayment": 0,
+        "pending_costs": 0
+      }
+    },
+    "zoneInfo": {
+      "endpoint": "GET https://api.brightdata.com/zone?zone=serp_api1",
+      "httpStatus": 422,
+      "body": "Customer has invalid status"
+    },
+    "zoneBw": {
+      "endpoint": "GET https://api.brightdata.com/zone/bw?zone=serp_api1",
+      "httpStatus": 200,
+      "body": {
+        "[REDACTED_ACCOUNT_KEY]": {
+          "customer_id": "[REDACTED]",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-12-08T00:00:00.000Z",
+          "data": {},
+          "sums": {
+            "serp_api1": {}
+          }
+        }
+      }
+    }
+  }
+}

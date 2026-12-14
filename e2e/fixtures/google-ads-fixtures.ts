@@ -32,9 +32,24 @@ import type {
   GoogleAdsKpiMetric,
   GoogleAdsKpiTotals,
 } from "@/server/features/google-ads/services/googleAdsAnalyticsMath";
+import { evaluateGoogleAdsPlannerReadiness } from "@/server/lib/google-ads-planner-readiness";
 
 const FIXTURE_CUSTOMER_ID = "1234567890";
 const FIXTURE_GRANT_ACCOUNT_ID = "fixture-google-sub-1";
+
+/** Deterministic planner readiness for the E2E projection: connected,
+ *  verified, ready state, produced by the shared offline evaluator. */
+function getFixtureGoogleAdsPlannerReadiness() {
+  return evaluateGoogleAdsPlannerReadiness({
+    googleAdsEnabled: true,
+    hasOAuthClient: true,
+    hasDeveloperToken: true,
+    hasConnection: true,
+    cloudApiAccessVerified: true,
+    accessLevelVerified: true,
+    keywordPlanningPermissionVerified: true,
+  });
+}
 
 const CURRENT_WINDOW = { startDate: "2026-09-18", endDate: "2026-10-15" };
 const PREVIOUS_WINDOW = { startDate: "2026-08-21", endDate: "2026-09-17" };
@@ -130,6 +145,7 @@ export function getFixtureGoogleAdsConnectionStatus() {
     grantAccountId: FIXTURE_GRANT_ACCOUNT_ID,
     connectedAt: "2026-09-01 00:00:00",
     connectedByEmail: "fixture-user@example.com",
+    plannerReadiness: getFixtureGoogleAdsPlannerReadiness(),
   };
 }
 

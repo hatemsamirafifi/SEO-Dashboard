@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +8,7 @@ import {
   checkDrizzleJournalConsistency,
   inspectLocalD1Migrations,
   runMigrationGuard,
-} from "../../scripts/local-d1-migration-guard.mjs";
+} from "../../scripts/local-d1-migration-guard-core.mjs";
 
 const tempDirs: string[] = [];
 
@@ -82,6 +83,66 @@ function createSilentLogger() {
       error: (msg: string) => errors.push(msg),
     },
   };
+}
+
+/**
+ * Build a temp working directory laid out exactly like the repository so the
+ * executable CLI (which resolves `drizzle/` and `.wrangler/state/...` from
+ * `process.cwd()`) can be exercised end-to-end without touching the active DB.
+ */
+function createCliFixture(options: {
+  sqlFiles: string[];
+  appliedMigrations: string[];
+}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openseo-mig-cli-"));
+  tempDirs.push(dir);
+
+  const drizzleDir = path.join(dir, "drizzle");
+  const metaDir = path.join(drizzleDir, "meta");
+  fs.mkdirSync(metaDir, { recursive: true });
+  for (const file of options.sqlFiles) {
+    fs.writeFileSync(path.join(drizzleDir, file), "-- test migration\n");
+  }
+  fs.writeFileSync(
+    path.join(metaDir, "_journal.json"),
+    JSON.stringify({
+      version: "7",
+      dialect: "sqlite",
+      entries: options.sqlFiles.map((file, idx) => ({
+        idx,
+        tag: file.replace(/\.sql$/, ""),
+      })),
+    }),
+  );
+
+  const stateDir = path.join(
+    dir,
+    ".wrangler",
+    "state",
+    "v3",
+    "d1",
+    "miniflare-D1DatabaseObject",
+  );
+  fs.mkdirSync(stateDir, { recursive: true });
+  const dbPath = path.join(stateDir, "active.sqlite");
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE d1_migrations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE,
+        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+    `);
+    const insert = db.prepare("INSERT INTO d1_migrations (name) VALUES (?)");
+    for (const name of options.appliedMigrations) {
+      insert.run(name);
+    }
+  } finally {
+    db.close();
+  }
+
+  return { dir };
 }
 
 afterEach(() => {
@@ -258,5 +319,48 @@ describe("Local D1 Migration Safety Guard", () => {
     expect(inspection.pendingMigrations).toEqual([]);
     expect(inspection.latestApplied).toBe("0081_seo_action_plans.sql");
     expect(afterStat.size).toBe(beforeStat.size);
+  });
+
+  it("executable CLI entry point keeps its shebang and exits 0 on --check when up to date", () => {
+    const scriptPath = path.resolve(
+      process.cwd(),
+      "scripts/local-d1-migration-guard.mjs",
+    );
+    const source = fs.readFileSync(scriptPath, "utf8");
+    expect(source.startsWith("#!/usr/bin/env node")).toBe(true);
+
+    const fixture = createCliFixture({
+      sqlFiles: ["0080_prev.sql", "0081_seo_action_plans.sql"],
+      appliedMigrations: ["0080_prev.sql", "0081_seo_action_plans.sql"],
+    });
+
+    const result = spawnSync(process.execPath, [scriptPath, "--check"], {
+      cwd: fixture.dir,
+      encoding: "utf8",
+      env: { ...process.env, OPENSEO_ALLOW_AUTO_MIGRATE: "false" },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("already applied");
+  });
+
+  it("executable CLI entry point exits 1 on --check with pending migrations", () => {
+    const scriptPath = path.resolve(
+      process.cwd(),
+      "scripts/local-d1-migration-guard.mjs",
+    );
+    const fixture = createCliFixture({
+      sqlFiles: ["0081_seo_action_plans.sql", "0082_future_change.sql"],
+      appliedMigrations: ["0081_seo_action_plans.sql"],
+    });
+
+    const result = spawnSync(process.execPath, [scriptPath, "--check"], {
+      cwd: fixture.dir,
+      encoding: "utf8",
+      env: { ...process.env, OPENSEO_ALLOW_AUTO_MIGRATE: "true" },
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("0082_future_change.sql");
   });
 });

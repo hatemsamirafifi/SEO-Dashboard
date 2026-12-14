@@ -20,6 +20,10 @@ type KeywordSearchParams = {
   maxKd?: string;
   include?: string;
   exclude?: string;
+  kgrBand?: string;
+  minKgr?: string;
+  maxKgr?: string;
+  golden?: boolean;
 };
 
 export function normalizeLegacyKeywordSearch(search: KeywordSearchParams): {
@@ -43,6 +47,10 @@ export function normalizeLegacyKeywordSearch(search: KeywordSearchParams): {
     maxKd: undefined,
     include: undefined,
     exclude: undefined,
+    kgrBand: undefined,
+    minKgr: undefined,
+    maxKgr: undefined,
+    golden: undefined,
   };
 
   const keys: Array<keyof KeywordSearchParams> = [
@@ -61,6 +69,10 @@ export function normalizeLegacyKeywordSearch(search: KeywordSearchParams): {
     "maxKd",
     "include",
     "exclude",
+    "kgrBand",
+    "minKgr",
+    "maxKgr",
+    "golden",
   ];
 
   return {
@@ -78,15 +90,21 @@ export function normalizeKeywordMode(value: string): KeywordMode {
   if (value === "related") return "related";
   if (value === "suggestions") return "suggestions";
   if (value === "ideas") return "ideas";
+  if (value === "similar") return "similar";
+  if (value === "longtail") return "longtail";
+  if (value === "questions") return "questions";
   return "auto";
 }
 
 export function normalizeSortField(value: string): SortField {
   if (value === "keyword") return "keyword";
+  if (value === "relevance") return "relevance";
   if (value === "searchVolume") return "searchVolume";
   if (value === "cpc") return "cpc";
   if (value === "competition") return "competition";
   if (value === "keywordDifficulty") return "keywordDifficulty";
+  if (value === "kgr") return "kgr";
+  if (value === "nativeKd") return "nativeKd";
   return "searchVolume";
 }
 

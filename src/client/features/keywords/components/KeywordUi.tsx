@@ -7,6 +7,46 @@ export type { SortDir, SortField } from "./DisplayPrimitives";
 export { HeaderHelpLabel, SortHeader } from "./DisplayPrimitives";
 export { AreaTrendChart } from "./AreaTrendChart";
 
+/**
+ * Human-readable provenance for a converted primary CPC: original provider
+ * amount + currency, exchange rate, FX source, rate freshness and optional
+ * attribution. Returns null when no conversion data exists (legacy rows).
+ */
+export function cpcConversionTooltip(row: KeywordResearchRow): string | null {
+  const conversion = row.currencyConversion;
+  const provenance = conversion?.metrics.averageCpc;
+  if (!provenance || provenance.conversionStatus === "identity") return null;
+  const parts: string[] = [];
+  parts.push(
+    provenance.originalAmount !== null
+      ? `Original: ${provenance.originalAmount} ${provenance.originalCurrency}`
+      : `Original currency: ${provenance.originalCurrency}`,
+  );
+  if (
+    provenance.convertedAmount !== null &&
+    provenance.convertedCurrency !== null &&
+    provenance.convertedCurrency !== provenance.originalCurrency
+  ) {
+    parts.push(
+      `Displayed: ${provenance.convertedAmount} ${provenance.convertedCurrency}`,
+    );
+    if (provenance.exchangeRate !== null)
+      parts.push(`Rate: ${provenance.exchangeRate}`);
+  } else {
+    parts.push("Conversion unavailable — original currency retained");
+  }
+  if (provenance.exchangeRateSource)
+    parts.push(`FX source: ${provenance.exchangeRateSource}`);
+  if (provenance.exchangeRateTimestamp) {
+    parts.push(
+      `Rate timestamp: ${provenance.exchangeRateTimestamp.slice(0, 10)}`,
+    );
+  }
+  if (provenance.isExchangeRateStale) parts.push("(stale last-known rate)");
+  if (provenance.attributionLabel) parts.push(provenance.attributionLabel);
+  return parts.join(" · ");
+}
+
 export function OverviewStats({ keyword }: { keyword: KeywordResearchRow }) {
   return (
     <div className="shrink-0 bg-base-100 border border-base-300 rounded-xl px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 min-h-[48px]">
@@ -49,7 +89,10 @@ export function OverviewStats({ keyword }: { keyword: KeywordResearchRow }) {
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-base-content/50">CPC</span>
-          <span className="font-semibold tabular-nums">
+          <span
+            className="font-semibold tabular-nums"
+            title={cpcConversionTooltip(keyword) ?? undefined}
+          >
             {keyword.cpc == null
               ? "—"
               : keyword.cpcCurrencyCode === undefined

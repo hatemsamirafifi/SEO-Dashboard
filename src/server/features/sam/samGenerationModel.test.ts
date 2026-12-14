@@ -6,7 +6,10 @@ import {
   createSamGeneration,
   type SamGenerationTrace,
 } from "./samGenerationModel";
-import { samGenerationLimits } from "./samGenerationPolicy";
+import {
+  SAM_BUDGET_EXHAUSTED,
+  samGenerationLimits,
+} from "./samGenerationPolicy";
 import { requireSamCompletion } from "./samStreamCompletion";
 
 type ScriptedPart =
@@ -16,14 +19,17 @@ type ScriptedPart =
     ? Part
     : never;
 
-function finish(reason: "stop" | "length" | "tool-calls"): ScriptedPart {
+function finish(
+  reason: "stop" | "length" | "tool-calls",
+  inputTokens = 200,
+): ScriptedPart {
   return {
     type: "finish",
     finishReason: { unified: reason, raw: reason },
     usage: {
       inputTokens: {
-        total: 200,
-        noCache: 200,
+        total: inputTokens,
+        noCache: inputTokens,
         cacheRead: undefined,
         cacheWrite: undefined,
       },
@@ -166,6 +172,142 @@ describe("SAM generation middleware", () => {
     expect(generation.remainingOutput()).toBe(65_536 - 2400);
   });
 
+  it("completes a comprehensive multi-step turn with large mixed Arabic/English tool results (~360 KB) and ~140k prior inputTokens without falsely throwing SAM_BUDGET_EXHAUSTED", async () => {
+    // Live incident: the guard compared raw UTF-8 bytes of the prompt to the
+    // token budget, so ~360 KB of tool evidence looked like ~360k tokens on
+    // top of the ~139,445 real inputTokens from earlier steps. With the /3
+    // estimate the turn stays inside maxTurnInput and must complete.
+
+    const { generation } = setup({
+      maxTurnInput: 524_288, // default token limit
+      maxRecoveryAttempts: 3,
+    });
+
+    // 120,000 two-byte Arabic chars + 120,000 one-byte ASCII chars =
+    // 360,000 UTF-8 bytes of mixed tool output (NOT "أ".repeat(360_000),
+    // which is 720,000 bytes). The payload must come from the tool's
+    // execute — the SDK builds the next step's tool-result message from
+    // it — never from a fake tool-result part inside the mock model stream.
+    const largeToolResult = "أ".repeat(120_000) + "a".repeat(120_000);
+    const getKgrCachedIntelligence = vi.fn(async () => ({
+      items: [{ keyword: "لاند سكيب حدائق", data: largeToolResult }],
+    }));
+
+    const model = modelFrom([
+      // Step 0 (gather): call the tool whose execute returns ~360 KB.
+      [
+        {
+          type: "tool-call",
+          toolCallId: "tool1",
+          toolName: "get_kgr_cached_intelligence",
+          input: JSON.stringify({ query: "لاند سكيب" }),
+        },
+        finish("tool-calls", 19_110),
+      ],
+      // Step 1 (analyze): preliminary report, then a small trailing tool
+      // call so the SDK multi-step loop advances to the final step.
+      [
+        ...answer("التقرير الأولي: تم جمع البيانات"),
+        {
+          type: "tool-call",
+          toolCallId: "tool2",
+          toolName: "set_context",
+          input: JSON.stringify({ context: "الفرص الذهبية المرشحة" }),
+        },
+        finish("tool-calls", 120_335),
+      ],
+      // Step 2 (analyze): the final report closes the turn.
+      [
+        ...answer("التقرير النهائي: تحليل شامل للفرص الذهبية"),
+        finish("stop", 125_000),
+      ],
+    ]);
+
+    const result = streamText({
+      model,
+      maxRetries: 0,
+      prompt: "أعطني التقرير الشامل",
+      tools: {
+        get_kgr_cached_intelligence: tool({
+          inputSchema: z.object({ query: z.string() }),
+          execute: getKgrCachedIntelligence,
+        }),
+        set_context: tool({
+          inputSchema: z.object({ context: z.string() }),
+          execute: vi.fn(async () => ({ stored: true })),
+        }),
+      },
+      stopWhen: stepCountIs(3),
+      prepareStep: (ctx) => ({
+        // ctx.stepNumber is 0-indexed: 0 = "gather", >= 1 = "analyze".
+        model: generation.wrap(
+          ctx.model,
+          ctx.stepNumber ? "analyze" : "gather",
+        ),
+      }),
+    });
+
+    const chunks: unknown[] = [];
+    for await (const chunk of requireSamCompletion(
+      result.toUIMessageStream({ sendReasoning: false }),
+      true,
+    )) {
+      chunks.push(chunk);
+    }
+
+    expect(model.doStreamCalls).toHaveLength(3);
+    expect(chunks.at(-1)).toMatchObject({
+      type: "finish",
+      finishReason: "stop",
+    });
+    expect(JSON.stringify(chunks)).not.toContain("SAM_BUDGET_EXHAUSTED");
+  });
+
+  it("still enforces SAM_BUDGET_EXHAUSTED when maxTurnInput is genuinely exceeded even under the /3 token estimate", async () => {
+    // This test verifies that the budget guard still works when the
+    // conservative token estimate actually exceeds the limit
+
+    const { generation } = setup({
+      maxTurnInput: 1000, // tiny budget: even the /3 estimate exceeds it
+      maxRecoveryAttempts: 3,
+    });
+
+    // 5,000 Arabic chars = 10,000 UTF-8 bytes → ceil(10,000 / 3) = 3,334
+    // estimated tokens, still far above the 1,000-token turn budget.
+    const hugePrompt = "أ".repeat(5000);
+    const model = modelFrom([[...answer(hugePrompt), finish("stop")]]);
+
+    const result = streamText({
+      model: generation.wrap(model, "synthesize"),
+      maxRetries: 0,
+      prompt: hugePrompt,
+    });
+
+    let caughtError: unknown;
+    const chunks: unknown[] = [];
+    for await (const chunk of requireSamCompletion(
+      result.toUIMessageStream({
+        sendReasoning: false,
+        onError: (err) => {
+          caughtError = err;
+          return err instanceof Error ? err.message : String(err);
+        },
+      }),
+      true,
+    )) {
+      chunks.push(chunk);
+    }
+
+    // The guard throws before the provider is ever called.
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toContain(SAM_BUDGET_EXHAUSTED);
+    expect(chunks.at(-1)).toMatchObject({
+      type: "error",
+      errorText: expect.stringContaining("حدّ التوليد"),
+    });
+  });
+
   it("preserves partial Markdown and marks it incomplete without repeating it", async () => {
     const { generation } = setup();
     const model = modelFrom([
@@ -260,5 +402,19 @@ describe("SAM generation middleware", () => {
     }
     expect(cancelled.doStreamCalls).toHaveLength(0);
     expect(chunks.at(-1)).toMatchObject({ type: "error" });
+  });
+
+  it("emits step timing and context-optimization telemetry on generation trace events", async () => {
+    const { generation, traces } = setup();
+    const model = modelFrom([[...answer("ملخص سريع"), finish("stop")]]);
+    await run(generation.wrap(model, "gather"));
+    const finishTrace = traces.find(
+      (event) => event.event === "generation_finish",
+    );
+    expect(finishTrace).toBeDefined();
+    expect(typeof finishTrace?.metadata.durationMs).toBe("number");
+    expect(typeof finishTrace?.metadata.contextSizeBefore).toBe("number");
+    expect(typeof finishTrace?.metadata.contextSizeAfter).toBe("number");
+    expect(typeof finishTrace?.metadata.deduplicatedContentSize).toBe("number");
   });
 });

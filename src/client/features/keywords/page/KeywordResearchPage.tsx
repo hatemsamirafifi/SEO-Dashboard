@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo } from "react";
+/* eslint-disable eslint/max-lines */
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { KeywordResearchErrorCard } from "./KeywordResearchErrorCard";
 import { useKeywordResearchController } from "@/client/features/keywords/state/useKeywordResearchController";
@@ -21,8 +22,21 @@ import {
 import { KeywordResearchEmptyState } from "./KeywordResearchEmptyState";
 import { KeywordResearchLoadingState } from "./KeywordResearchLoadingState";
 import { KeywordResearchResults } from "./KeywordResearchResults";
-import { KeywordResearchSources } from "./KeywordResearchSources";
+import {
+  CalculateKdModal,
+  CalculateNativeKdModal,
+  CheckKgrModal,
+  ExperimentalCompetitionPreviewSection,
+  NativeKdDetailDrawer,
+  SerperAutocompleteCard,
+} from "@/client/features/keywords/components";
+import { MangoolsCompetitorGapCard } from "@/client/features/competitor-gap/MangoolsCompetitorGapCard";
+import {
+  KeywordDiscoveryControls,
+  KeywordResearchSources,
+} from "./KeywordResearchSources";
 import { KeywordResearchSearchBar } from "./KeywordResearchSearchBar";
+import { KeywordSeedOverview } from "./KeywordSeedOverview";
 import type { KeywordResearchControllerState } from "./types";
 
 type ControllerProps = Omit<KeywordResearchControllerInput, "onFormSubmit">;
@@ -217,46 +231,144 @@ export function KeywordResearchPage(input: Props) {
     }));
   }, [controller.controlsForm, searchTabs.tabs]);
 
+  const [researchTab, setResearchTab] = useState<
+    "discovery" | "autocomplete" | "competitor_gap"
+  >("discovery");
+
   return (
     <div className="px-4 py-4 md:px-6 md:py-6 pb-24 md:pb-8 overflow-auto">
       <div className="mx-auto flex max-w-7xl flex-col gap-5">
-        <div>
-          <h1 className="text-2xl font-semibold">Keyword Research</h1>
-          <p className="text-sm text-base-content/70">
-            Discover keyword ideas, search demand, and ranking opportunities.
-          </p>
-        </div>
-
-        <KeywordResearchSearchBar
-          controller={controller}
-          projectId={projectId}
-        />
-        {controller.hasSearched ? (
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold">Keyword Research</h1>
+            <p className="text-sm text-base-content/70">
+              Discover keyword ideas, search demand, and ranking opportunities.
+            </p>
+          </div>
+          <div className="tabs tabs-boxed self-start flex-wrap">
             <button
               type="button"
-              data-testid="keyword-research-recent-searches"
-              className="btn btn-ghost btn-sm w-fit gap-2 px-0 text-base-content/70 hover:bg-transparent"
-              onClick={showRecentSearches}
+              className={`tab tab-sm ${researchTab === "discovery" ? "tab-active font-medium" : ""}`}
+              onClick={() => setResearchTab("discovery")}
             >
-              <ArrowLeft className="size-4" />
-              Recent searches
+              Keyword Discovery
             </button>
-            <SearchTabStrip
-              projectId={projectId}
-              tabs={searchTabs.tabs}
-              activeTabId={searchTabs.activeTabId}
-              onSelect={searchTabs.selectTab}
-              onClose={searchTabs.closeTab}
-              onViewed={searchTabs.markTabViewed}
-            />
+            <button
+              type="button"
+              className={`tab tab-sm ${researchTab === "autocomplete" ? "tab-active font-medium" : ""}`}
+              onClick={() => setResearchTab("autocomplete")}
+            >
+              Autocomplete (Serper)
+            </button>
+            <button
+              type="button"
+              className={`tab tab-sm ${researchTab === "competitor_gap" ? "tab-active font-medium" : ""}`}
+              onClick={() => setResearchTab("competitor_gap")}
+            >
+              Competitor Gap (Mangools)
+            </button>
           </div>
-        ) : null}
-        <KeywordResearchContent
-          controller={controller}
-          projectId={input.projectId}
-        />
-        <KeywordSaveDialog controller={controller} />
+        </div>
+
+        {researchTab === "competitor_gap" ? (
+          <MangoolsCompetitorGapCard projectId={projectId} />
+        ) : researchTab === "autocomplete" ? (
+          <SerperAutocompleteCard
+            projectId={projectId}
+            initialLocationCode={locationCode}
+          />
+        ) : (
+          <>
+            <KeywordResearchSearchBar
+              controller={controller}
+              projectId={projectId}
+            />
+            {controller.hasSearched ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  data-testid="keyword-research-recent-searches"
+                  className="btn btn-ghost btn-sm w-fit gap-2 px-0 text-base-content/70 hover:bg-transparent"
+                  onClick={showRecentSearches}
+                >
+                  <ArrowLeft className="size-4" />
+                  Recent searches
+                </button>
+                <SearchTabStrip
+                  projectId={projectId}
+                  tabs={searchTabs.tabs}
+                  activeTabId={searchTabs.activeTabId}
+                  onSelect={searchTabs.selectTab}
+                  onClose={searchTabs.closeTab}
+                  onViewed={searchTabs.markTabViewed}
+                />
+              </div>
+            ) : null}
+            {controller.separateMarketMetrics && controller.hasSearched ? (
+              <KeywordSeedOverview controller={controller} />
+            ) : null}
+            <KeywordResearchContent
+              controller={controller}
+              projectId={input.projectId}
+            />
+            <ExperimentalCompetitionPreviewSection
+              projectId={projectId}
+              activeKeyword={
+                controller.activeSerpKeyword ||
+                controller.searchedKeyword ||
+                null
+              }
+              locationCode={displayedLocationCode}
+              languageCode={controller.marketLanguage}
+            />
+            <KeywordSaveDialog controller={controller} />
+            <CalculateKdModal
+              isOpen={Boolean(controller.calculateKdKeyword)}
+              onClose={() => controller.setCalculateKdKeyword(null)}
+              keyword={controller.calculateKdKeyword}
+              projectId={projectId}
+              locationCode={displayedLocationCode}
+              languageCode={controller.marketLanguage}
+              onSuccess={controller.handleCalculateKdSuccess}
+            />
+            <CheckKgrModal
+              isOpen={Boolean(controller.kgrCheckCandidates?.length)}
+              onClose={controller.closeCheckKgr}
+              projectId={projectId}
+              locationCode={displayedLocationCode}
+              languageCode={controller.marketLanguage}
+              items={controller.kgrCheckCandidates ?? []}
+              initialForceRefresh={controller.kgrForceRefresh}
+              onSuccess={controller.handleCheckKgrSuccess}
+            />
+            <CalculateNativeKdModal
+              isOpen={Boolean(controller.nativeKdModalKeywords?.length)}
+              onClose={() => controller.setNativeKdModalKeywords(null)}
+              keywords={controller.nativeKdModalKeywords ?? []}
+              defaultLocationCode={controller.nativeKdMarket}
+              defaultLanguageCode={controller.nativeKdLanguage}
+              previewQuota={controller.nativeKd.previewQuota}
+              onCalculate={controller.nativeKd.calculateBatch}
+            />
+            <NativeKdDetailDrawer
+              record={controller.nativeKdInspectRecord}
+              onClose={() => controller.setNativeKdInspectRecord(null)}
+              onRefresh={(record) => {
+                controller.setNativeKdInspectRecord(null);
+                controller.openNativeKdSingle(record.keyword);
+              }}
+              onPurge={async (record) => {
+                await controller.nativeKd.purgeRecord({
+                  keyword: record.keyword,
+                  locationCode: record.locationCode,
+                  languageCode: record.languageCode,
+                });
+                controller.setNativeKdInspectRecord(null);
+              }}
+              isPurging={controller.nativeKd.purgeState.isPending}
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -269,28 +381,30 @@ function KeywordResearchContent({
   controller: KeywordResearchControllerState;
   projectId: string;
 }) {
+  const showIndependentSerp =
+    controller.separateMarketMetrics && controller.activeSerpKeyword;
   if (controller.isLoading) {
-    return <KeywordResearchLoadingState />;
+    return (
+      <>
+        <KeywordResearchLoadingState />
+        {showIndependentSerp ? (
+          <KeywordResearchResults controller={controller} />
+        ) : null}
+      </>
+    );
   }
 
   if (controller.researchError) {
     return (
-      <KeywordResearchErrorCard
-        error={controller.researchMutationError}
-        errorMessage={controller.researchError}
-        onRetry={controller.retrySearch}
-      />
-    );
-  }
-
-  if (controller.rows.length === 0) {
-    return (
       <>
-        <KeywordResearchSources diagnostics={controller.researchDiagnostics} />
-        <KeywordResearchEmptyState
-          controller={controller}
-          projectId={projectId}
+        <KeywordResearchErrorCard
+          error={controller.researchMutationError}
+          errorMessage={controller.researchError}
+          onRetry={controller.retrySearch}
         />
+        {showIndependentSerp ? (
+          <KeywordResearchResults controller={controller} />
+        ) : null}
       </>
     );
   }
@@ -298,7 +412,18 @@ function KeywordResearchContent({
   return (
     <>
       <KeywordResearchSources diagnostics={controller.researchDiagnostics} />
-      <KeywordResearchResults controller={controller} />
+      {controller.rows.length > 0 && controller.separateMarketMetrics ? (
+        <KeywordDiscoveryControls controller={controller} />
+      ) : null}
+      {controller.rows.length === 0 ? (
+        <KeywordResearchEmptyState
+          controller={controller}
+          projectId={projectId}
+        />
+      ) : null}
+      {controller.rows.length > 0 || showIndependentSerp ? (
+        <KeywordResearchResults controller={controller} />
+      ) : null}
     </>
   );
 }

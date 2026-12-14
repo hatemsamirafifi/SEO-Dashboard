@@ -323,12 +323,16 @@ export function createSerpResolverProvider(): SEODataProvider {
 
       const entries: SerpResolverEntry[] = [
         {
-          enabled: serper.enabled,
+          enabled: serper.enabled && serper.featureFlags.googleSearch,
           configured: serper.configured,
           priority: serperPriority,
           provider: createHttpSerpProvider({
             id: "serper",
             apiKey: serper.apiKey ?? "",
+            organizationId,
+            projectId,
+            creditSettings: serper.creditSettings,
+            enforceSharedBudget: true,
           }),
           circuitBreakerEnabled: serper.circuitBreakerEnabled,
           maxRetries: serper.maxRetries,

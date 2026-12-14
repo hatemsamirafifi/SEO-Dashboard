@@ -1,0 +1,15 @@
+{
+  "error": "Request validation failed",
+  "error_code": "validation",
+  "details": [
+    {
+      "message": "\"url\" is required",
+      "path": ["url"],
+      "type": "any.required",
+      "context": {
+        "label": "url",
+        "key": "url"
+      }
+    }
+  ]
+}

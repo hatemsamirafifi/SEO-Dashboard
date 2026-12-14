@@ -848,6 +848,7 @@ describe("SE Ranking Keyword Research Regression Suite", () => {
     // 11 rows returned -> 110 credits
     const res1 = await reserveSeRankingCredits({
       organizationId: orgId,
+      accountKey: "test-account-17",
       operation: "keyword_ideas",
       count: 150,
     });
@@ -857,6 +858,7 @@ describe("SE Ranking Keyword Research Regression Suite", () => {
     // 0 rows returned -> 0 credits (must not charge 1500 estimated units)
     const res2 = await reserveSeRankingCredits({
       organizationId: orgId,
+      accountKey: "test-account-17",
       operation: "keyword_ideas",
       count: 150,
     });

@@ -733,7 +733,7 @@ export function createGoogleAdsClient(options: {
         source: GOOGLE_ADS_PLANNER_SOURCE,
         fetchedAt: new Date().toISOString(),
         currencyCode: request.value.currencyCode,
-        network: GOOGLE_ADS_DEFAULT_PLANNER_NETWORK,
+        network: input.keywordPlanNetwork ?? GOOGLE_ADS_DEFAULT_PLANNER_NETWORK,
       };
     },
 

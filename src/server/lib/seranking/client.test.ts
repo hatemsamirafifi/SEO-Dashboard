@@ -559,7 +559,7 @@ describe("Region and Credit Utilities", () => {
 
   it("estimates credit cost accurately", () => {
     expect(estimateCreditCost("account_subscription")).toBe(0);
-    expect(estimateCreditCost("keyword_metrics", 50)).toBe(50);
+    expect(estimateCreditCost("keyword_metrics", 50)).toBe(100);
     expect(estimateCreditCost("keyword_ideas", 10)).toBe(100);
     expect(estimateCreditCost("domain_overview")).toBe(100);
     expect(estimateCreditCost("backlinks_summary")).toBe(100);

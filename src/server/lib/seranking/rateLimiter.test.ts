@@ -1,10 +1,17 @@
 /* eslint-disable */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+const REAL_SET_TIMEOUT = globalThis.setTimeout.bind(globalThis);
 import {
+  extractSanitizedRateLimitHeaders,
   InMemoryRateLimiterCoordinator,
   getApiKeyFingerprint,
+  nowMonotonicMs,
+  parseRetryAfterMs,
+  resolveEffectiveRps,
   SeRankingRateLimiter,
 } from "./rateLimiter";
+import { SeRankingClient } from "./client";
+import { SeRankingRateLimitError } from "./errors";
 
 describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () => {
   beforeEach(() => {
@@ -236,6 +243,205 @@ describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () =
       expect(res.status).toBe(200);
       const json = (await res.json()) as any;
       expect(json.success).toBe(true);
+    });
+  });
+
+  describe("Phase 4D Account-Aware Serialized Lease & Retry-After Coordination", () => {
+    it("resolves plan caps conservatively (trial=1, unknown=1, standard<=10) and parses Retry-After & sanitized headers", () => {
+      expect(resolveEffectiveRps("trial", 10)).toBe(1);
+      expect(resolveEffectiveRps("unknown", 10)).toBe(1);
+      expect(resolveEffectiveRps("standard", 25)).toBe(10);
+      expect(resolveEffectiveRps("standard", 4)).toBe(4);
+      expect(resolveEffectiveRps("standard")).toBe(10);
+
+      expect(parseRetryAfterMs("5")).toBe(5000);
+      expect(parseRetryAfterMs("120")).toBe(120000);
+      expect(parseRetryAfterMs("1.5")).toBe(1500);
+      expect(parseRetryAfterMs("Thu, 01 Jan 1970 00:00:04 GMT", 0)).toBe(4000);
+      expect(parseRetryAfterMs("Thu, 01 Jan 1970 00:02:00 GMT", 0)).toBe(
+        120000,
+      );
+      expect(parseRetryAfterMs("invalid")).toBeNull();
+
+      const sanitized = extractSanitizedRateLimitHeaders(
+        new Headers({
+          "Retry-After": "4",
+          "X-RateLimit-Remaining": "0",
+          Authorization: "Token secret-should-never-appear",
+          Cookie: "session=secret",
+        }),
+      );
+      expect(sanitized).toEqual({
+        "retry-after": "4",
+        "x-ratelimit-remaining": "0",
+      });
+    });
+
+    it("serializes concurrent calls across endpoints for the same key and enforces post-completion + Retry-After delays without deadlocking", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const events: Array<{
+        key: string;
+        dispatchMs: number;
+        completeMs: number;
+      }> = [];
+      const originalFetch = globalThis.fetch;
+
+      globalThis.fetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const dispatchMs = nowMonotonicMs();
+        await new Promise((r) => setTimeout(r, 400));
+        const completeMs = nowMonotonicMs();
+        const key = url.includes("/keywords/similar")
+          ? "kw"
+          : url.includes("/backlinks/summary")
+            ? "summary"
+            : "sub";
+        events.push({ key, dispatchMs, completeMs });
+        if (url.includes("/keywords/similar")) {
+          return new Response(
+            JSON.stringify({ message: "Too many requests Token abcdef" }),
+            {
+              status: 429,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": "3",
+                "x-ratelimit-remaining": "0",
+              },
+            },
+          );
+        }
+        return Response.json({
+          status: "active",
+          units_limit: 100000,
+          units_left: 100000,
+        });
+      }) as typeof fetch;
+
+      try {
+        const clientA1 = new SeRankingClient({
+          apiKey: "shared-trial-key",
+          rateLimiter: coordinator,
+          planClass: "unknown",
+          rps: 10, // Unknown plan must still clamp to 1 RPS
+          minPostCompletionMs: 1000,
+          maxRetries: 0,
+        });
+        const clientA2 = new SeRankingClient({
+          apiKey: "shared-trial-key",
+          rateLimiter: coordinator,
+          planClass: "trial",
+          minPostCompletionMs: 1000,
+          maxRetries: 0,
+        });
+        const clientB = new SeRankingClient({
+          apiKey: "distinct-key-b",
+          rateLimiter: coordinator,
+          planClass: "standard",
+          rps: 5,
+          maxRetries: 0,
+        });
+
+        const pSub = clientA1.getSubscription();
+        const pIsolated = clientB.getSubscription();
+        // Let clientA1 enter turn first, then queue clientA2 (429 Retry-After=3), then clientA1 summary
+        await new Promise<void>((r) => {
+          REAL_SET_TIMEOUT(r, 1);
+        });
+        const pKw = clientA2
+          .request("/keywords/similar", {
+            method: "POST",
+            body: { keyword: "test" },
+            noRetry: true,
+          })
+          .catch((e) => e);
+        await new Promise<void>((r) => {
+          REAL_SET_TIMEOUT(r, 1);
+        });
+        const pDomainAfterRetryAfter = clientA1.request("/backlinks/summary", {
+          params: { target: "example.com" },
+        });
+
+        let done = false;
+        const allPromise = Promise.all([
+          pSub,
+          pKw,
+          pDomainAfterRetryAfter,
+          pIsolated,
+        ]).finally(() => {
+          done = true;
+        });
+        for (let i = 0; i < 60; i += 1) {
+          if (done) break;
+          if (vi.getTimerCount() === 0) {
+            await new Promise<void>((r) => {
+              REAL_SET_TIMEOUT(r, 1);
+            });
+          } else {
+            await vi.advanceTimersByTimeAsync(250);
+          }
+        }
+
+        const [subRes, kwErr, domainAfterRes, isolatedRes] = await allPromise;
+
+        expect((subRes as { status: string }).status).toBe("active");
+        expect((domainAfterRes as { status: string }).status).toBe("active");
+        expect((isolatedRes as { status: string }).status).toBe("active");
+        expect(kwErr).toBeInstanceOf(SeRankingRateLimitError);
+        const rlErr = kwErr as SeRankingRateLimitError;
+        expect(rlErr.retryAfterMs).toBe(3000);
+        expect(rlErr.rateLimitHeaders).toEqual({
+          "retry-after": "3",
+          "x-ratelimit-remaining": "0",
+        });
+        expect(rlErr.sanitizedBodySnippet).not.toContain("abcdef");
+
+        expect(events).toHaveLength(4);
+        const subEvent = events.find(
+          (e) => e.key === "sub" && e.dispatchMs === 0,
+        );
+        const kwEvent = events.find((e) => e.key === "kw");
+        const summaryEvent = events.find((e) => e.key === "summary");
+        expect(subEvent).toBeDefined();
+        expect(kwEvent).toBeDefined();
+        expect(summaryEvent).toBeDefined();
+        if (subEvent && kwEvent && summaryEvent) {
+          expect(
+            kwEvent.dispatchMs - subEvent.completeMs,
+          ).toBeGreaterThanOrEqual(1000);
+          expect(
+            summaryEvent.dispatchMs - kwEvent.completeMs,
+          ).toBeGreaterThanOrEqual(3000);
+        }
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("releases in-flight turn on thrown network errors and aborts without deadlocking subsequent waiters", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const lease1 = await coordinator.acquireLease("deadlock-check", {
+        planClass: "trial",
+        minPostCompletionMs: 500,
+      });
+      const lease2Promise = coordinator.acquireLease("deadlock-check", {
+        planClass: "trial",
+        minPostCompletionMs: 500,
+      });
+
+      // Double release must remain idempotent and never break queue
+      lease1.release();
+      lease1.release();
+
+      // Trial 1 RPS enforces at least 1000ms rolling window when completed immediately
+      await vi.advanceTimersByTimeAsync(1000);
+      const lease2 = await lease2Promise;
+      expect(lease2.waitedMs).toBeGreaterThanOrEqual(1000);
+      lease2.release();
     });
   });
 });

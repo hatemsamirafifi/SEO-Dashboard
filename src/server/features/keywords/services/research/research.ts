@@ -1,3 +1,4 @@
+import { hasKeywordMarketMetrics } from "@/shared/keyword-research-sources";
 /* eslint-disable eslint/max-lines, eslint/max-params */
 import { AppError } from "@/server/lib/errors";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
@@ -477,6 +478,49 @@ export function recordFirstPartyResearchRows(
   });
 }
 
+function applyKgrMapToResearchResult(
+  result: ResearchResult,
+  kgrMap: Map<string, NonNullable<KeywordResearchRow["kgr"]>>,
+) {
+  for (const row of result.rows) {
+    const kgr = kgrMap.get(row.keyword);
+    if (kgr) row.kgr = kgr;
+  }
+  if (result.seedOverview?.row) {
+    const seedKgr = kgrMap.get(result.seedOverview.row.keyword);
+    if (seedKgr) result.seedOverview.row.kgr = seedKgr;
+  }
+}
+
+async function hydrateResearchResultWithCachedKgr(
+  result: ResearchResult,
+  effectiveInput: ResolvedResearchKeywordsInput,
+) {
+  if (!effectiveInput.projectId) return;
+  try {
+    const { hydrateCachedKgrForRows } = await import("./kgr");
+    const targetRows = result.seedOverview?.row
+      ? [...result.rows, result.seedOverview.row]
+      : result.rows;
+    const kgrMap = await hydrateCachedKgrForRows({
+      projectId: effectiveInput.projectId,
+      locationCode: effectiveInput.locationCode,
+      languageCode: effectiveInput.languageCode,
+      rows: targetRows.map((row) => ({
+        keyword: row.keyword,
+        searchVolume: row.searchVolume,
+        volumeSource:
+          row.attribution?.[0]?.source ??
+          (result.provider !== "cache" ? result.provider : null) ??
+          null,
+      })),
+    });
+    applyKgrMapToResearchResult(result, kgrMap);
+  } catch {
+    // Non-blocking: cached KGR hydration never fails keyword research
+  }
+}
+
 export async function research(
   input: ResolvedResearchKeywordsInput,
   billingCustomer: BillingCustomerContext,
@@ -640,7 +684,8 @@ export async function research(
         result.rows.filter(
           (row) =>
             row.attribution?.[0]?.source === "seranking" &&
-            row.attribution[0].cacheStatus === "miss",
+            row.attribution[0].cacheStatus === "miss" &&
+            hasKeywordMarketMetrics(row),
         ),
       );
     } else if (result.firstParty) {
@@ -700,6 +745,8 @@ export async function research(
     } else if (result.provider === "cache") {
       result.diagnostics.confirmedCreditsUsed = 0;
     }
+
+    await hydrateResearchResultWithCachedKgr(result, effectiveInput);
 
     console.info(
       "keyword_research.routing-diagnostics:",

@@ -11,6 +11,7 @@ const savedKeywordSortFields = [
   "cpc",
   "competition",
   "keywordDifficulty",
+  "kgr",
   "fetchedAt",
 ] as const;
 const sortDirs = ["asc", "desc"] as const;
@@ -24,12 +25,134 @@ export const researchKeywordsSchema = z.object({
     .union([z.literal(150), z.literal(300), z.literal(500), z.literal(1000)])
     .default(300),
   mode: z
-    .enum(["auto", "related", "suggestions", "ideas"])
+    .enum([
+      "auto",
+      "related",
+      "suggestions",
+      "ideas",
+      "similar",
+      "longtail",
+      "questions",
+      "autocomplete",
+      "competitor",
+      "gap",
+    ])
     .optional()
     .default("auto"),
   // Clickstream-refined volumes double the DataForSEO request cost; opt-in.
   clickstream: z.boolean().optional().default(false),
 });
+
+/**
+ * Exact seed lookup: the user clicked "Get exact metrics" for one keyword.
+ * Market resolution (location/language) happens server-side from the project
+ * when omitted, matching `researchKeywords`.
+ */
+export const keywordResearchSeedMetricsSchema = z.object({
+  projectId: z.string().min(1),
+  keyword: z.string().trim().min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+});
+
+/**
+ * Bulk candidate enrichment: the user clicked "Get metrics for N ideas".
+ * Bounded server-side to 200 unique candidates in batches of 100.
+ */
+export const enrichKeywordResearchCandidatesSchema = z.object({
+  projectId: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+});
+
+export const checkOnDemandKdSchema = z.object({
+  projectId: z.string().min(1),
+  keyword: z.string().trim().min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  platform: z.enum(["desktop", "mobile"]).optional(),
+});
+
+export const calculateOnDemandKdSchema = z.object({
+  projectId: z.string().min(1),
+  keyword: z.string().trim().min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  platform: z.enum(["desktop", "mobile"]).optional(),
+  confirmedByUser: z.boolean().optional(),
+  confirmationToken: z.string().min(1).max(128).optional(),
+});
+
+/**
+ * 0-credit cache-only hydration: reads cached Mangools KD results for exact
+ * (keyword, location, language, platform) scopes. NEVER triggers a provider
+ * request — no `/kwfinder/requests` or `/limits` is contacted on page load or
+ * search. Keywords are bounded to 50 per call.
+ */
+export const cachedMangoolsKdHydrationSchema = z.object({
+  projectId: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(50),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  platform: z.enum(["desktop", "mobile"]).optional(),
+});
+
+export const analyzeCachedCompetitionSchema = z.object({
+  projectId: z.string().min(1),
+  keyword: z.string().trim().min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  platform: z.enum(["desktop", "mobile"]).optional(),
+});
+
+export const checkSerperDiscoverySchema = z.object({
+  projectId: z.string().min(1),
+  query: z.string().trim().min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+});
+
+export const runSerperDiscoverySchema = checkSerperDiscoverySchema.extend({
+  confirmedByUser: z.boolean().optional(),
+  confirmationToken: z.string().min(1).max(128).optional(),
+});
+
+/**
+ * Cache-only unified keyword discovery input. `competitorDomains` is an
+ * optional explicit list of competitor domains used ONLY as cache lookup
+ * keys for the project-scoped Mangools caches (0 credits). When omitted,
+ * competitor context is resolved from the project's own configured or cached
+ * competitors — never hardcoded.
+ */
+export const getUnifiedCachedKeywordsSchema = checkSerperDiscoverySchema.extend(
+  {
+    competitorDomains: z
+      .array(z.string().trim().min(1).max(253))
+      .max(10)
+      .optional(),
+    /** Default true: hydrate first-party Keyword Planner metrics from the
+     *  project's STORED google_ads_planner_* observations (0 external calls).
+     *  Set false to skip the annotation entirely. */
+    includeStoredGoogleAdsPlanner: z.boolean().optional(),
+  },
+);
+
+/**
+ * Read-only "is it already saved / already tracked?" status check for the
+ * unified keyword research table (0 provider calls, 0 mutations). Matches the
+ * same normalization `saveKeywords` and rank-tracking `addKeywords` apply.
+ */
+export const getKeywordSavedAndTrackedStatusSchema = z.object({
+  projectId: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(500)).min(1).max(500),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+});
+
+export type GetKeywordSavedAndTrackedStatusInput = z.infer<
+  typeof getKeywordSavedAndTrackedStatusSchema
+>;
 
 export const saveKeywordsSchema = z
   .object({
@@ -148,6 +271,12 @@ export const refreshSavedKeywordMetricsSchema = z.object({
 });
 
 export type ResearchKeywordsInput = z.infer<typeof researchKeywordsSchema>;
+export type KeywordResearchSeedMetricsInput = z.infer<
+  typeof keywordResearchSeedMetricsSchema
+>;
+export type EnrichKeywordResearchCandidatesInput = z.infer<
+  typeof enrichKeywordResearchCandidatesSchema
+>;
 export type SaveKeywordsInput = z.infer<typeof saveKeywordsSchema>;
 type ResolvedMarket = { locationCode: number; languageCode: string };
 export type ResolvedResearchKeywordsInput = Omit<
@@ -191,19 +320,117 @@ export const serpAnalysisSchema = z.object({
   includeCompetitiveMetrics: z.boolean().optional().default(false),
 });
 
+export const projectRelevanceCategorySchema = z.enum([
+  "direct_commercial",
+  "transactional",
+  "informational",
+  "broader_topical",
+  "low_relevance",
+  "unknown",
+]);
+
+export const saveKeywordRelevanceOverrideSchema = z.object({
+  projectId: z.string().min(1),
+  keyword: z.string().trim().min(1).max(200),
+  category: projectRelevanceCategorySchema.nullable(),
+});
+
+export const getProviderCapabilitiesSchema = z.object({
+  projectId: z.string().min(1),
+});
+
+export const selectiveEnrichmentFieldSchema = z.enum([
+  "searchVolume",
+  "cpc",
+  "keywordDifficulty",
+]);
+
+export const selectiveEnrichmentProviderSchema = z.enum([
+  "auto",
+  "mangools_kd",
+  "seranking_export",
+  "google_ads_keyword_planner",
+]);
+
+export const previewSelectiveEnrichmentSchema = z.object({
+  projectId: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(500),
+  fields: z
+    .array(selectiveEnrichmentFieldSchema)
+    .min(1)
+    .max(3)
+    .default(["searchVolume", "cpc", "keywordDifficulty"]),
+  provider: selectiveEnrichmentProviderSchema.optional().default("auto"),
+  includeLowRelevance: z.boolean().optional().default(false),
+  refreshStale: z.boolean().optional().default(false),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  seedKeyword: z.string().trim().max(200).optional(),
+});
+
+export const executeSelectiveEnrichmentSchema = z.object({
+  projectId: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(500),
+  fields: z.array(selectiveEnrichmentFieldSchema).min(1).max(3),
+  provider: z.enum([
+    "mangools_kd",
+    "seranking_export",
+    "google_ads_keyword_planner",
+  ]),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+  confirmedByUser: z.boolean(),
+  confirmationToken: z.string().min(1),
+});
+
 /* ------------------------------------------------------------------ */
 /*  URL search params schema for /p/$projectId/keywords                */
 /* ------------------------------------------------------------------ */
 
+const kgrHydrationItemSchema = z.object({
+  keyword: z.string().trim().min(1).max(200),
+  searchVolume: z.number().int().nonnegative().nullable(),
+  volumeSource: z.string().max(100).nullable().optional(),
+  volumeObservedAt: z.string().max(100).nullable().optional(),
+  volumeFreshness: z.enum(["fresh", "aging", "stale", "missing"]).optional(),
+});
+
+export const cachedKgrHydrationSchema = z.object({
+  projectId: z.string().min(1),
+  items: z.array(kgrHydrationItemSchema).min(1).max(200),
+  locationCode: z.number().int().positive().optional(),
+  languageCode: z.string().min(2).max(8).optional(),
+});
+
+export const previewKgrEnrichmentSchema = cachedKgrHydrationSchema.extend({
+  forceRefresh: z.boolean().optional().default(false),
+});
+
+export const executeKgrEnrichmentSchema = previewKgrEnrichmentSchema.extend({
+  confirmedByUser: z.boolean(),
+  confirmationToken: z.string().min(1).max(128).optional(),
+});
+
 const keywordSortFields = [
   "keyword",
+  "relevance",
   "searchVolume",
   "cpc",
   "competition",
   "keywordDifficulty",
+  "kgr",
+  "nativeKd",
 ] as const;
 
-const keywordModes = ["auto", "related", "suggestions", "ideas"] as const;
+const keywordModes = [
+  "auto",
+  "related",
+  "suggestions",
+  "ideas",
+  "similar",
+  "longtail",
+  "questions",
+] as const;
 
 export const keywordsSearchSchema = z.object({
   q: z.string().optional(),
@@ -221,4 +448,8 @@ export const keywordsSearchSchema = z.object({
   maxKd: z.string().optional(),
   include: z.string().optional(),
   exclude: z.string().optional(),
+  kgrBand: z.string().optional(),
+  minKgr: z.string().optional(),
+  maxKgr: z.string().optional(),
+  golden: booleanSearchParamSchema.optional(),
 });

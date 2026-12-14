@@ -24,6 +24,8 @@ import { DomainSearchCard } from "@/client/features/domain/components/DomainSear
 import { KeywordsTab } from "@/client/features/domain/components/KeywordsTab";
 import { PagesTab } from "@/client/features/domain/components/PagesTab";
 import { StatCard } from "@/client/features/domain/components/StatCard";
+import { MangoolsSiteProfilerSection } from "@/client/features/domain/components/MangoolsSiteProfilerSection";
+import { OpenPageRankDomainSection } from "@/client/features/domain/components/OpenPageRankDomainSection";
 import { SearchTabStrip } from "@/client/features/search-tabs/SearchTabStrip";
 import type { SearchTabInput } from "@/client/features/search-tabs/types";
 import { useSearchTabNavigation } from "@/client/features/search-tabs/useSearchTabNavigation";
@@ -50,6 +52,7 @@ import type {
 
 type Props = {
   projectId: string;
+  defaultDomain?: string;
   routeState: DomainOverviewRouteState;
   navigate: (args: {
     search: (prev: Record<string, unknown>) => Record<string, unknown>;
@@ -416,6 +419,7 @@ export type DomainOverviewControlsForm = ReturnType<
 
 export function DomainOverviewPage({
   projectId,
+  defaultDomain = "",
   routeState,
   navigate,
   onShowRecentSearches,
@@ -563,6 +567,21 @@ export function DomainOverviewPage({
             state.applyLocationChange(locationCode)
           }
         />
+
+        {!state.isLoading && (routeState.domain || defaultDomain) ? (
+          <>
+            {routeState.domain ? (
+              <MangoolsSiteProfilerSection
+                projectId={projectId}
+                domain={routeState.domain}
+              />
+            ) : null}
+            <OpenPageRankDomainSection
+              projectId={projectId}
+              domain={routeState.domain || defaultDomain}
+            />
+          </>
+        ) : null}
 
         {state.isLoading ? (
           <>

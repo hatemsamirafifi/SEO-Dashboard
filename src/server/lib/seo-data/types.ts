@@ -36,6 +36,8 @@ export type SEODataRequest = {
   onlyProvider?: "seranking" | "google_ads";
   /** Keep DataForSEO out of both provider dispatch and cache reuse. */
   excludeDataforseo?: boolean;
+  /** Remaining approved research credits. Excluded from cache identity. */
+  seRankingResearchCredits?: number;
   /** Provider-specific constraints passed through. */
   constraints?: Record<string, unknown>;
 };

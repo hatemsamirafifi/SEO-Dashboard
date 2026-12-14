@@ -39,7 +39,7 @@ export function attachProviderDiagnostics(
   }
 }
 
-function getProviderDiagnostics(
+export function getProviderDiagnostics(
   payload: unknown,
 ): SEODataDiagnostics | undefined {
   if (typeof payload === "object" && payload !== null) {

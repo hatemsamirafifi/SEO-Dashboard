@@ -15,7 +15,7 @@ import {
 } from "@/client/components/table/AppDataTable";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { DifficultyBadge } from "@/client/features/domain/components/DifficultyBadge";
-import { IntentBadge } from "@/client/features/keywords/components";
+import { IntentBadge, KgrCell } from "@/client/features/keywords/components";
 import type { KeywordIntent, SavedKeywordRow } from "@/types/keywords";
 import { TagChip } from "./TagChip";
 import {
@@ -89,6 +89,19 @@ export function SavedKeywordsTable({
           />
         ),
         cell: ({ getValue }) => <DifficultyBadge value={getValue()} />,
+      }),
+      columnHelper.accessor((row) => row.kgr?.kgr ?? null, {
+        id: "kgr",
+        header: ({ column }) => (
+          <SortableHeader
+            column={column}
+            label="KGR"
+            helpText="Keyword Golden Ratio: allintitle results divided by monthly search volume (volume 1–250). Estimated heuristic, not a Google ranking factor."
+          />
+        ),
+        cell: ({ row }) => (
+          <KgrCell kgr={row.original.kgr} keyword={row.original.keyword} />
+        ),
       }),
       columnHelper.accessor("intent", {
         header: () => "Intent",

@@ -36,6 +36,19 @@ describe("SAM generation policy", () => {
       "investigation",
     ],
     ["What does the term strategy mean?", "standard"],
+    ["إيه قيمة KGR لكلمة لاند سكيب حدائق؟", "lookup"],
+    [
+      "استخدم أداة KGR المحفوظة للتحقق من قيمة كلمة لاند سكيب حدائق، واعرض لي البيانات ومصدرها وحالتها.",
+      "lookup",
+    ],
+    [
+      "حلل الكلمات المفتاحية المحفوظة وبيانات KGR وMangools المخزنة لموقع sports-ms.com، وحدد أهم 3 فرص وأسبابها.",
+      "focused",
+    ],
+    [
+      "قارن بين لاندسكيب وشركات لاند سكيب ولاند سكيب حدائق من حيث KD وKGR وحجم البحث، وقولي انهي كلمة أفضل للاستهداف وليه.",
+      "focused",
+    ],
   ])("classifies %s as %s", (prompt, task) => {
     expect(classifySamTask(prompt)).toBe(task);
   });
@@ -67,6 +80,9 @@ describe("SAM generation policy", () => {
     expect(
       samGenerationDecision({ task: "standard", stage: "gather", glm: true }),
     ).toMatchObject({ target: 8192, effort: "low" });
+    expect(
+      samGenerationDecision({ task: "focused", stage: "gather", glm: true }),
+    ).toMatchObject({ target: 8192, effort: "medium" });
     expect(
       samGenerationDecision({
         task: "standard",
@@ -208,5 +224,66 @@ describe("SAM generation policy", () => {
         true,
       ).stage,
     ).toBe("analyze");
+  });
+
+  it("synthesizes after cached KGR lookup evidence or trailing housekeeping calls", () => {
+    const limits = { maxSteps: 10, maxToolCalls: 10 };
+    const afterKgrLookup = {
+      stepNumber: 1,
+      steps: [
+        {
+          toolCalls: [{}],
+          toolResults: [
+            {
+              toolName: "get_kgr_cached_intelligence",
+              output: {
+                data: { ok: true, items: [{ keyword: "لاند سكيب حدائق" }] },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(samGenerationStep(afterKgrLookup, limits, "lookup", 60_000)).toEqual(
+      {
+        reserved: { activeTools: [], toolChoice: "none" },
+        stage: "synthesize",
+      },
+    );
+
+    const afterTrailingHousekeeping = {
+      stepNumber: 2,
+      steps: [
+        {
+          toolCalls: [{}],
+          toolResults: [
+            {
+              toolName: "list_saved_keywords",
+              output: { data: { rows: [{ keyword: "a" }] } },
+            },
+          ],
+        },
+        {
+          toolCalls: [{}],
+          toolResults: [
+            {
+              toolName: "set_context",
+              output: { ok: true },
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      samGenerationStep(
+        afterTrailingHousekeeping,
+        limits,
+        "comprehensive",
+        60_000,
+      ),
+    ).toEqual({
+      reserved: { activeTools: [], toolChoice: "none" },
+      stage: "synthesize",
+    });
   });
 });

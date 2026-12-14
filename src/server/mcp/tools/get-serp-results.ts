@@ -181,7 +181,72 @@ export const getSerpResultsTool = {
               // Base items stand as-is.
             }
           }
-          return { keyword: q.keyword, ok: true as const, items: trimmed };
+
+          let mangoolsKdData: {
+            kd: number | null;
+            difficultyLabel?: string | null;
+            provider: string;
+            updatedAt?: string | null;
+            competitorsCount: number;
+            topCompetitors?: Array<{
+              rank: number;
+              domain: string;
+              da: number | null;
+              pa: number | null;
+              lps: number | null;
+              ev: number | null;
+            }>;
+          } | null = null;
+
+          try {
+            const { MangoolsCacheService } =
+              await import("@/server/lib/mangools/cache");
+            const { getMangoolsDifficultyLabel } =
+              await import("@/server/lib/mangools/difficulty");
+            const { resolveMangoolsCacheScope } =
+              await import("./mangools-cache-scope");
+            const scope = await resolveMangoolsCacheScope(
+              context.auth.organizationId,
+              args.projectId,
+            );
+            const cachedKd = await MangoolsCacheService.getKdResult({
+              keyword: q.keyword,
+              locationCode: market.locationCode,
+              languageCode: "ar",
+              platform: "desktop",
+              ...scope,
+            });
+            if (cachedKd.data) {
+              mangoolsKdData = {
+                kd: cachedKd.data.keywordDifficulty,
+                difficultyLabel: getMangoolsDifficultyLabel(
+                  cachedKd.data.keywordDifficulty,
+                ),
+                provider: "mangools",
+                updatedAt: cachedKd.data.updatedAt,
+                competitorsCount: cachedKd.data.competitorMetrics.length,
+                topCompetitors: cachedKd.data.competitorMetrics
+                  .slice(0, 5)
+                  .map((c) => ({
+                    rank: c.rank,
+                    domain: c.domain,
+                    da: c.da,
+                    pa: c.pa,
+                    lps: c.lps,
+                    ev: c.ev,
+                  })),
+              };
+            }
+          } catch {
+            // degradation safe
+          }
+
+          return {
+            keyword: q.keyword,
+            ok: true as const,
+            items: trimmed,
+            mangoolsKd: mangoolsKdData,
+          };
         } catch (error) {
           return {
             keyword: q.keyword,
@@ -199,10 +264,14 @@ export const getSerpResultsTool = {
           if (!r.ok) {
             return `"${r.keyword}": FAILED — ${r.error}`;
           }
+          const kdSuffix =
+            r.mangoolsKd?.kd != null
+              ? ` [Mangools KD: ${r.mangoolsKd.kd}]`
+              : "";
           if (r.items.length === 0) {
-            return `"${r.keyword}" (0 results)`;
+            return `"${r.keyword}"${kdSuffix} (0 results)`;
           }
-          return `"${r.keyword}" (${r.items.length} results):\n${formatMcpTable(r.items, SERP_ITEM_COLUMNS)}`;
+          return `"${r.keyword}"${kdSuffix} (${r.items.length} results):\n${formatMcpTable(r.items, SERP_ITEM_COLUMNS)}`;
         })
         .join("\n\n") +
       `\n\n${okCount} of ${results.length} queries succeeded.`;

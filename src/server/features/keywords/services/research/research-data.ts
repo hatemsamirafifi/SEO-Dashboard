@@ -32,6 +32,7 @@ type FetchResearchRowsParams = {
   // defaults to the path-derived feature when omitted.
   creditFeature?: CreditFeature;
   onlyProvider?: "seranking";
+  seRankingResearchCredits?: number;
 };
 
 function mapMonthlySearches(
@@ -407,10 +408,14 @@ export async function fetchResearchRowsBySource(
   billingCustomer: BillingCustomerContext,
 ): Promise<FetchResearchRowsResult> {
   const constraints = {
-    source: (params.onlyProvider === "seranking" && params.source === "ideas"
-      ? "suggestions"
-      : params.source) satisfies KeywordIdeasSource,
+    source:
+      params.onlyProvider === "seranking" && params.source === "ideas"
+        ? "suggestions"
+        : params.source,
     limit: params.resultLimit,
+    ...(params.seRankingResearchCredits === undefined
+      ? {}
+      : { keywordResearchAction: "discovery-v1" }),
     ...(params.source === "related" ? { depth: 1 } : {}),
     includeClickstreamData: params.includeClickstreamData,
     projectId: billingCustomer.projectId,
@@ -423,6 +428,7 @@ export async function fetchResearchRowsBySource(
     billingCustomer,
     creditFeature: params.creditFeature,
     onlyProvider: params.onlyProvider,
+    seRankingResearchCredits: params.seRankingResearchCredits,
     constraints,
   };
 

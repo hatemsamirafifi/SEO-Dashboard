@@ -137,9 +137,11 @@ function resolveServingProviderEndpoint(
   source?: string,
 ): string {
   if (provider === "SE Ranking") {
-    return source === "related"
-      ? "/v1/keywords/related"
-      : "/v1/keywords/similar";
+    const endpoint =
+      source === "related" || source === "longtail" || source === "questions"
+        ? source
+        : "similar";
+    return `/v1/keywords/${endpoint}`;
   }
   if (provider === "Google Ads") {
     return "GenerateKeywordIdeas";

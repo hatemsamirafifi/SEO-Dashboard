@@ -49,6 +49,7 @@ describe("SE Ranking Keywords Endpoints", () => {
 
     expect(mockClient.request).toHaveBeenCalledWith("/keywords/similar", {
       method: "GET",
+      noRetry: true,
       params: {
         keyword: "عطور رجالية",
         source: "eg",
@@ -56,6 +57,7 @@ describe("SE Ranking Keywords Endpoints", () => {
         offset: undefined,
         sort: undefined,
         sort_order: undefined,
+        history_trend: true,
       },
     });
 
@@ -86,6 +88,7 @@ describe("SE Ranking Keywords Endpoints", () => {
 
     expect(mockClient.request).toHaveBeenCalledWith("/keywords/related", {
       method: "GET",
+      noRetry: true,
       params: {
         keyword: "عطور رجالية",
         source: "eg",
@@ -93,11 +96,36 @@ describe("SE Ranking Keywords Endpoints", () => {
         offset: undefined,
         sort: undefined,
         sort_order: undefined,
+        history_trend: true,
       },
     });
 
     expect(items[0].keyword).toBe("عطور رجالية صيفية");
     expect(items[0].intent).toBe("informational");
+  });
+
+  it("returns a Long-tail string as an unmeasured idea", async () => {
+    const client = createMockClient({
+      total: 1,
+      keywords: ["إنشاء ملاعب مدرسية"],
+    });
+    const items = await getLongTailKeywords(client, {
+      keyword: "إنشاء ملاعب صناعية",
+      source: "eg",
+      limit: 1,
+    });
+    expect(items).toEqual([
+      {
+        keyword: "إنشاء ملاعب مدرسية",
+        volume: null,
+        cpc: null,
+        difficulty: null,
+        competition: null,
+        intent: null,
+        history_trend: [],
+      },
+    ]);
+    expect(getKeywordDiscoveryMeta(items)?.rawItemCount).toBe(1);
   });
 
   it("calls /keywords/longtail with source=eg", async () => {
@@ -121,6 +149,7 @@ describe("SE Ranking Keywords Endpoints", () => {
 
     expect(mockClient.request).toHaveBeenCalledWith("/keywords/longtail", {
       method: "GET",
+      noRetry: true,
       params: {
         keyword: "عطور رجالية",
         source: "eg",
@@ -153,6 +182,7 @@ describe("SE Ranking Keywords Endpoints", () => {
 
     expect(mockClient.request).toHaveBeenCalledWith("/keywords/export", {
       method: "POST",
+      noRetry: true,
       params: { source: "eg" },
       body: {
         keywords: ["عطور رجالية"],

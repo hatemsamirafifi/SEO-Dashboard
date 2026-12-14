@@ -4,6 +4,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { wrapWithOutboundGovernance } from "./outbound-governance";
 import type { AiModel, AiProvider, AiProviderId } from "./providers";
 import {
   cachedModels,
@@ -130,15 +131,17 @@ const openRouterProvider: AiProvider = {
     // restricts routing to Zero-Data-Retention endpoints; fallbacks stay on
     // within the ZDR set (pin-only caused a prod outage Jul 2026). The
     // `reasoning` channel keeps chain-of-thought out of the visible text.
-    return createOpenRouter({ apiKey })(modelId, {
-      usage: { include: true },
-      reasoning: { effort: "medium" },
-      provider: {
-        order: ["together", "atlas-cloud/fp8"],
-        zdr: true,
-        allow_fallbacks: true,
-      },
-    });
+    return wrapWithOutboundGovernance(
+      createOpenRouter({ apiKey })(modelId, {
+        usage: { include: true },
+        reasoning: { effort: "medium" },
+        provider: {
+          order: ["together", "atlas-cloud/fp8"],
+          zdr: true,
+          allow_fallbacks: true,
+        },
+      }),
+    );
   },
   estimateCostUsd(providerMetadata) {
     const parsed = openRouterUsageSchema.safeParse(providerMetadata);
@@ -219,7 +222,7 @@ const openAiProvider: AiProvider = {
     return runConnectionTest(this, apiKey, modelId);
   },
   buildModel(apiKey, modelId) {
-    return createOpenAI({ apiKey })(modelId);
+    return wrapWithOutboundGovernance(createOpenAI({ apiKey })(modelId));
   },
   // OpenAI responses don't carry USD pricing; the SDK reports token usage,
   // but per-model prices aren't published in responses. No invented pricing.
@@ -310,7 +313,9 @@ const geminiProvider: AiProvider = {
     return runConnectionTest(this, apiKey, modelId);
   },
   buildModel(apiKey, modelId) {
-    return createGoogleGenerativeAI({ apiKey })(modelId);
+    return wrapWithOutboundGovernance(
+      createGoogleGenerativeAI({ apiKey })(modelId),
+    );
   },
   estimateCostUsd() {
     return 0;
@@ -395,7 +400,7 @@ const anthropicProvider: AiProvider = {
     return runConnectionTest(this, apiKey, modelId);
   },
   buildModel(apiKey, modelId) {
-    return createAnthropic({ apiKey })(modelId);
+    return wrapWithOutboundGovernance(createAnthropic({ apiKey })(modelId));
   },
   estimateCostUsd() {
     return 0;

@@ -224,13 +224,17 @@ export async function createRankSerpResolver(input: {
         dataforseo.source === "project" ? input.projectId : null,
     },
     {
-      enabled: serper.enabled,
+      enabled: serper.enabled && serper.featureFlags.googleSearch,
       configured: serper.configured,
       priority: envPriority("serper", serper.priority, serper.source),
       provider: createHttpSerpProvider({
         id: "serper",
         apiKey: serper.apiKey ?? "",
         fetchFn: input.fetchFn,
+        organizationId: input.organizationId,
+        projectId: input.projectId,
+        creditSettings: serper.creditSettings,
+        enforceSharedBudget: true,
       }),
       circuitBreakerEnabled: serper.circuitBreakerEnabled,
       maxRetries: serper.maxRetries,

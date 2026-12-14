@@ -9,6 +9,9 @@ import {
   updateSavedKeywordTag,
   updateSavedKeywordTags,
   refreshSavedKeywordMetrics,
+  hydrateCachedKgrForRows,
+  previewKgrEnrichment,
+  executeKgrEnrichment,
 } from "@/server/features/keywords/services/research";
 
 export type { SerpAnalysisResult } from "@/server/features/keywords/services/research/serp";
@@ -24,4 +27,7 @@ export const KeywordResearchService = {
   deleteSavedKeywordTag,
   removeSavedKeywords,
   refreshSavedKeywordMetrics,
+  hydrateCachedKgrForRows,
+  previewKgrEnrichment,
+  executeKgrEnrichment,
 } as const;

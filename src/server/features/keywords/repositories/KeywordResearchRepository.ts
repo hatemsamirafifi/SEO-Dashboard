@@ -1,3 +1,4 @@
+/* eslint-disable eslint/max-lines */
 import {
   and,
   asc,
@@ -51,6 +52,7 @@ type SavedKeywordSortField =
   | "cpc"
   | "competition"
   | "keywordDifficulty"
+  | "kgr"
   | "fetchedAt";
 
 type SavedKeywordListRow = {
@@ -228,6 +230,7 @@ function buildSavedKeywordOrderBy(
       return direction(keywordMetrics.keywordDifficulty);
     case "fetchedAt":
       return direction(keywordMetrics.fetchedAt);
+    case "kgr":
     case "createdAt":
     default:
       return direction(savedKeywords.createdAt);
@@ -410,12 +413,62 @@ async function removeSavedKeywords(
   return deletedCount;
 }
 
+async function getLatestCachedVolumesForKeywords(params: {
+  projectId: string;
+  locationCode: number;
+  languageCode: string;
+  keywords: string[];
+}): Promise<
+  Array<{
+    keyword: string;
+    searchVolume: number | null;
+    fetchedAt: string | null;
+  }>
+> {
+  const cleanKeywords = [
+    ...new Set(
+      params.keywords
+        .map((kw) => kw.normalize("NFC").trim())
+        .filter((kw) => kw.length > 0),
+    ),
+  ];
+  if (cleanKeywords.length === 0) return [];
+
+  const rows: Array<{
+    keyword: string;
+    searchVolume: number | null;
+    fetchedAt: string | null;
+  }> = [];
+  for (let i = 0; i < cleanKeywords.length; i += 80) {
+    const chunk = cleanKeywords.slice(i, i + 80);
+    const matches = await db
+      .select({
+        keyword: keywordMetrics.keyword,
+        searchVolume: keywordMetrics.searchVolume,
+        fetchedAt: keywordMetrics.fetchedAt,
+      })
+      .from(keywordMetrics)
+      .where(
+        and(
+          eq(keywordMetrics.projectId, params.projectId),
+          eq(keywordMetrics.locationCode, params.locationCode),
+          eq(keywordMetrics.languageCode, params.languageCode),
+          inArray(keywordMetrics.keyword, chunk),
+        ),
+      )
+      .orderBy(desc(keywordMetrics.fetchedAt));
+    rows.push(...matches);
+  }
+  return rows;
+}
+
 export const KeywordResearchRepository = {
   upsertKeywordMetric,
   countSavedKeywords,
   saveKeywordsToProject,
   listSavedKeywordsByProject,
   listResearchOpportunities,
+  getLatestCachedVolumesForKeywords,
   addTagsToSavedKeywords: SavedKeywordTagsRepository.addTagsToSavedKeywords,
   replaceTagsForSavedKeywords:
     SavedKeywordTagsRepository.replaceTagsForSavedKeywords,

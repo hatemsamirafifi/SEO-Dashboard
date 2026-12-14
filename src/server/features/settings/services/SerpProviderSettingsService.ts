@@ -1,3 +1,4 @@
+/* eslint-disable eslint/max-lines, complexity, eslint/complexity */
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import { AppError } from "@/server/lib/errors";
 import { SeoProviderSettingsRepository } from "@/server/features/settings/repositories/SeoProviderSettingsRepository";
@@ -13,6 +14,20 @@ import {
   type ProviderCircuitView,
 } from "@/server/features/serp/circuitBreaker";
 import { clampProviderRetries } from "@/server/features/serp/retryPolicy";
+import {
+  DEFAULT_SERPER_CREDIT_SETTINGS,
+  DEFAULT_SERPER_FEATURE_FLAGS,
+  type SerperCreditSettings,
+  type SerperFeatureFlags,
+  type SerperUsageEvent,
+} from "@/server/lib/serper/types";
+import {
+  buildSerperAccountHash,
+  getSerperAccountAndOrgSpendAsync,
+  getSerperUncertainReservations,
+  getSerperUsageHistory,
+} from "@/server/lib/serper/credits";
+import { getCached } from "@/server/lib/r2-cache";
 
 export type AdditionalSerpProviderId = "serper" | "zenserp";
 export type SerpCredentialSource =
@@ -51,6 +66,8 @@ export type EffectiveSerpProviderConfig = {
   apiKey?: string;
   source: SerpCredentialSource;
   priority: number;
+  featureFlags: SerperFeatureFlags;
+  creditSettings: SerperCreditSettings;
 };
 
 export type SerpProviderSettingsView = Omit<
@@ -66,9 +83,97 @@ export type SerpProviderSettingsView = Omit<
     maxRetries: number;
     priority: number;
     apiKeyMasked: string | null;
+    featureFlags?: SerperFeatureFlags;
+    creditSettings?: SerperCreditSettings;
   } | null;
   circuit: ProviderCircuitView;
+  localSpend?: {
+    dailySpent: number;
+    dailyReserved: number;
+    dailyUncertain?: number;
+    monthlySpent: number;
+    monthlyReserved: number;
+    monthlyUncertain?: number;
+  };
+  accountSpend?: {
+    dailySpent: number;
+    dailyReserved: number;
+    dailyUncertain: number;
+    monthlySpent: number;
+    monthlyReserved: number;
+    monthlyUncertain: number;
+    searchConsumption: number;
+    autocompleteConsumption: number;
+    connectionTestConsumption: number;
+  };
+  uncertainReservationsCount?: number;
+  usageHistory?: SerperUsageEvent[];
+  lastVerifiedAt?: string | null;
+  balanceNote?: string;
 };
+
+type StoredSerperPayload = {
+  apiKey: string;
+  featureFlags?: Partial<SerperFeatureFlags>;
+  creditSettings?: Partial<SerperCreditSettings>;
+};
+
+function parseStoredSerperPayload(
+  decrypted: string | null,
+): StoredSerperPayload | null {
+  if (!decrypted) return null;
+  try {
+    const obj = JSON.parse(decrypted) as Record<string, unknown>;
+    if (obj && typeof obj === "object" && typeof obj.apiKey === "string") {
+      return obj as unknown as StoredSerperPayload;
+    }
+  } catch {
+    // Plain API key string
+  }
+  return { apiKey: decrypted };
+}
+
+function mergeSerperFeatureFlags(
+  stored?: Partial<SerperFeatureFlags> | null,
+): SerperFeatureFlags {
+  return {
+    ...DEFAULT_SERPER_FEATURE_FLAGS,
+    ...stored,
+  };
+}
+
+function mergeSerperCreditSettings(
+  stored?: Partial<SerperCreditSettings> | null,
+): SerperCreditSettings {
+  return {
+    ...DEFAULT_SERPER_CREDIT_SETTINGS,
+    ...stored,
+    dailyLimit: Math.max(
+      1,
+      stored?.dailyLimit ?? DEFAULT_SERPER_CREDIT_SETTINGS.dailyLimit,
+    ),
+    monthlyLimit: Math.max(
+      1,
+      stored?.monthlyLimit ?? DEFAULT_SERPER_CREDIT_SETTINGS.monthlyLimit,
+    ),
+    maxRequestsPerAction: Math.max(
+      1,
+      Math.min(
+        10,
+        stored?.maxRequestsPerAction ??
+          DEFAULT_SERPER_CREDIT_SETTINGS.maxRequestsPerAction,
+      ),
+    ),
+    cacheTtlSeconds: Math.max(
+      3600,
+      Math.min(
+        2592000,
+        stored?.cacheTtlSeconds ??
+          DEFAULT_SERPER_CREDIT_SETTINGS.cacheTtlSeconds,
+      ),
+    ),
+  };
+}
 
 export { type SerpProviderConnectionTestResult } from "@/server/features/settings/services/SerpProviderConnectionTest";
 
@@ -109,17 +214,23 @@ export async function resolveEffectiveSerpProviderConfig(input: {
     ["organization", orgRow],
   ] as const) {
     if (!row) continue;
-    const apiKey = await decryptSerpApiKey(provider, row.credentialsCiphertext);
-    if (apiKey) {
+    const decrypted = await decryptSerpApiKey(
+      provider,
+      row.credentialsCiphertext,
+    );
+    const parsed = parseStoredSerperPayload(decrypted);
+    if (parsed?.apiKey) {
       return {
         provider,
         enabled: settingsRow?.enabled ?? row.enabled,
         circuitBreakerEnabled: row.circuitBreakerEnabled,
         maxRetries: clampProviderRetries(row.maxRetries),
         configured: true,
-        apiKey,
+        apiKey: parsed.apiKey,
         source,
         priority: settingsRow?.priority ?? row.priority ?? defaults,
+        featureFlags: mergeSerperFeatureFlags(parsed.featureFlags),
+        creditSettings: mergeSerperCreditSettings(parsed.creditSettings),
       };
     }
   }
@@ -148,6 +259,8 @@ export async function resolveEffectiveSerpProviderConfig(input: {
       apiKey: apiKey.trim(),
       source: "environment",
       priority: settingsRow?.priority ?? defaults,
+      featureFlags: mergeSerperFeatureFlags(null),
+      creditSettings: mergeSerperCreditSettings(null),
     };
   }
   return {
@@ -159,6 +272,8 @@ export async function resolveEffectiveSerpProviderConfig(input: {
     configured: false,
     source: "none",
     priority: settingsRow?.priority ?? defaults,
+    featureFlags: mergeSerperFeatureFlags(null),
+    creditSettings: mergeSerperCreditSettings(null),
   };
 }
 
@@ -177,14 +292,50 @@ export async function getSerpProviderSettingsView(input: {
         input.organizationId,
         input.provider,
       );
-  const overrideKey = row
+  const overrideDecrypted = row
     ? await decryptSerpApiKey(input.provider, row.credentialsCiphertext)
     : null;
+  const overrideParsed = parseStoredSerperPayload(overrideDecrypted);
+  const overrideKey = overrideParsed?.apiKey ?? null;
   const { apiKey: _apiKey, ...safeEffective } = effective;
   const credentialFingerprint = await fingerprintProviderCredential(
     input.provider,
     [effective.apiKey],
   );
+  const isSerper = input.provider === "serper";
+  const accountHash =
+    isSerper && effective.apiKey
+      ? buildSerperAccountHash(effective.apiKey)
+      : "unconfigured";
+  const spendSummary = isSerper
+    ? await getSerperAccountAndOrgSpendAsync({
+        organizationId: input.organizationId,
+        accountHash,
+      })
+    : undefined;
+  const localSpend = spendSummary?.organization;
+  const accountSpend = spendSummary
+    ? {
+        ...spendSummary.account,
+        searchConsumption: spendSummary.telemetry.searchConsumption,
+        autocompleteConsumption: spendSummary.telemetry.autocompleteConsumption,
+        connectionTestConsumption:
+          spendSummary.telemetry.connectionTestConsumption,
+      }
+    : undefined;
+  const uncertainReservationsCount = isSerper
+    ? (await getSerperUncertainReservations(input.organizationId, 20)).length
+    : undefined;
+  const usageHistory = isSerper
+    ? await getSerperUsageHistory(input.organizationId, 15)
+    : undefined;
+  const rawLastVerified = isSerper
+    ? await getCached(`serper:last_verified:org=${input.organizationId}`).catch(
+        () => null,
+      )
+    : null;
+  const lastVerifiedAt =
+    typeof rawLastVerified === "string" ? rawLastVerified : null;
   return {
     ...safeEffective,
     apiKeyMasked: maskSerpApiKey(effective.apiKey),
@@ -197,6 +348,12 @@ export async function getSerpProviderSettingsView(input: {
           maxRetries: clampProviderRetries(row.maxRetries),
           priority: row.priority ?? DEFAULT_SERP_PRIORITIES[input.provider],
           apiKeyMasked: maskSerpApiKey(overrideKey),
+          featureFlags: overrideParsed?.featureFlags
+            ? mergeSerperFeatureFlags(overrideParsed.featureFlags)
+            : undefined,
+          creditSettings: overrideParsed?.creditSettings
+            ? mergeSerperCreditSettings(overrideParsed.creditSettings)
+            : undefined,
         }
       : null,
     circuit: getProviderCircuitView({
@@ -205,6 +362,14 @@ export async function getSerpProviderSettingsView(input: {
       projectId: effective.source === "project" ? input.projectId : null,
       credentialFingerprint,
     }),
+    localSpend,
+    accountSpend,
+    uncertainReservationsCount,
+    usageHistory,
+    lastVerifiedAt,
+    balanceNote: isSerper
+      ? "Serper.dev does not expose a live balance endpoint; track local usage caps below."
+      : undefined,
   };
 }
 
@@ -218,6 +383,8 @@ export async function saveSerpProviderSettings(input: {
     circuitBreakerEnabled?: boolean;
     maxRetries?: number;
     priority?: number;
+    featureFlags?: Partial<SerperFeatureFlags>;
+    creditSettings?: Partial<SerperCreditSettings>;
   };
 }): Promise<SerpProviderSettingsView> {
   const row = input.projectId
@@ -229,12 +396,38 @@ export async function saveSerpProviderSettings(input: {
         input.organizationId,
         input.provider,
       );
+  const existingDecrypted = row?.credentialsCiphertext
+    ? await decryptSerpApiKey(input.provider, row.credentialsCiphertext)
+    : null;
+  const existingParsed = parseStoredSerperPayload(existingDecrypted);
+  const nextApiKey =
+    input.patch.apiKey?.trim() || existingParsed?.apiKey || null;
   let ciphertext = row?.credentialsCiphertext ?? null;
-  if (input.patch.apiKey?.trim()) {
-    ciphertext = await encryptSerpApiKey(
-      input.provider,
-      input.patch.apiKey.trim(),
-    );
+  if (
+    input.patch.apiKey?.trim() ||
+    (nextApiKey &&
+      (input.patch.featureFlags !== undefined ||
+        input.patch.creditSettings !== undefined))
+  ) {
+    const payloadToEncrypt =
+      input.provider === "serper" &&
+      (input.patch.featureFlags !== undefined ||
+        input.patch.creditSettings !== undefined ||
+        existingParsed?.featureFlags !== undefined ||
+        existingParsed?.creditSettings !== undefined)
+        ? JSON.stringify({
+            apiKey: nextApiKey,
+            featureFlags: mergeSerperFeatureFlags({
+              ...existingParsed?.featureFlags,
+              ...input.patch.featureFlags,
+            }),
+            creditSettings: mergeSerperCreditSettings({
+              ...existingParsed?.creditSettings,
+              ...input.patch.creditSettings,
+            }),
+          })
+        : (nextApiKey ?? "");
+    ciphertext = await encryptSerpApiKey(input.provider, payloadToEncrypt);
     if (!ciphertext) {
       throw new AppError(
         "INTERNAL_ERROR",

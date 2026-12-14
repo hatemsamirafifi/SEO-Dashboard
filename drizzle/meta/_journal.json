@@ -578,6 +578,27 @@
       "when": 1794400000003,
       "tag": "0081_seo_action_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1795550000000,
+      "tag": "0082_mangools_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1795650000000,
+      "tag": "0083_serper_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "6",
+      "when": 1796656000000,
+      "tag": "0084_kgr_brightdata",
+      "breakpoints": true
     }
   ]
 }

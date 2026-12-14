@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { z } from "zod";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { wrapWithOutboundGovernance } from "./outbound-governance";
 import type { AiModel, AiProvider, AiProviderId } from "./providers";
 import {
   cachedModels,
@@ -211,12 +212,14 @@ function createOpenAiCompatibleAdapter(
             : "The provider Base URL is not configured.",
         );
       }
-      return createOpenAICompatible({
-        name: config.sdkName,
-        baseURL: base,
-        apiKey: apiKey || undefined,
-        ...(config.includeUsage ? { includeUsage: true } : {}),
-      }).chatModel(modelId);
+      return wrapWithOutboundGovernance(
+        createOpenAICompatible({
+          name: config.sdkName,
+          baseURL: base,
+          apiKey: apiKey || undefined,
+          ...(config.includeUsage ? { includeUsage: true } : {}),
+        }).chatModel(modelId),
+      );
     },
     estimateCostUsd() {
       return 0;

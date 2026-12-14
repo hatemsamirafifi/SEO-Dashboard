@@ -25,6 +25,7 @@ import { createSelfHostedGoogleAdsAuthorizationUrl } from "@/server/features/gsc
 import { hasSelfHostedGscConfig } from "@/server/features/gsc/oauth-config";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import { getPublicOrigin } from "@/server/mcp/public-origin";
+import { getGoogleAdsPlannerReadinessForProject } from "@/server/lib/google-ads-planner-readiness";
 import type { GoogleAdsWindow } from "@/server/features/google-ads/services/googleAdsAnalyticsMath";
 import {
   googleAdsAdGroupBreakdownSchema,
@@ -135,6 +136,13 @@ export const getGoogleAdsConnectionStatus = createServerFn({ method: "POST" })
       grantAccountId: connection?.grantAccountId ?? null,
       connectedAt: connection?.createdAt ?? null,
       connectedByEmail,
+      // Offline, read-only Keyword Planner readiness (Phase F): evaluation
+      // against the same database and configuration — 0 Google requests.
+      plannerReadiness: await getGoogleAdsPlannerReadinessForProject({
+        organizationId: scope.organizationId,
+        projectId: scope.projectId,
+        hasConnection: Boolean(connection),
+      }),
     };
   });
 

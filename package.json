@@ -40,6 +40,7 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:prod": "wrangler d1 migrations apply DB --remote",
     "db:migrate:pg": "drizzle-kit migrate --config drizzle-pg.config.ts",
+    "maintenance:mangools-retention:dry-run": "tsx scripts/mangools-local-retention.ts --dry-run",
     "knip": "knip",
     "release:notes": "node scripts/release-notes.mjs",
     "release:publish": "node scripts/publish-release.mjs",

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { type ThemePreference, useThemePreference } from "@/client/lib/theme";
 import { AiSettingsSection } from "@/client/features/ai/AiSettingsSection";
 import { SerpProvidersSettingsSection } from "@/client/features/settings/SerpProvidersSettingsSection";
+import { KeywordDifficultySettingsCard } from "@/client/features/settings/KeywordDifficultySettingsCard";
 import { GlobalDebugTraceSettingsSection } from "@/client/features/tracing/GlobalDebugTraceSettingsSection";
 import { traceSettingsMutation } from "@/client/features/tracing/settingsTrace";
 import { authClient, useSession } from "@/lib/auth-client";
@@ -74,6 +75,13 @@ function SettingsPage() {
             SERP Providers
           </h2>
           <SerpProvidersSettingsSection />
+        </section>
+
+        <section id="keyword-difficulty" className="space-y-3">
+          <h2 className="text-sm font-medium text-base-content/50">
+            Keyword Difficulty
+          </h2>
+          <KeywordDifficultySettingsCard />
         </section>
 
         <section id="debug-trace" className="space-y-3">

@@ -1,0 +1,280 @@
+{
+  "phase": "KGR-1B",
+  "kind": "brightdata-preflight",
+  "checkedAt": "2026-12-07T15:11:16.921Z",
+  "credentialSource": "scratch/kgr-phase-1b/.env.brightdata (BRIGHTDATA_API_KEY)",
+  "credentialConfigured": true,
+  "serpZoneEnvConfigured": true,
+  "configuredZone": "serp_api1",
+  "operatorScreenshotEvidence": {
+    "verifiedByOperator": true,
+    "accountVerification": "completed",
+    "freeCredits": "5,000/5,000",
+    "serpZone": "serp_api1",
+    "zoneStatus": "Active",
+    "subscription": "Free tier",
+    "parsingFormat": "Full JSON",
+    "requestsUsed": 0,
+    "totalSpentUsd": 0,
+    "usageLimit": "No limit",
+    "securitySetting": "Not secured"
+  },
+  "preflightGate": {
+    "passed": true,
+    "status": "PASSED",
+    "checks": {
+      "activeSerpZonePresent": true,
+      "freeTierBalanceAtLeast6Verified": true,
+      "freeTierEvidenceSource": "Operator Control Panel screenshot (5,000/5,000 free credits) + active trial plan on GET /zone?zone=serp_api1 + GET /customer/balance { balance: 5, credit: 0, prepayment: 0, pending_costs: 0 }",
+      "paidOverageAndAutoRechargeNotes": "prepayment is 0, pending_costs is 0, trial plan active; however GET /zone?zone=serp_api1 reports usage_limit { value: 10, unit: '$', bust_action: 'notify' }, so hard-block spending caps should be enforced in Control Panel / app layer before production.",
+      "zoneFullJsonConfigVerified": true,
+      "securityReview": "Bearer token authentication is active on Direct API, while zone IP allowlist is ips: ['any'] ('Security: Not secured' in Control Panel). Recommend restricting zone IP allowlist in production without weakening Bearer authentication."
+    },
+    "liveSearchesAuthorized": true
+  },
+  "nonBillableChecks": {
+    "getActiveZones": {
+      "endpoint": "GET https://api.brightdata.com/zone/get_active_zones",
+      "httpStatus": 200,
+      "ok": true,
+      "latencyMs": 700,
+      "rawShape": "array",
+      "body": [
+        {
+          "name": "serp_api1",
+          "type": "serp"
+        }
+      ]
+    },
+    "getAllZones": {
+      "endpoint": "GET https://api.brightdata.com/zone/get_all_zones",
+      "httpStatus": 200,
+      "ok": true,
+      "latencyMs": 364,
+      "rawShape": "array",
+      "body": [
+        {
+          "name": "serp_api1",
+          "type": "serp",
+          "status": "active"
+        }
+      ]
+    },
+    "customerBalance": {
+      "endpoint": "GET https://api.brightdata.com/customer/balance",
+      "httpStatus": 200,
+      "ok": true,
+      "latencyMs": 284,
+      "rawShape": "object",
+      "body": {
+        "balance": 5,
+        "credit": 0,
+        "prepayment": 0,
+        "pending_costs": 0
+      }
+    },
+    "zoneDetails": [
+      {
+        "name": "serp_api1",
+        "summary": {
+          "source": "get_active_zones",
+          "name": "serp_api1",
+          "type": "serp"
+        },
+        "info": {
+          "endpoint": "GET https://api.brightdata.com/zone?zone=serp_api1",
+          "httpStatus": 200,
+          "ok": true,
+          "latencyMs": 162,
+          "rawShape": "object",
+          "body": {
+            "created": "2026-07-03T16:40:30.697Z",
+            "password": "[REDACTED]",
+            "ips": ["any"],
+            "plan": {
+              "start": "2026-12-07T15:01:54.171Z",
+              "product": "serp",
+              "type": "unblocker",
+              "serp": 1,
+              "vips_type": "shared",
+              "data_format": "parsed",
+              "trial_id": "[REDACTED]"
+            },
+            "usage_limit": {
+              "value": 10,
+              "unit": "$",
+              "cycle": "m",
+              "editable": true,
+              "bust_action": "notify"
+            },
+            "perm": "country"
+          }
+        },
+        "bw": {
+          "endpoint": "GET https://api.brightdata.com/zone/bw?zone=serp_api1",
+          "httpStatus": 200,
+          "ok": true,
+          "latencyMs": 159,
+          "rawShape": "object",
+          "body": {
+            "[REDACTED_ACCOUNT_KEY]": {
+              "customer_id": "[REDACTED]",
+              "from": "2026-11-01T00:00:00.000Z",
+              "to": "2026-12-08T00:00:00.000Z",
+              "data": {
+                "serp_api1": {
+                  "bw_sum": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 947275
+                  ],
+                  "bw_dn": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 942212
+                  ],
+                  "bw_up": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5063
+                  ],
+                  "bw_unmetered": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 947275
+                  ],
+                  "http_svc_req": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6
+                  ],
+                  "reqs_serp_billable": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6
+                  ],
+                  "bw_sum_non_prem": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 947275
+                  ],
+                  "bw_sum_resp": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 446053
+                  ],
+                  "bw_sum_resp_non_prem": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 446053
+                  ],
+                  "bw_unblocker": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 530507
+                  ],
+                  "bw_unblocker_dc": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 137287
+                  ],
+                  "bw_unblocker_res": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 134410
+                  ],
+                  "bw_api": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 271697
+                  ]
+                }
+              },
+              "last_update_ts": "2026-12-07T15:10:58.518Z",
+              "snapshots": {
+                "serp_api1": {
+                  "bw_browser_api": [[1796655464417, 0]],
+                  "bw_non_prem_browser_api": [[1796655464417, 0]],
+                  "bw_sum": [[1796655464417, 0]],
+                  "bw_unmetered": [[1796655464417, 0]],
+                  "reqs_serp_billable": [[1796655464417, 0]],
+                  "reqs_serp_goto_billable": [[1796655464417, 0]],
+                  "reqs_unblocker_billable": [[1796655464417, 0]],
+                  "reqs_unblocker_premium_billable": [[1796655464417, 0]],
+                  "sess_time_browser_api": [[1796655464417, 0]],
+                  "sess_time_non_prem_browser_api": [[1796655464417, 0]]
+                }
+              },
+              "sums": {
+                "serp_api1": {
+                  "back_m1": {
+                    "bw_sum": 0,
+                    "bw_dn": 0,
+                    "bw_up": 0,
+                    "bw_unmetered": 0,
+                    "http_svc_req": 0,
+                    "reqs_serp_billable": 0,
+                    "bw_sum_non_prem": 0,
+                    "bw_sum_resp": 0,
+                    "bw_sum_resp_non_prem": 0,
+                    "bw_unblocker": 0,
+                    "bw_unblocker_dc": 0,
+                    "bw_unblocker_res": 0,
+                    "bw_api": 0
+                  },
+                  "back_m0": {
+                    "bw_sum": 947275,
+                    "bw_dn": 942212,
+                    "bw_up": 5063,
+                    "bw_unmetered": 947275,
+                    "http_svc_req": 6,
+                    "reqs_serp_billable": 6,
+                    "bw_sum_non_prem": 947275,
+                    "bw_sum_resp": 446053,
+                    "bw_sum_resp_non_prem": 446053,
+                    "bw_unblocker": 530507,
+                    "bw_unblocker_dc": 137287,
+                    "bw_unblocker_res": 134410,
+                    "bw_api": 271697
+                  },
+                  "back_d2": {
+                    "bw_sum": 0,
+                    "bw_dn": 0,
+                    "bw_up": 0,
+                    "bw_unmetered": 0,
+                    "http_svc_req": 0,
+                    "reqs_serp_billable": 0,
+                    "bw_sum_non_prem": 0,
+                    "bw_sum_resp": 0,
+                    "bw_sum_resp_non_prem": 0,
+                    "bw_unblocker": 0,
+                    "bw_unblocker_dc": 0,
+                    "bw_unblocker_res": 0,
+                    "bw_api": 0
+                  },
+                  "back_d1": {
+                    "bw_sum": 0,
+                    "bw_dn": 0,
+                    "bw_up": 0,
+                    "bw_unmetered": 0,
+                    "http_svc_req": 0,
+                    "reqs_serp_billable": 0,
+                    "bw_sum_non_prem": 0,
+                    "bw_sum_resp": 0,
+                    "bw_sum_resp_non_prem": 0,
+                    "bw_unblocker": 0,
+                    "bw_unblocker_dc": 0,
+                    "bw_unblocker_res": 0,
+                    "bw_api": 0
+                  },
+                  "back_d0": {
+                    "bw_sum": 947275,
+                    "bw_dn": 942212,
+                    "bw_up": 5063,
+                    "bw_unmetered": 947275,
+                    "http_svc_req": 6,
+                    "reqs_serp_billable": 6,
+                    "bw_sum_non_prem": 947275,
+                    "bw_sum_resp": 446053,
+                    "bw_sum_resp_non_prem": 446053,
+                    "bw_unblocker": 530507,
+                    "bw_unblocker_dc": 137287,
+                    "bw_unblocker_res": 134410,
+                    "bw_api": 271697
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

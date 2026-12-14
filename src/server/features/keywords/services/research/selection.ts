@@ -1,8 +1,10 @@
 import { isExactKeywordMatch } from "@/shared/keyword-relevance";
 import type { EnrichedKeyword } from "./helpers";
+import type { ResearchKeywordsInput } from "@/types/schemas/keywords";
 
-export type KeywordSource = "related" | "suggestions" | "ideas";
-export type KeywordMode = "auto" | KeywordSource;
+export type KeywordSource = Exclude<KeywordMode, "auto">;
+export type KeywordMode = ResearchKeywordsInput["mode"];
+
 /**
  * Where research rows actually came from. "google_ads" is not requestable as
  * a mode; it's the automatic source for countries Labs doesn't support.

@@ -1,0 +1,281 @@
+{
+  "phase": "KGR-1",
+  "kind": "live-pilot-results",
+  "generatedAt": "2026-12-07T00:23:48Z",
+  "revisedAt": "2026-12-07T02:45:00Z",
+  "revisionNote": "Corrected to the six specification pilot keywords. No new network requests were made in this revision; the single observed Serper 403 is preserved truthfully and the keyword deviation is disclosed.",
+  "environment": {
+    "database": "local D1 (miniflare)",
+    "postgresActive": false,
+    "concurrency": 1,
+    "retries": 0,
+    "providerFallback": false,
+    "liveRequestsToOtherProviders": 0
+  },
+  "pilotKeywords": [
+    {
+      "market": "EG",
+      "locationCode": 2818,
+      "languageCode": "ar",
+      "keyword": "إنشاء ملاعب صناعية"
+    },
+    {
+      "market": "EG",
+      "locationCode": 2818,
+      "languageCode": "ar",
+      "keyword": "شركة إنشاء ملاعب صناعية"
+    },
+    {
+      "market": "EG",
+      "locationCode": 2818,
+      "languageCode": "ar",
+      "keyword": "تكلفة إنشاء ملعب خماسي"
+    },
+    {
+      "market": "SA",
+      "locationCode": 2682,
+      "languageCode": "ar",
+      "keyword": "شركة إنشاء ملاعب عشب صناعي في الرياض"
+    },
+    {
+      "market": "SA",
+      "locationCode": 2682,
+      "languageCode": "ar",
+      "keyword": "تكلفة إنشاء ملعب كرة قدم في السعودية"
+    },
+    {
+      "market": "SA",
+      "locationCode": 2682,
+      "languageCode": "ar",
+      "keyword": "تركيب عشب صناعي للملاعب في جدة"
+    }
+  ],
+  "budget": {
+    "serperSearchBudget": 6,
+    "serpApiSearchBudget": 6,
+    "totalSearchBudget": 12,
+    "totalSearchRequestsAttempted": 1,
+    "serperRequestsAttempted": 1,
+    "serperBillableSuccesses": 0,
+    "serpApiRequestsAttempted": 0,
+    "estimatedSpendUsd": 0,
+    "freeQuotaConsumed": 0
+  },
+  "creditReconciliation": {
+    "startingQuota": null,
+    "endingQuota": null,
+    "providerExposesLiveBalance": false,
+    "providerBalanceNote": "Serper.dev exposes no live balance endpoint; only local reservation/usage counters are available.",
+    "localUsageCounterStart": {
+      "november2026Units": 2,
+      "december2026Units": 0
+    },
+    "localUsageCounterEnd": {
+      "november2026Units": 2,
+      "december2026Units": 0
+    },
+    "searchRequests": 1,
+    "nonBillableAccountRequests": 0,
+    "observedDeductions": 0,
+    "cacheHits": 0,
+    "avoidedRequests": 6,
+    "avoidedRequestsNote": "All six exact specification keywords were never requested because the 403 hard stop fired first. The single request used a different, earlier keyword (see probeDeviation).",
+    "actualPaidExpenditure": 0
+  },
+  "probeDeviation": {
+    "occurred": true,
+    "script": "scratch/kgr-phase-1/serper-probe.mjs",
+    "sentKeyword": "تكلفة ملعب خماسي",
+    "sentQuery": "allintitle:\"تكلفة ملعب خماسي\"",
+    "reason": "The first probe was written against an earlier draft keyword list. It is not one of the six specification pilot keywords.",
+    "effect": "No specification keyword received a live request before the hard stop. Counts therefore remain unknown for all six.",
+    "correctedInFixture": true
+  },
+  "liveResultsTable": [
+    {
+      "originalKeyword": "إنشاء ملاعب صناعية",
+      "country": "EG",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:إنشاء ملاعب صناعية",
+      "httpStatus": null,
+      "totalResultCount": null
+    },
+    {
+      "originalKeyword": "شركة إنشاء ملاعب صناعية",
+      "country": "EG",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:شركة إنشاء ملاعب صناعية",
+      "httpStatus": null,
+      "totalResultCount": null
+    },
+    {
+      "originalKeyword": "تكلفة إنشاء ملعب خماسي",
+      "country": "EG",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:تكلفة إنشاء ملعب خماسي",
+      "httpStatus": null,
+      "totalResultCount": null
+    },
+    {
+      "originalKeyword": "شركة إنشاء ملاعب عشب صناعي في الرياض",
+      "country": "SA",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:شركة إنشاء ملاعب عشب صناعي في الرياض",
+      "httpStatus": null,
+      "totalResultCount": null
+    },
+    {
+      "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+      "country": "SA",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:تكلفة إنشاء ملعب كرة قدم في السعودية",
+      "httpStatus": null,
+      "totalResultCount": null
+    },
+    {
+      "originalKeyword": "تركيب عشب صناعي للملاعب في جدة",
+      "country": "SA",
+      "language": "ar",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "cacheFreshness": "MISSING",
+      "kgrEligibility": "NOT_ELIGIBLE",
+      "allintitleQuery": "allintitle:تركيب عشب صناعي للملاعب في جدة",
+      "httpStatus": null,
+      "totalResultCount": null
+    }
+  ],
+  "providers": {
+    "serper": {
+      "credential": {
+        "presentInLocalSettings": true,
+        "scopes": ["organization", "project"],
+        "projectCiphertextDecryptable": true,
+        "keyMaterialRecorded": false
+      },
+      "quotaPreflight": {
+        "liveAccountEndpointAvailable": false,
+        "localUsageNovember2026Units": 2,
+        "localUsageDecember2026Units": 0,
+        "configuredDailyLimit": 50,
+        "configuredMonthlyLimit": 500
+      },
+      "requests": [
+        {
+          "sequence": 1,
+          "phase": "D1",
+          "market": "EG",
+          "keyword": "تكلفة ملعب خماسي",
+          "query": "allintitle:\"تكلفة ملعب خماسي\"",
+          "matchesSpecificationPilotKeyword": false,
+          "deviationNote": "Earlier draft keyword, not one of the six specification pilot keywords.",
+          "endpoint": "POST https://google.serper.dev/search",
+          "startedAt": "2026-12-07T00:19:06Z",
+          "httpStatus": 403,
+          "latencyMs": 673,
+          "responseBytes": 44,
+          "topLevelKeys": ["message", "statusCode"],
+          "providerMessage": "Unauthorized.",
+          "totalResultCount": null,
+          "organicReturned": null,
+          "creditsReported": null
+        }
+      ],
+      "secondD1RequestSent": false,
+      "secondD1Reason": "hard stop on 401/403 before any specification keyword request",
+      "d2Authorized": false,
+      "hardStop": {
+        "triggered": true,
+        "rule": "401/403 authentication failure",
+        "action": "stop provider testing, record, do not retry"
+      },
+      "conclusion": "No total-result count observed. Credential rejected. Serper cannot be validated as a KGR numerator provider in this environment."
+    },
+    "serpApi": {
+      "credential": {
+        "presentInLocalSettings": false,
+        "settingRows": 0,
+        "environmentVariablesChecked": [
+          ".dev.vars",
+          ".env",
+          ".env.local",
+          ".env.docker",
+          ".env.example",
+          ".env.preview.example",
+          ".env.production.example",
+          ".env.selfhost.example"
+        ],
+        "environmentVariablesPresent": false
+      },
+      "status": "SERPAPI_CREDENTIAL_REQUIRED",
+      "requests": [],
+      "conclusion": "Documented total-count field exists but was not verified live because no credential is available."
+    }
+  },
+  "phaseResults": {
+    "D1": {
+      "required": "1 EG + 1 SA search with a credible total count",
+      "executed": 1,
+      "passed": false,
+      "reason": "Serper returned 403 Unauthorized on the first request, which used a deviated keyword"
+    },
+    "D2": {
+      "authorized": false,
+      "executed": 0
+    },
+    "E": {
+      "authorized": true,
+      "reason": "Serper rejected the request",
+      "result": "SERPAPI_CREDENTIAL_REQUIRED",
+      "executed": 0
+    }
+  },
+  "integrity": {
+    "usedOrganicLengthAsTotal": false,
+    "usedPageSizeAsTotal": false,
+    "usedFilteredTitlesAsTotal": false,
+    "inferredCountFromPagination": false,
+    "unknownBilling": false,
+    "quotaOrBillingChanged": false
+  },
+  "sanitization": {
+    "credentialsStored": false,
+    "credentialsLogged": false,
+    "authenticationHeadersStored": false,
+    "accountIdentifiersStored": false,
+    "emailAddressesStored": false,
+    "billingIdentifiersStored": false,
+    "rawProviderResponseStored": "fixtures/serper-403-d1.json (error body only, no secrets)"
+  },
+  "evidence": {
+    "serper403Fixture": "fixtures/serper-403-d1.json",
+    "volumePreflightFixture": "fixtures/kw-volume-preflight.json"
+  },
+  "liveResultsNote": "All six specification keywords have null httpStatus and null totalResultCount because the 403 hard stop fired on the earlier deviated keyword before any of them were requested. No value here is inferred or fabricated."
+}

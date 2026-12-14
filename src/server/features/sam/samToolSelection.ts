@@ -1,0 +1,210 @@
+// Intelligent per-turn/per-step MCP tool selection for SAM.
+//
+// Sending all ~42 MCP tool JSON schemas on every step costs ~15k input tokens
+// per model call and tempts small/fast reasoning steps into exploratory tool
+// chaining. This module narrows `activeTools` strictly from explicit turn
+// intent while:
+//   - leaving the MCP registry (`buildSamMcpTools`) and tool auth untouched,
+//   - always excluding `whoami` (forbidden by the system prompt),
+//   - never restricting novel or broad requests that don't clearly match a
+//     narrow read scope, and
+//   - never allowing cached-only prompts to expose live credit-spending tools.
+
+import type { SamGenerationStage, SamTask } from "./samGenerationPolicy";
+
+const ALWAYS_EXCLUDED_TOOLS = new Set(["whoami"]);
+
+const KGR_MINIMAL_TOOLS = [
+  "get_kgr_cached_intelligence",
+  "list_saved_keywords",
+  "set_context",
+] as const;
+
+const KGR_COMPARISON_TOOLS = [
+  "get_kgr_cached_intelligence",
+  "list_saved_keywords",
+  "get_mangools_cached_intelligence",
+  "set_context",
+] as const;
+
+const RANK_HISTORY_TOOLS = [
+  "get_rank_tracker",
+  "get_ranked_keywords",
+  "get_search_console_performance",
+  "list_saved_keywords",
+  "set_context",
+] as const;
+
+const CONCEPT_ONLY_TOOLS = ["get_product_info"] as const;
+
+// Heavy workflow/audit/live tools excluded during focused keyword/cached
+// analyses unless explicitly requested.
+const FOCUSED_EXCLUDED_TOOLS = new Set([
+  "whoami",
+  "run_site_audit",
+  "poll_site_audit",
+  "get_audit_status",
+  "get_audit_issues",
+  "get_audit_pages",
+  "start_autopilot_run",
+  "get_autopilot_run",
+  "list_autopilot_runs",
+  "cancel_autopilot_run",
+  "resume_autopilot_run",
+  "search_local_businesses",
+  "get_local_serp_results",
+  "get_google_business_questions",
+  "get_google_ads_overview",
+  "inspect_urls",
+  "fetch_page",
+  "list_seo_action_plans",
+  "get_seo_action_plan",
+  "get_seo_action_items",
+  "verify_seo_action_progress",
+]);
+
+// Live external provider or crawl triggers that must not run silently when
+// the user explicitly asked to analyze cached/available/stored local data.
+const LIVE_OR_CRAWL_TRIGGERS = new Set([
+  "whoami",
+  "research_keywords",
+  "get_domain_overview",
+  "get_domain_keyword_suggestions",
+  "get_backlinks_overview",
+  "get_backlinks_profile",
+  "get_serp_results",
+  "get_keyword_gap",
+  "find_serp_competitors",
+  "search_local_businesses",
+  "get_local_serp_results",
+  "get_google_business_questions",
+  "get_keyword_metrics",
+  "run_site_audit",
+  "poll_site_audit",
+  "inspect_urls",
+  "fetch_page",
+  "start_autopilot_run",
+  "resume_autopilot_run",
+]);
+
+function filterPresent(
+  allowlist: readonly string[],
+  allSet: Set<string>,
+): string[] {
+  return allowlist.filter((name) => allSet.has(name));
+}
+
+function hasBroadSeoScope(text: string): boolean {
+  return /\b(?:audit|autopilot|google ads|gsc|search console|rank track|rankings?|backlink|serp|competitor|domain overview|keyword gap|research|discover|action plan|crawl|fetch|scrape|local business|gmb|page speed|lighthouse)\b|تدقيق|أوتوبايلوت|كونسول|الترتيب|روابط خلفية|منافس|خطة عمل|استكشاف|بحث كلمات/iu.test(
+    text,
+  );
+}
+
+function hasProjectDataIntent(text: string): boolean {
+  return /\b(?:kgr|allintitle|mangools|serper|openpagerank|rank|position|gsc|search console|saved keyword|keyword gap|backlink|audit|autopilot|ads|competitor|traffic|clicks|impressions|ctr|site|domain|volume|kd|difficulty|cpc|project|sports-ms|hattrick|lexan|powersiment)\b|كجر|الفرص|فرصة ذهبية|كلمات محفوظة|المحفوظة|ترتيب|كونسول|روابط|منافس|تدقيق|موقع|دومين|زيارات|نقرات|ظهور|حجم البحث|صعوبة/iu.test(
+    text,
+  );
+}
+
+/**
+ * Pure conceptual questions ("What does KGR mean?", "Explain CTR vs impressions")
+ * without asking for specific project/domain/keyword data need at most the
+ * product info reference — zero SEO tools.
+ */
+function looksLikePureExplanation(text: string): boolean {
+  const words = text.trim().split(/\s+/u).length;
+  if (words > 35) return false;
+  const conceptual =
+    /^(?:what\s+(?:does|is|are)\b|explain\b|define\b|how\s+does\b|why\s+is\b|difference\s+between\b|ما\s+هو|ما\s+هي|ما\s+الفرق|اشرح|يعني\s+(?:ايه|إيه)|ايه\s+(?:هو|معنى))|(?:what\s+does\s+.+\s+mean\??$)/iu.test(
+      text.trim(),
+    );
+  if (!conceptual) return false;
+  // Specific domain or explicit "for my site/saved/project" overrides pure concept mode.
+  const asksForSiteOrData =
+    /[a-z0-9-]+\.(?:com|ae|org|net|io|eg|sa)\b|\b(?:my\s+(?:site|project|keywords?|rankings?|traffic|data)|for\s+(?:this|our|the)\s+(?:project|site|domain)|saved|cached|current\s+(?:rankings?|traffic))\b|لموقع|لمشروع|المحفوظة|المخزنة|المتاحة|عندك|لكلمة\s+/iu.test(
+      text,
+    );
+  return !asksForSiteOrData;
+}
+
+function explicitlyRequestsCachedOnly(text: string): boolean {
+  const asksCached =
+    /\b(?:cached|saved|stored|available data|using available|existing data)\b|المتاحة عندك|المخزنة|المحفوظة|المحفوظه|بيانات متاحة|البيانات المتاحة|دون استدعاء/iu.test(
+      text,
+    );
+  if (!asksCached) return false;
+  const asksFreshExternal =
+    /\b(?:run (?:a )?(?:new |fresh |live )?(?:audit|research|crawl)|discover new|fetch live|pull live|check live serp)\b|شغل تدقيق|ابحث الآن|زحف جديد|جلب مباشر/iu.test(
+      text,
+    );
+  return !asksFreshExternal;
+}
+
+/**
+ * Select the subset of registered MCP tool names to expose on the current
+ * generation step, or `undefined` to allow all non-excluded tools when
+ * no narrower intent applies safely.
+ */
+export function selectSamActiveTools(input: {
+  request: string;
+  task: SamTask;
+  stage: SamGenerationStage;
+  allToolNames: readonly string[];
+}): string[] | undefined {
+  if (input.stage === "synthesize" || input.stage === "recover") {
+    return [];
+  }
+
+  const allSet = new Set(input.allToolNames);
+  const text = input.request.normalize("NFKC").trim();
+
+  if (looksLikePureExplanation(text)) {
+    return filterPresent(CONCEPT_ONLY_TOOLS, allSet);
+  }
+
+  const mentionsKgr = /\b(?:kgr|allintitle)\b|كجر|فرصة ذهبية/iu.test(text);
+  if (mentionsKgr && !hasBroadSeoScope(text)) {
+    const wantsComparisonOrSaved =
+      /\b(?:mangools|kd|difficulty|compar|saved|opportunit)\b|مقارن|قارن|المحفوظة|صعوبة|أفضل|فرص/iu.test(
+        text,
+      );
+    return filterPresent(
+      wantsComparisonOrSaved ? KGR_COMPARISON_TOOLS : KGR_MINIMAL_TOOLS,
+      allSet,
+    );
+  }
+
+  const mentionsRanks =
+    /\b(?:rank tracker|ranked keywords|rankings?|positions?)\b|الترتيب|مراكز|تصنيف/iu.test(
+      text,
+    );
+  const excludesNonRank =
+    !/\b(?:kgr|allintitle|backlink|audit|autopilot|ads|research|discover|competitor|action plan|local|gmb)\b|كجر|روابط|تدقيق|منافس|خطة|محلي/iu.test(
+      text,
+    );
+  if (
+    mentionsRanks &&
+    excludesNonRank &&
+    (input.task === "lookup" || input.task === "standard")
+  ) {
+    return filterPresent(RANK_HISTORY_TOOLS, allSet);
+  }
+
+  if (explicitlyRequestsCachedOnly(text)) {
+    return input.allToolNames.filter(
+      (name) => !LIVE_OR_CRAWL_TRIGGERS.has(name),
+    );
+  }
+
+  if (input.task === "focused" && !hasBroadSeoScope(text)) {
+    return input.allToolNames.filter(
+      (name) => !FOCUSED_EXCLUDED_TOOLS.has(name),
+    );
+  }
+
+  if (!hasProjectDataIntent(text) && text.length === 0) {
+    return filterPresent(CONCEPT_ONLY_TOOLS, allSet);
+  }
+
+  return input.allToolNames.filter((name) => !ALWAYS_EXCLUDED_TOOLS.has(name));
+}

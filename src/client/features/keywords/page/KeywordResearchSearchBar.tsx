@@ -98,25 +98,69 @@ export function KeywordResearchSearchBar({ controller, projectId }: Props) {
               )}
             </controlsForm.Field>
 
-            <controlsForm.Field name="mode">
-              {(field) => (
-                <select
-                  aria-label="Research mode"
-                  className="select select-bordered col-span-2 w-full lg:w-auto lg:shrink-0"
-                  value={field.state.value}
-                  onChange={(event) =>
-                    field.handleChange(normalizeKeywordMode(event.target.value))
-                  }
-                >
-                  <option value="auto">Auto (Recommended)</option>
-                  <option value="related">
-                    Related searches (تم البحث أيضاً عن)
-                  </option>
-                  <option value="suggestions">Autocomplete suggestions</option>
-                  <option value="ideas">Keyword ideas</option>
-                </select>
-              )}
-            </controlsForm.Field>
+            <controlsForm.Subscribe
+              selector={(state) => state.values.locationCode}
+            >
+              {(location) => {
+                const language = project
+                  ? resolveMarket({ locationCode: location }, project)
+                      .languageCode
+                  : getLanguageCode(location);
+                const useSeRankingModes = Boolean(
+                  getKeywordResearchCountry(location, language),
+                );
+                return (
+                  <controlsForm.Field name="mode">
+                    {(field) => (
+                      <select
+                        aria-label="Research mode"
+                        className="select select-bordered col-span-2 w-full lg:w-auto lg:shrink-0"
+                        value={field.state.value}
+                        onChange={(event) =>
+                          field.handleChange(
+                            normalizeKeywordMode(event.target.value),
+                          )
+                        }
+                      >
+                        <option value="auto">Auto (Recommended)</option>
+                        <option value="related">
+                          {useSeRankingModes
+                            ? "Related keywords"
+                            : "Related searches (تم البحث أيضاً عن)"}
+                        </option>
+                        {useSeRankingModes ? (
+                          <>
+                            <option value="similar">Similar keywords</option>
+                            <option value="longtail">Long-tail keywords</option>
+                            <option value="questions">Question keywords</option>
+                            {field.state.value === "suggestions" ||
+                            field.state.value === "ideas" ? (
+                              <option value={field.state.value}>
+                                Similar keywords (saved search)
+                              </option>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <option value="suggestions">
+                              Autocomplete suggestions
+                            </option>
+                            <option value="ideas">Keyword ideas</option>
+                            {["similar", "longtail", "questions"].includes(
+                              field.state.value,
+                            ) ? (
+                              <option value={field.state.value}>
+                                SE Ranking discovery
+                              </option>
+                            ) : null}
+                          </>
+                        )}
+                      </select>
+                    )}
+                  </controlsForm.Field>
+                );
+              }}
+            </controlsForm.Subscribe>
 
             <button
               type="submit"

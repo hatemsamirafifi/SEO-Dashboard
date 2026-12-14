@@ -1,3 +1,4 @@
+/* eslint-disable eslint/max-lines, eslint/max-lines-per-function, complexity, eslint/complexity */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, Save, Trash2 } from "lucide-react";
@@ -32,6 +33,15 @@ export function AdditionalSerpProviderCard({
   const [circuitBreaker, setCircuitBreaker] = useState(true);
   const [retries, setRetries] = useState(2);
   const [priority, setPriority] = useState(provider === "serper" ? 2 : 3);
+  const [googleSearch, setGoogleSearch] = useState(true);
+  const [autocompleteDiscovery, setAutocompleteDiscovery] = useState(false);
+  const [relatedSearchesDiscovery, setRelatedSearchesDiscovery] =
+    useState(false);
+  const [peopleAlsoAskDiscovery, setPeopleAlsoAskDiscovery] = useState(false);
+  const [dailyLimit, setDailyLimit] = useState(50);
+  const [monthlyLimit, setMonthlyLimit] = useState(500);
+  const [maxRequestsPerAction, setMaxRequestsPerAction] = useState(1);
+  const [cacheTtlHours, setCacheTtlHours] = useState(24);
   const [test, setTest] = useState<SerpProviderConnectionTestResult | null>(
     null,
   );
@@ -46,8 +56,25 @@ export function AdditionalSerpProviderCard({
     );
     setRetries(query.data.override?.maxRetries ?? query.data.maxRetries);
     setPriority(query.data.override?.priority ?? query.data.priority);
+    if (provider === "serper") {
+      const ff = query.data.override?.featureFlags ?? query.data.featureFlags;
+      if (ff) {
+        setGoogleSearch(ff.googleSearch);
+        setAutocompleteDiscovery(ff.autocompleteDiscovery);
+        setRelatedSearchesDiscovery(ff.relatedSearchesDiscovery);
+        setPeopleAlsoAskDiscovery(ff.peopleAlsoAskDiscovery);
+      }
+      const cs =
+        query.data.override?.creditSettings ?? query.data.creditSettings;
+      if (cs) {
+        setDailyLimit(cs.dailyLimit);
+        setMonthlyLimit(cs.monthlyLimit);
+        setMaxRequestsPerAction(cs.maxRequestsPerAction);
+        setCacheTtlHours(Math.max(1, Math.round(cs.cacheTtlSeconds / 3600)));
+      }
+    }
     setApiKey("");
-  }, [query.data]);
+  }, [query.data, provider]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -61,6 +88,22 @@ export function AdditionalSerpProviderCard({
             circuitBreakerEnabled: circuitBreaker,
             maxRetries: retries,
             priority,
+            ...(provider === "serper"
+              ? {
+                  featureFlags: {
+                    googleSearch,
+                    autocompleteDiscovery,
+                    relatedSearchesDiscovery,
+                    peopleAlsoAskDiscovery,
+                  },
+                  creditSettings: {
+                    dailyLimit,
+                    monthlyLimit,
+                    maxRequestsPerAction,
+                    cacheTtlSeconds: Math.max(3600, cacheTtlHours * 3600),
+                  },
+                }
+              : {}),
           },
         },
       }),
@@ -160,9 +203,146 @@ export function AdditionalSerpProviderCard({
         </div>
         <div>
           <span className="block text-base-content/50">Last tested</span>
-          {lastTested ? lastTested.toLocaleTimeString() : "Not tested"}
+          {lastTested
+            ? lastTested.toLocaleTimeString()
+            : data?.lastVerifiedAt
+              ? new Date(data.lastVerifiedAt).toLocaleString()
+              : "Not tested"}
         </div>
       </div>
+
+      {provider === "serper" && (
+        <div className="space-y-4 rounded-xl border border-base-200 bg-base-200/30 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-base-content/70">
+              Serper Discovery &amp; Credit Controls
+            </h4>
+            {data?.accountSpend && (
+              <span className="text-[11px] text-base-content/70">
+                Account today: {data.accountSpend.dailySpent} spent ·{" "}
+                {data.accountSpend.dailyReserved} reserved ·{" "}
+                {data.accountSpend.dailyUncertain} uncertain | Month:{" "}
+                {data.accountSpend.monthlySpent} (Search{" "}
+                {data.accountSpend.searchConsumption} · AC{" "}
+                {data.accountSpend.autocompleteConsumption} · Test{" "}
+                {data.accountSpend.connectionTestConsumption})
+              </span>
+            )}
+            {typeof data?.uncertainReservationsCount === "number" &&
+              data.uncertainReservationsCount > 0 && (
+                <span className="badge badge-warning badge-xs">
+                  {data.uncertainReservationsCount} uncertain reservation(s)
+                </span>
+              )}
+          </div>
+          {data?.balanceNote && (
+            <p className="text-[11px] text-base-content/60">
+              {data.balanceNote}
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-xs"
+                checked={googleSearch}
+                onChange={(e) => setGoogleSearch(e.target.checked)}
+              />
+              Google Search / SERP
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-xs"
+                checked={autocompleteDiscovery}
+                onChange={(e) => setAutocompleteDiscovery(e.target.checked)}
+              />
+              Autocomplete / Keyword Discovery
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-xs"
+                checked={relatedSearchesDiscovery}
+                onChange={(e) => setRelatedSearchesDiscovery(e.target.checked)}
+              />
+              Related Searches Discovery
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-xs"
+                checked={peopleAlsoAskDiscovery}
+                onChange={(e) => setPeopleAlsoAskDiscovery(e.target.checked)}
+              />
+              People Also Ask Discovery
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="block text-[11px] text-base-content/70">
+              Daily Cap
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                value={dailyLimit}
+                onChange={(e) => setDailyLimit(Number(e.target.value))}
+                className="input input-bordered input-xs mt-1 w-full"
+              />
+            </label>
+            <label className="block text-[11px] text-base-content/70">
+              Monthly Cap
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                value={monthlyLimit}
+                onChange={(e) => setMonthlyLimit(Number(e.target.value))}
+                className="input input-bordered input-xs mt-1 w-full"
+              />
+            </label>
+            <label className="block text-[11px] text-base-content/70">
+              Max Req / Action
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={maxRequestsPerAction}
+                onChange={(e) =>
+                  setMaxRequestsPerAction(Number(e.target.value))
+                }
+                className="input input-bordered input-xs mt-1 w-full"
+              />
+            </label>
+            <label className="block text-[11px] text-base-content/70">
+              Cache TTL (hrs)
+              <input
+                type="number"
+                min={1}
+                max={720}
+                value={cacheTtlHours}
+                onChange={(e) => setCacheTtlHours(Number(e.target.value))}
+                className="input input-bordered input-xs mt-1 w-full"
+              />
+            </label>
+          </div>
+          {data?.usageHistory && data.usageHistory.length > 0 && (
+            <div className="max-h-32 overflow-y-auto rounded border border-base-200 bg-base-100 p-2 text-[11px]">
+              {data.usageHistory.slice(0, 5).map((evt) => (
+                <div
+                  key={evt.id}
+                  className="flex items-center justify-between gap-2 border-b border-base-200/60 py-1 last:border-0"
+                >
+                  <span className="truncate">{evt.summary}</span>
+                  <span className="shrink-0 font-mono text-base-content/60">
+                    {evt.unitsConsumed}u · {evt.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <label className="block text-xs font-medium">
         API Key

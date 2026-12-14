@@ -1,0 +1,256 @@
+{
+  "phase": "KGR-1B",
+  "kind": "volume-candidates",
+  "generatedAt": "2026-12-07T15:09:24.412Z",
+  "readOnly": true,
+  "upstreamNetworkRequests": 0,
+  "d1InventoryByMarket": {
+    "keywordMetrics": [
+      {
+        "locationCode": 2784,
+        "languageCode": "ar",
+        "totalRows": 150,
+        "eligibleVolumeRows": 111
+      },
+      {
+        "locationCode": 2818,
+        "languageCode": "ar",
+        "totalRows": 4140,
+        "eligibleVolumeRows": 2970
+      },
+      {
+        "locationCode": 2840,
+        "languageCode": "en",
+        "totalRows": 300,
+        "eligibleVolumeRows": 0
+      }
+    ],
+    "rankTrackingKeywords": [
+      {
+        "locationCode": 2682,
+        "languageCode": "ar",
+        "totalRows": 16,
+        "eligibleVolumeRows": 3
+      },
+      {
+        "locationCode": 2784,
+        "languageCode": "ar",
+        "totalRows": 878,
+        "eligibleVolumeRows": 233
+      },
+      {
+        "locationCode": 2818,
+        "languageCode": "ar",
+        "totalRows": 1009,
+        "eligibleVolumeRows": 157
+      }
+    ]
+  },
+  "r2Inventory": {
+    "scannedObjects": 409,
+    "unreadableObjects": 0,
+    "indexedKeywordVolumePairs": 647
+  },
+  "pilotManifestVolumeRecheck": [
+    {
+      "keyword": "إنشاء ملاعب صناعية",
+      "country": "EG",
+      "locationCode": 2818,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    },
+    {
+      "keyword": "شركة إنشاء ملاعب صناعية",
+      "country": "EG",
+      "locationCode": 2818,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    },
+    {
+      "keyword": "تكلفة إنشاء ملعب خماسي",
+      "country": "EG",
+      "locationCode": 2818,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    },
+    {
+      "keyword": "شركة إنشاء ملاعب عشب صناعي في الرياض",
+      "country": "SA",
+      "locationCode": 2682,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    },
+    {
+      "keyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+      "country": "SA",
+      "locationCode": 2682,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    },
+    {
+      "keyword": "تركيب عشب صناعي للملاعب في جدة",
+      "country": "SA",
+      "locationCode": 2682,
+      "language": "ar",
+      "d1KeywordMetricsVolume": null,
+      "d1RankTrackingVolume": null,
+      "r2ExactVolume": null
+    }
+  ],
+  "additionalEligibleCandidates": {
+    "egypt": {
+      "country": "EG",
+      "locationCode": 2818,
+      "language": "ar",
+      "totalEligibleInKeywordMetrics": 2970,
+      "totalEligibleInRankTracking": 157,
+      "verifiedActiveProviderProvenanceCount": 4,
+      "verifiedLegacyProviderProvenanceCount": 138,
+      "selectedCandidates": [
+        {
+          "keyword": "لاندسكيب",
+          "country": "EG",
+          "locationCode": 2818,
+          "language": "ar",
+          "monthlySearchVolume": 160,
+          "d1SourceTable": "keyword_metrics",
+          "observationTimestamp": "2026-11-11T21:58:23.291Z",
+          "cacheFreshness": "FRESH",
+          "isSavedKeyword": false,
+          "providerProvenance": "mangools",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/mangools:gap",
+            "keyDigest": "5966df126c64",
+            "uploadedAt": "2026-11-25T21:41:52.932Z",
+            "r2Volume": 2900
+          }
+        },
+        {
+          "keyword": "شركات لاند سكيب",
+          "country": "EG",
+          "locationCode": 2818,
+          "language": "ar",
+          "monthlySearchVolume": 90,
+          "d1SourceTable": "keyword_metrics",
+          "observationTimestamp": "2026-11-11T21:58:23.291Z",
+          "cacheFreshness": "FRESH",
+          "isSavedKeyword": false,
+          "providerProvenance": "mangools",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/mangools:gap",
+            "keyDigest": "5966df126c64",
+            "uploadedAt": "2026-11-25T21:41:52.932Z",
+            "r2Volume": 90
+          }
+        },
+        {
+          "keyword": "نجيل صناعي للحوائط",
+          "country": "EG",
+          "locationCode": 2818,
+          "language": "ar",
+          "monthlySearchVolume": 170,
+          "d1SourceTable": "keyword_metrics",
+          "observationTimestamp": "2026-10-23T20:20:21.038Z",
+          "cacheFreshness": "AGING",
+          "isSavedKeyword": false,
+          "providerProvenance": "mangools",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/mangools:gap",
+            "keyDigest": "5966df126c64",
+            "uploadedAt": "2026-11-25T21:41:52.932Z",
+            "r2Volume": 170
+          }
+        }
+      ]
+    },
+    "saudiArabia": {
+      "country": "SA",
+      "locationCode": 2682,
+      "language": "ar",
+      "totalEligibleInKeywordMetrics": 0,
+      "totalEligibleInRankTracking": 3,
+      "verifiedActiveProviderProvenanceCount": 0,
+      "verifiedLegacyProviderProvenanceCount": 3,
+      "selectedCandidates": [
+        {
+          "keyword": "هاتريك سبورت",
+          "country": "SA",
+          "locationCode": 2682,
+          "language": "ar",
+          "monthlySearchVolume": 90,
+          "d1SourceTable": "rank_tracking_keywords",
+          "observationTimestamp": "2026-11-03T21:27:50.687Z",
+          "cacheFreshness": "AGING",
+          "isSavedKeyword": false,
+          "providerProvenance": "dataforseo",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/seo:keyword_metrics",
+            "keyDigest": "01be03932260",
+            "uploadedAt": "2026-11-03T21:27:48.821Z",
+            "r2Volume": 90
+          }
+        },
+        {
+          "keyword": "شركة هاتريك",
+          "country": "SA",
+          "locationCode": 2682,
+          "language": "ar",
+          "monthlySearchVolume": 70,
+          "d1SourceTable": "rank_tracking_keywords",
+          "observationTimestamp": "2026-11-03T21:27:50.687Z",
+          "cacheFreshness": "AGING",
+          "isSavedKeyword": false,
+          "providerProvenance": "dataforseo",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/seo:keyword_metrics",
+            "keyDigest": "01be03932260",
+            "uploadedAt": "2026-11-03T21:27:48.821Z",
+            "r2Volume": 70
+          }
+        },
+        {
+          "keyword": "متجر هاتريك ستور",
+          "country": "SA",
+          "locationCode": 2682,
+          "language": "ar",
+          "monthlySearchVolume": 70,
+          "d1SourceTable": "rank_tracking_keywords",
+          "observationTimestamp": "2026-11-03T21:27:50.687Z",
+          "cacheFreshness": "AGING",
+          "isSavedKeyword": false,
+          "providerProvenance": "dataforseo",
+          "provenanceVerifiedViaR2": true,
+          "r2Evidence": {
+            "cacheFamily": "dataforseo-cache/seo:keyword_metrics",
+            "keyDigest": "01be03932260",
+            "uploadedAt": "2026-11-03T21:27:48.821Z",
+            "r2Volume": 70
+          }
+        }
+      ]
+    }
+  },
+  "summary": {
+    "pilotKeywordsWithUsableVolume": 0,
+    "egyptCandidatesSelected": 3,
+    "saudiCandidatesSelected": 3,
+    "gscImpressionsUsed": false,
+    "crossMarketVolumeSubstituted": false,
+    "note": "Egypt has 2,970 eligible rows (0 < volume <= 250) in keyword_metrics (including mangools and seranking R2-backed provenance). Saudi Arabia (location_code=2682) has 0 rows in keyword_metrics, but 3 eligible rows in rank_tracking_keywords backed by a 2026-11-03 R2 cache envelope (provider: dataforseo, AGING at ~34 days old; DataForSEO is now disabled)."
+  }
+}

@@ -1,5 +1,6 @@
 import type {
   KeywordOpportunitySource,
+  KeywordResearchRow,
   KeywordResearchSourceStatus,
 } from "@/types/keywords";
 
@@ -20,8 +21,13 @@ export function getKeywordResearchCountry(
 export const KEYWORD_SOURCE_LABELS: Record<KeywordOpportunitySource, string> = {
   seranking: "SE Ranking",
   google_ads: "Google Ads Keyword Planner",
+  google_ads_planner: "Google Ads Keyword Planner (stored)",
+  google_ads_keyword_planner: "Google Ads Keyword Planner (shared)",
   gsc: "Search Console",
   internal: "Project keywords",
+  mangools: "Mangools",
+  serper: "Serper Autocomplete",
+  dataforseo: "DataForSEO — Historical",
 };
 
 export const KEYWORD_SOURCE_STATUS_LABELS: Record<
@@ -37,3 +43,15 @@ export const KEYWORD_SOURCE_STATUS_LABELS: Record<
   invalid_response: "Invalid provider response",
   skipped: "Skipped",
 };
+
+export function hasKeywordMarketMetrics(row: KeywordResearchRow) {
+  return (
+    row.searchVolume != null ||
+    row.keywordDifficulty != null ||
+    row.cpc != null ||
+    row.competition != null ||
+    (row.intent != null && row.intent !== "unknown") ||
+    Boolean(row.providerIntents?.length) ||
+    row.trend.length > 0
+  );
+}
