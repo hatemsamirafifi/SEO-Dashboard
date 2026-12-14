@@ -64,3 +64,17 @@ backups/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# Local reports, backups, and unimplemented planning docs
+reports/
+compose.yaml.bak
+SAM-Universal-MCP-Platform-Master-Plan.md
+
+# Local-only agent skills and symlinks
+.agents/skills/aeo/
+.agents/skills/delegate/
+.agents/skills/delegate-*/
+.agents/skills/speckit/
+.agents/skills/ui-ux-pro-max/
+.claude/skills/*-delegate
+.claude/skills/delegate-setup
