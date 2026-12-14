@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, type FormEvent } from "react";
+/* eslint-disable eslint/max-lines, eslint/max-lines-per-function */
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   useKeywordControlsForm,
   type KeywordControlsValues,
@@ -6,6 +13,8 @@ import {
 import { useKeywordFiltering } from "@/client/features/keywords/hooks/useKeywordFiltering";
 import { useLocalKeywordFilters } from "@/client/features/keywords/hooks/useLocalKeywordFilters";
 import { useKeywordResearchData } from "@/client/features/keywords/hooks/useKeywordResearchData";
+import { useKeywordMarketMetrics } from "@/client/features/keywords/hooks/useKeywordMarketMetrics";
+import { hasKeywordMarketMetrics } from "@/client/features/keywords/utils";
 import { useKeywordSelection } from "@/client/features/keywords/hooks/useKeywordSelection";
 import { useKeywordSerpAnalysis } from "@/client/features/keywords/hooks/useKeywordSerpAnalysis";
 import { captureClientEvent } from "@/client/lib/posthog";
@@ -15,6 +24,18 @@ import {
   type ResultLimit,
 } from "@/client/features/keywords/keywordResearchTypes";
 import type { KeywordResearchRow } from "@/types/keywords";
+import { useOnDemandKd } from "@/client/features/keywords/hooks/useOnDemandKd";
+import { useCachedMangoolsKd } from "@/client/features/keywords/hooks/useCachedMangoolsKd";
+import {
+  rowToKgrCandidate,
+  useKgrEnrichment,
+} from "@/client/features/keywords/hooks/useKgrEnrichment";
+import {
+  normalizeSupportedNativeKdLanguage,
+  normalizeSupportedNativeKdMarket,
+  useNativeKd,
+} from "@/client/features/keywords/hooks/useNativeKd";
+import type { NativeKdRetainedRecord } from "@/server/lib/keyword-difficulty/native-kd-governance";
 import type { SortDir, SortField } from "@/client/features/keywords/components";
 import {
   buildKeywordSearchKey,
@@ -27,6 +48,9 @@ import {
   useKeywordUiState,
 } from "./keywordControllerInternals";
 import { useKeywordOverviewState } from "./useKeywordOverviewState";
+import { getKeywordResearchCountry } from "@/shared/keyword-research-sources";
+import { getLanguageCode, resolveMarket } from "@/shared/keyword-locations";
+import { useProjectMarket } from "@/client/features/projects/useProjectMarket";
 
 type OpenKeywordTabInput = {
   keyword: string;
@@ -62,10 +86,38 @@ export function useKeywordResearchController(
 ) {
   const { displayedLocationCode, locationCode, setPreferredLocationCode } =
     input;
+  const projectMarket = useProjectMarket(input.projectId);
+  const marketLanguage = projectMarket
+    ? resolveMarket({ locationCode: displayedLocationCode }, projectMarket)
+        .languageCode
+    : getLanguageCode(displayedLocationCode);
+  const separateMarketMetrics = Boolean(
+    getKeywordResearchCountry(displayedLocationCode, marketLanguage),
+  );
+  const [measuredOnly, setMeasuredOnly] = useState(false);
+  const nativeKd = useNativeKd({ projectId: input.projectId });
+  const [nativeKdModalKeywords, setNativeKdModalKeywords] = useState<
+    string[] | null
+  >(null);
+  const [nativeKdInspectRecord, setNativeKdInspectRecord] =
+    useState<NativeKdRetainedRecord | null>(null);
+  const nativeKdMarket = normalizeSupportedNativeKdMarket(
+    displayedLocationCode,
+  );
+  const nativeKdLanguage = normalizeSupportedNativeKdLanguage(marketLanguage);
+  const getNativeKdRecord = useCallback(
+    (keyword: string) =>
+      nativeKd.getRecordFor(keyword, nativeKdMarket, nativeKdLanguage),
+    [nativeKd, nativeKdLanguage, nativeKdMarket],
+  );
+  const getNativeKdScore = useCallback(
+    (keyword: string) => getNativeKdRecord(keyword)?.experimentalScore ?? null,
+    [getNativeKdRecord],
+  );
   const {
     filtersForm,
     values: filterValues,
-    resetFilters,
+    resetFilters: resetLocalFilters,
   } = useLocalKeywordFilters();
   const uiState = useKeywordUiState(
     Object.values(filterValues).some((v) => v.trim() !== ""),
@@ -98,7 +150,11 @@ export function useKeywordResearchController(
     serpLoading,
     serpError,
     serpErrorCorrelationId,
-  } = useKeywordSerpAnalysis(input.projectId, locationCode);
+  } = useKeywordSerpAnalysis(
+    input.projectId,
+    locationCode,
+    !separateMarketMetrics,
+  );
 
   const {
     history,
@@ -108,7 +164,7 @@ export function useKeywordResearchController(
   } = useSearchHistory(input.projectId);
 
   const {
-    rows,
+    rows: discoveryRows,
     hasSearched,
     lastSearchError,
     lastResultSource,
@@ -145,6 +201,64 @@ export function useKeywordResearchController(
         clickstream: input.clickstream,
       })
     : null;
+  const marketMetrics = useKeywordMarketMetrics({
+    projectId: input.projectId,
+    locationCode: displayedLocationCode,
+    keyword: searchedKeyword,
+    searchKey: activeSearchKey,
+    discoveryRows,
+  });
+  const rawRows = separateMarketMetrics ? marketMetrics.rows : discoveryRows;
+
+  // 0-credit cache-only Mangools KD hydration (exact market scope). Runs
+  // after the initial research / on reload for rows whose preferred SE
+  // Ranking difficulty is missing, plus the searched seed keyword. It never
+  // contacts the Mangools API and never overwrites a non-null SE Ranking KD.
+  const cachedMangoolsKd = useCachedMangoolsKd({
+    projectId: input.projectId,
+    locationCode: displayedLocationCode,
+    languageCode: marketLanguage,
+    rows: rawRows,
+    extraKeywords: searchedKeyword ? [searchedKeyword] : [],
+    enabled: Boolean(searchedKeyword),
+  });
+
+  const {
+    calculateKdKeyword,
+    setCalculateKdKeyword,
+    handleCalculateKdSuccess,
+    onCalculateKd,
+    rows: kdRows,
+    seedOverview: onDemandSeedOverview,
+    onDemandKdMap,
+  } = useOnDemandKd(rawRows, {
+    hydratedFromCache: cachedMangoolsKd ?? null,
+    seedOverview: separateMarketMetrics
+      ? (marketMetrics.seedQuery.data ?? null)
+      : null,
+  });
+  // Hydrated exact-keyword overview; falls back to the raw seed payload
+  // when no Mangools cache entry exists for the searched keyword.
+  const kdSeedOverview =
+    onDemandSeedOverview ?? marketMetrics.seedQuery.data ?? null;
+
+  const {
+    rows,
+    seedOverview,
+    mergedKgrMap,
+    checkCandidates: kgrCheckCandidates,
+    forceRefreshModal: kgrForceRefresh,
+    openCheckKgr,
+    closeCheckKgr,
+    handleCheckKgrSuccess,
+  } = useKgrEnrichment({
+    projectId: input.projectId,
+    locationCode: displayedLocationCode,
+    languageCode: marketLanguage,
+    rawRows: kdRows,
+    seedOverview: kdSeedOverview,
+    searchedKeyword,
+  });
 
   const previousSearchKeyRef = useRef<string | null>(null);
   const handledSerpSearchKeyRef = useRef<string | null>(null);
@@ -182,7 +296,8 @@ export function useKeywordResearchController(
   }, [activeSearchKey, clearActiveKeywordResult]);
 
   useEffect(() => {
-    if (!activeSearchKey || !researchQuery.isSuccess) return;
+    if (separateMarketMetrics || !activeSearchKey || !researchQuery.isSuccess)
+      return;
     if (handledSerpSearchKeyRef.current === activeSearchKey) return;
 
     handledSerpSearchKeyRef.current = activeSearchKey;
@@ -191,6 +306,7 @@ export function useKeywordResearchController(
   }, [
     activeSearchKey,
     researchQuery.isSuccess,
+    separateMarketMetrics,
     rows.length,
     searchedKeyword,
     setSerpKeyword,
@@ -202,6 +318,9 @@ export function useKeywordResearchController(
     filters: filterValues,
     sortField: input.sortField,
     sortDir: input.sortDir,
+    preferMarketMetrics: separateMarketMetrics,
+    measuredOnly: separateMarketMetrics && measuredOnly,
+    getNativeKdScore,
   });
 
   const { showApproximateMatchNotice, overviewKeyword } =
@@ -218,6 +337,11 @@ export function useKeywordResearchController(
   const retrySearch = useCallback(() => {
     void retryResearch();
   }, [retryResearch]);
+
+  const resetFilters = () => {
+    resetLocalFilters();
+    setMeasuredOnly(false);
+  };
 
   const handleSearchSubmit = useCallback(
     (event: FormEvent) => {
@@ -248,6 +372,37 @@ export function useKeywordResearchController(
     toggleAllRows(filteredRows.map((row) => row.keyword));
   };
 
+  const openCheckKgrSelected = useCallback(() => {
+    const selected = filteredRows.filter((row) =>
+      selectedRows.has(row.keyword),
+    );
+    const items = (selected.length > 0 ? selected : filteredRows).map(
+      rowToKgrCandidate,
+    );
+    openCheckKgr(items);
+  }, [filteredRows, openCheckKgr, selectedRows]);
+
+  const openNativeKdSingle = useCallback((keyword: string) => {
+    const trimmed = keyword.trim();
+    if (trimmed) setNativeKdModalKeywords([trimmed]);
+  }, []);
+
+  const openNativeKdSelected = useCallback(() => {
+    const selected = filteredRows.filter((row) =>
+      selectedRows.has(row.keyword),
+    );
+    const kws = (
+      selected.length > 0 ? selected : filteredRows.slice(0, 10)
+    ).map((row) => row.keyword);
+    if (kws.length > 0) setNativeKdModalKeywords(kws);
+  }, [filteredRows, selectedRows]);
+
+  const analyzeSerp = (keyword: string) => {
+    setSerpKeyword(keyword);
+    setSerpPage(0);
+    uiState.setMobileTab("serp");
+  };
+
   const handleRowClick = (row: KeywordResearchRow) => {
     captureClientEvent("keyword_research:serp_open");
     uiState.setSelectedKeyword(row);
@@ -256,8 +411,10 @@ export function useKeywordResearchController(
   };
 
   return {
+    projectId: input.projectId,
     activeFilterCount,
     activeSerpKeyword,
+    analyzeSerp,
     confirmSave,
     controlsForm,
     exportCsv,
@@ -276,16 +433,25 @@ export function useKeywordResearchController(
     lastSearchKeyword,
     lastSearchLocationCode,
     lastUsedFallback,
+    marketLanguage,
+    marketMetrics,
+    seedOverview,
+    measuredCount: separateMarketMetrics
+      ? rows.filter(hasKeywordMarketMetrics).length
+      : 0,
+    measuredOnly,
     mobileTab: uiState.mobileTab,
     overviewKeyword,
     removeHistoryItem,
     researchError,
     researchMutationError,
     retrySearch,
+    researchDiagnostics: researchQuery.data?.diagnostics,
     resetFilters,
     rows,
     searchedKeyword,
     selectedRows,
+    separateMarketMetrics,
     serpError,
     serpErrorCorrelationId,
     serpLoading,
@@ -303,6 +469,7 @@ export function useKeywordResearchController(
     serpLanguageCode,
     serpEnrichmentAccountBlocked,
     setMobileTab: uiState.setMobileTab,
+    setMeasuredOnly,
     setSelectedRows,
     setSerpPage,
     setShowFilters: uiState.setShowFilters,
@@ -315,6 +482,28 @@ export function useKeywordResearchController(
     toggleAllRows: handleToggleAllRows,
     toggleRowSelection,
     toggleSort,
+    calculateKdKeyword,
+    setCalculateKdKeyword,
+    onCalculateKd,
+    handleCalculateKdSuccess,
+    onDemandKdMap,
+    mergedKgrMap,
+    kgrCheckCandidates,
+    kgrForceRefresh,
+    openCheckKgr,
+    openCheckKgrSelected,
+    closeCheckKgr,
+    handleCheckKgrSuccess,
+    nativeKd,
+    nativeKdMarket,
+    nativeKdLanguage,
+    nativeKdModalKeywords,
+    setNativeKdModalKeywords,
+    nativeKdInspectRecord,
+    setNativeKdInspectRecord,
+    getNativeKdRecord,
+    openNativeKdSingle,
+    openNativeKdSelected,
     SERP_PAGE_SIZE,
   };
 }

@@ -9,6 +9,7 @@ import { getSerpAnalysis } from "@/serverFunctions/keywords";
 export function useKeywordSerpAnalysis(
   projectId: string,
   locationCode: number | undefined,
+  includeCompetitiveMetrics = true,
 ) {
   const [serpKeyword, setSerpKeyword] = useState<string | null>(null);
   const [serpPage, setSerpPage] = useState(0);
@@ -18,17 +19,27 @@ export function useKeywordSerpAnalysis(
     // The analysis run is the explicit paid action (spec 007): base SERP
     // first, competitive enrichment fills in. Dashboards/reports never pass
     // this flag (G10).
-    queryKey: ["serpAnalysis", projectId, serpKeyword, locationCode],
-    queryFn: () =>
+    queryKey: [
+      "serpAnalysis",
+      projectId,
+      serpKeyword,
+      locationCode,
+      includeCompetitiveMetrics,
+    ],
+    queryFn: ({ signal }) =>
       getSerpAnalysis({
+        signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
         data: {
           projectId,
           keyword: serpKeyword!,
           locationCode,
-          includeCompetitiveMetrics: true,
+          includeCompetitiveMetrics,
         },
       }),
     enabled: !!serpKeyword,
+    retry: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
   });
 
   const serpResults = serpQuery.data?.items ?? [];

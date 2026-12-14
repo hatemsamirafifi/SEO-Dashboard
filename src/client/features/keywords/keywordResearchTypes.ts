@@ -5,10 +5,16 @@ export const MAX_KEYWORDS_PER_SUBMIT = 50;
 export type ResultLimit = 150 | 300 | 500;
 export const RESULT_LIMITS: ResultLimit[] = [150, 300, 500];
 
-export type KeywordSource = "related" | "suggestions" | "ideas";
+export type KeywordSource =
+  | "related"
+  | "suggestions"
+  | "ideas"
+  | "similar"
+  | "longtail"
+  | "questions";
 export type KeywordMode = "auto" | KeywordSource;
 /** Actual result source; google_ads serves countries Labs doesn't cover. */
-export type ResearchSource = KeywordSource | "google_ads";
+export type ResearchSource = KeywordSource | "google_ads" | "gsc" | "internal";
 
 export type KeywordFilterValues = {
   include: string;
@@ -19,6 +25,10 @@ export type KeywordFilterValues = {
   maxCpc: string;
   minKd: string;
   maxKd: string;
+  kgrBand: string;
+  minKgr: string;
+  maxKgr: string;
+  goldenPreset: string;
   /**
    * Selected search intents, stored as a comma-separated string (e.g.
    * "transactional,commercial") so it fits the all-strings filter shape used
@@ -38,6 +48,10 @@ export const EMPTY_FILTERS: KeywordFilterValues = {
   maxCpc: "",
   minKd: "",
   maxKd: "",
+  kgrBand: "",
+  minKgr: "",
+  maxKgr: "",
+  goldenPreset: "",
   intents: "",
 };
 

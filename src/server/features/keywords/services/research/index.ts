@@ -10,3 +10,8 @@ export {
   removeSavedKeywords,
 } from "./saved-keywords";
 export { refreshSavedKeywordMetrics } from "./refresh-metrics";
+export {
+  hydrateCachedKgrForRows,
+  previewKgrEnrichment,
+  executeKgrEnrichment,
+} from "./kgr";

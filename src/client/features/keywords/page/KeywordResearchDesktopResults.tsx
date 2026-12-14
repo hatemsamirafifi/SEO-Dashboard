@@ -1,13 +1,17 @@
+/* eslint-disable eslint/max-lines */
 import {
   ChevronDown,
   Download,
   FileDown,
+  FlaskConical,
   Globe,
   RotateCcw,
   Save,
+  Scale,
   Sheet,
   SlidersHorizontal,
 } from "lucide-react";
+import { rowToKgrCandidate } from "@/client/features/keywords/hooks/useKgrEnrichment";
 import {
   downloadKeywordResearchCsv,
   KEYWORD_RESEARCH_HEADERS,
@@ -24,6 +28,7 @@ import type { KeywordResearchRow } from "@/types/keywords";
 import type { KeywordResearchControllerState } from "./types";
 import {
   FilterIntentSelect,
+  FilterKgrControls,
   FilterRangeInputs,
   FilterTextInput,
 } from "./keywordResearchFilters";
@@ -80,7 +85,9 @@ type Props = {
 export function KeywordResearchDesktopResults({ controller }: Props) {
   return (
     <div className="flex-1 hidden md:flex flex-col xl:flex-row overflow-y-auto xl:overflow-hidden gap-4">
-      <DesktopKeywordPanel controller={controller} />
+      {controller.rows.length > 0 ? (
+        <DesktopKeywordPanel controller={controller} />
+      ) : null}
       <DesktopSerpPanel controller={controller} />
     </div>
   );
@@ -96,7 +103,7 @@ function DesktopKeywordPanel({ controller }: Props) {
 
   return (
     <div className="order-2 xl:order-1 flex flex-col min-w-0 gap-2 xl:basis-3/5">
-      {showApproximateMatchNotice ? (
+      {!controller.separateMarketMetrics && showApproximateMatchNotice ? (
         <div
           className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-sm text-base-content flex flex-wrap items-center justify-between gap-2"
           role="status"
@@ -106,7 +113,7 @@ function DesktopKeywordPanel({ controller }: Props) {
             <span className="font-medium">"{searchedKeyword}"</span> (exact
             volume not reported by provider — not zero). Showing closest related
             keywords instead.
-            {lastUsedFallback ? (
+            {lastUsedFallback && !controller.researchDiagnostics?.coverage ? (
               <span className="text-base-content/75">
                 {" "}
                 Source: {lastResultSource} fallback.
@@ -118,7 +125,7 @@ function DesktopKeywordPanel({ controller }: Props) {
           </span>
         </div>
       ) : null}
-      {controller.overviewKeyword ? (
+      {!controller.separateMarketMetrics && controller.overviewKeyword ? (
         <OverviewStats keyword={controller.overviewKeyword} />
       ) : null}
       <DesktopTableCard controller={controller} />
@@ -233,6 +240,18 @@ function DesktopTableCard({ controller }: Props) {
             >
               Save Keywords
             </TableBulkActionButton>
+            <TableBulkActionButton
+              icon={<Scale className="size-3.5" />}
+              onClick={controller.openCheckKgrSelected}
+            >
+              Check KGR
+            </TableBulkActionButton>
+            <TableBulkActionButton
+              icon={<FlaskConical className="size-3.5" />}
+              onClick={controller.openNativeKdSelected}
+            >
+              Native KD
+            </TableBulkActionButton>
             <TableBulkExportMenu
               actions={[
                 {
@@ -263,6 +282,11 @@ function DesktopTableCard({ controller }: Props) {
         toggleSort={controller.toggleSort}
         resetFilters={controller.resetFilters}
         handleRowClick={controller.handleRowClick}
+        onCalculateKd={controller.onCalculateKd}
+        onCheckKgr={(row) => controller.openCheckKgr([rowToKgrCandidate(row)])}
+        getNativeKdRecord={controller.getNativeKdRecord}
+        onCalculateNativeKd={controller.openNativeKdSingle}
+        onInspectNativeKd={controller.setNativeKdInspectRecord}
       />
       {filteredRows.length > 0 ? (
         <KeywordResearchPagination
@@ -325,7 +349,7 @@ function DesktopFilters({ controller }: Props) {
         />
         <FilterRangeInputs
           form={filtersForm}
-          title="CPC (USD)"
+          title="CPC"
           minName="minCpc"
           maxName="maxCpc"
           step="0.01"
@@ -338,6 +362,7 @@ function DesktopFilters({ controller }: Props) {
         />
       </div>
 
+      <FilterKgrControls form={filtersForm} />
       <FilterIntentSelect form={filtersForm} />
     </div>
   );
@@ -351,7 +376,10 @@ function DesktopSerpPanel({ controller }: Props) {
 
   return (
     <div className="order-1 xl:order-2 flex flex-col min-w-0 gap-2 xl:basis-2/5 xl:overflow-y-auto">
-      {overviewKeyword && overviewKeyword.trend.length > 0 ? (
+      {overviewKeyword &&
+      (!controller.separateMarketMetrics ||
+        controller.activeSerpKeyword === overviewKeyword.keyword) &&
+      overviewKeyword.trend.length > 0 ? (
         <div className="shrink-0 overflow-hidden border border-base-300 rounded-xl bg-base-100 px-4 py-3">
           <h4 className="text-sm font-semibold mb-1">
             Search Trends{" "}
@@ -380,6 +408,7 @@ function DesktopSerpPanel({ controller }: Props) {
         </div>
         <div className="p-4">
           <SerpAnalysisCard
+            projectId={controller.projectId}
             items={controller.serpResults}
             features={controller.serpFeatures}
             keyword={controller.activeSerpKeyword}
@@ -399,6 +428,23 @@ function DesktopSerpPanel({ controller }: Props) {
             page={controller.serpPage}
             pageSize={controller.SERP_PAGE_SIZE}
             onPageChange={controller.setSerpPage}
+            mangoolsResult={
+              controller.activeSerpKeyword
+                ? (controller.onDemandKdMap.get(
+                    controller.activeSerpKeyword
+                      .trim()
+                      .normalize("NFC")
+                      .toLowerCase(),
+                  ) ?? null)
+                : null
+            }
+            nativeKdRecord={
+              controller.activeSerpKeyword
+                ? controller.getNativeKdRecord(controller.activeSerpKeyword)
+                : null
+            }
+            onCalculateNativeKd={controller.openNativeKdSingle}
+            onInspectNativeKd={controller.setNativeKdInspectRecord}
           />
         </div>
       </div>

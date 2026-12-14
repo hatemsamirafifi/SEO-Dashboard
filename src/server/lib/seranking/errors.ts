@@ -25,13 +25,49 @@ export class SeRankingAuthError extends SeRankingError {
   }
 }
 
+export type SeRankingRateLimitDiagnostics = {
+  retryAfterMs?: number | null;
+  rateLimitHeaders?: Record<string, string>;
+  sanitizedBodySnippet?: string | null;
+};
+
+export function sanitizeSeRankingErrorSnippet(body: unknown): string | null {
+  let raw = "";
+  if (typeof body === "string") {
+    raw = body;
+  } else if (body !== null && body !== undefined) {
+    try {
+      raw = JSON.stringify(body);
+    } catch {
+      raw = "";
+    }
+  }
+  const normalized = raw
+    .replace(/\s+/gu, " ")
+    .replace(/(Token\s+)[A-Za-z0-9._-]+/giu, "$1[REDACTED]")
+    .replace(/(apikey=)[^&\s]+/giu, "$1[REDACTED]")
+    .trim();
+  if (!normalized) return null;
+  return normalized.length > 200
+    ? `${normalized.slice(0, 197)}...`
+    : normalized;
+}
+
 export class SeRankingRateLimitError extends SeRankingError {
+  public readonly retryAfterMs: number | null;
+  public readonly rateLimitHeaders: Record<string, string>;
+  public readonly sanitizedBodySnippet: string | null;
+
   constructor(
     message = "SE Ranking rate limit exceeded (HTTP 429).",
     upstreamStatus = 429,
+    diagnostics?: SeRankingRateLimitDiagnostics,
   ) {
     super(message, 429, undefined, upstreamStatus);
     this.name = "SeRankingRateLimitError";
+    this.retryAfterMs = diagnostics?.retryAfterMs ?? null;
+    this.rateLimitHeaders = diagnostics?.rateLimitHeaders ?? {};
+    this.sanitizedBodySnippet = diagnostics?.sanitizedBodySnippet ?? null;
   }
 }
 
@@ -42,6 +78,13 @@ export class SeRankingCreditExhaustedError extends SeRankingError {
   ) {
     super(message, 402, undefined, upstreamStatus);
     this.name = "SeRankingCreditExhaustedError";
+  }
+}
+
+export class KeywordResearchBudgetRequiredError extends SeRankingCreditExhaustedError {
+  constructor() {
+    super("SE Ranking keyword research requires an approved credit budget.");
+    this.name = "KeywordResearchBudgetRequiredError";
   }
 }
 
@@ -84,6 +127,7 @@ export class SeRankingUpstreamError extends SeRankingError {
 export function classifySeRankingHttpError(
   status: number,
   body: unknown,
+  rateLimitDiagnostics?: SeRankingRateLimitDiagnostics,
 ): SeRankingError {
   const msg =
     typeof body === "object" &&
@@ -104,14 +148,22 @@ export function classifySeRankingHttpError(
     lowerMsg.includes("expired") ||
     lowerMsg.includes("exceeds limit");
 
-  if (status === 402 || isQuotaMessage) {
+  if (status === 429) {
+    return new SeRankingRateLimitError(msg, status, {
+      ...rateLimitDiagnostics,
+      sanitizedBodySnippet:
+        rateLimitDiagnostics?.sanitizedBodySnippet ??
+        sanitizeSeRankingErrorSnippet(body),
+    });
+  }
+  if (
+    status === 402 ||
+    ((status === 400 || status === 403) && isQuotaMessage)
+  ) {
     return new SeRankingCreditExhaustedError(msg, status);
   }
   if (status === 401 || status === 403) {
     return new SeRankingAuthError(msg, status);
-  }
-  if (status === 429) {
-    return new SeRankingRateLimitError(msg, status);
   }
   if (status === 404) {
     return new SeRankingNotFoundError(msg, status);

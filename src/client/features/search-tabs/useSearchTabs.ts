@@ -82,7 +82,10 @@ function parseTabInput(value: unknown): SearchTabInput | null {
       value.mode !== "auto" &&
       value.mode !== "related" &&
       value.mode !== "suggestions" &&
-      value.mode !== "ideas"
+      value.mode !== "ideas" &&
+      value.mode !== "similar" &&
+      value.mode !== "longtail" &&
+      value.mode !== "questions"
     ) {
       return null;
     }

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import type { SortingState, Updater } from "@tanstack/react-table";
 import { BacklinksSearchCard } from "./BacklinksSearchCard";
 import { BacklinksBody } from "./BacklinksPageContent";
+import { MangoolsLinkMinerSection } from "./MangoolsLinkMinerSection";
 import type { BacklinksPageProps } from "./backlinksPageTypes";
 import type { BacklinksSearchState } from "./backlinksPageTypes";
 import {
@@ -203,6 +204,14 @@ export function BacklinksPage({
             addSearch({ target: values.target, scope: values.scope });
           }}
         />
+
+        {searchState.target ? (
+          <MangoolsLinkMinerSection
+            projectId={projectId}
+            target={searchState.target}
+            scope={searchState.scope === "page" ? "url" : "domain"}
+          />
+        ) : null}
 
         <BacklinksBody
           projectId={projectId}

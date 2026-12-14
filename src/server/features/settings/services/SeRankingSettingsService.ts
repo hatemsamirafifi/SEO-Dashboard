@@ -17,7 +17,13 @@ import {
 } from "@/server/features/serp/circuitBreaker";
 import { clampProviderRetries } from "@/server/features/serp/retryPolicy";
 import { SeRankingClient } from "@/server/lib/seranking/client";
+import { invalidateSeRankingAccountEntitlementCache } from "@/server/lib/seranking/credits";
+import {
+  evaluateSeRankingDataApiEntitlement,
+  type SeRankingDataApiEntitlement,
+} from "@/server/lib/seranking/entitlement";
 import { validateProjectApiAccess } from "@/server/lib/seranking/projectAccess";
+import { getApiKeyFingerprint } from "@/server/lib/seranking/rateLimiter";
 import {
   SeRankingAuthError,
   SeRankingCreditExhaustedError,
@@ -71,6 +77,13 @@ export type SeRankingConnectionTestResult = {
   balance?: number | null;
   unitsLimit?: number | null;
   subscriptionStatus?: string | null;
+  /**
+   * Nominal (unparsed) units_left as reported by the provider — may differ
+   * from `balance`, which only carries SPENDABLE units.
+   */
+  nominalBalance?: number | null;
+  subscriptionExpiration?: string | null;
+  dataApiEntitlement?: SeRankingDataApiEntitlement;
   projectApi?: {
     accessible: boolean;
     siteCount?: number;
@@ -269,6 +282,9 @@ export async function saveSeRankingSettings(input: {
         "seranking",
       );
 
+  const existingApiKey = existing?.credentialsCiphertext
+    ? await decryptSeRankingApiKey(existing.credentialsCiphertext)
+    : null;
   let credentialsCiphertext = existing?.credentialsCiphertext ?? null;
   if (input.patch.apiKey !== undefined) {
     if (input.patch.apiKey.trim().length > 0) {
@@ -317,6 +333,23 @@ export async function saveSeRankingSettings(input: {
     );
   }
 
+  // Invalidate cached Data API entitlement per rotated credential fingerprint
+  // so a replaced key never inherits the prior account's cached state, while
+  // preserving separate account spend ledgers.
+  if (input.patch.apiKey !== undefined) {
+    if (existingApiKey) {
+      invalidateSeRankingAccountEntitlementCache(
+        await getApiKeyFingerprint(existingApiKey),
+      );
+    }
+    const nextKey = input.patch.apiKey.trim();
+    if (nextKey.length > 0) {
+      invalidateSeRankingAccountEntitlementCache(
+        await getApiKeyFingerprint(nextKey),
+      );
+    }
+  }
+
   return getSeRankingSettingsView(input);
 }
 
@@ -324,6 +357,19 @@ export async function removeSeRankingSettings(input: {
   organizationId: string;
   projectId?: string | null;
 }): Promise<SeRankingSettingsView> {
+  const existing = input.projectId
+    ? await SeoProviderSettingsRepository.getProjectProviderSettingsRow(
+        input.projectId,
+        "seranking",
+      )
+    : await SeoProviderSettingsRepository.getOrganizationProviderSettingsRow(
+        input.organizationId,
+        "seranking",
+      );
+  const existingApiKey = existing?.credentialsCiphertext
+    ? await decryptSeRankingApiKey(existing.credentialsCiphertext)
+    : null;
+
   if (input.projectId) {
     await SeoProviderSettingsRepository.deleteProjectProviderSettings(
       input.projectId,
@@ -333,6 +379,11 @@ export async function removeSeRankingSettings(input: {
     await SeoProviderSettingsRepository.deleteOrganizationProviderSettings(
       input.organizationId,
       "seranking",
+    );
+  }
+  if (existingApiKey) {
+    invalidateSeRankingAccountEntitlementCache(
+      await getApiKeyFingerprint(existingApiKey),
     );
   }
   return getSeRankingSettingsView(input);
@@ -399,6 +450,10 @@ export async function testSeRankingConnection(params: {
   };
 
   try {
+    // Project API check stays COMPLETELY independent of the Data API
+    // entitlement: its failure is captured in `projectApi` and must never
+    // open a circuit, disable the provider, or claim Project API is active
+    // when it was not verified.
     let projectApiSummary: SeRankingConnectionTestResult["projectApi"] =
       undefined;
     try {
@@ -419,25 +474,39 @@ export async function testSeRankingConnection(params: {
     }
 
     const sub = await client.getSubscription();
+    const entitlement = evaluateSeRankingDataApiEntitlement({
+      subscription: sub,
+      verifiedAt: new Date().toISOString(),
+    });
 
     console.info("[seranking-connection-test] Diagnostics", {
       destination,
       upstreamStatus: 200,
-      classification: "CONNECTED",
+      classification: entitlement.canAuthorizeBillableDataApiRequest
+        ? "CONNECTED"
+        : "CREDITS_UNAVAILABLE",
       subscriptionStatus: sub.status,
       unitsLeft: sub.units_left,
       unitsLimit: sub.units_limit,
       projectApiAccessible: projectApiSummary?.accessible,
     });
 
-    if (sub.units_left != null && sub.units_left <= 0) {
+    // Fail-closed: without verified spendable units (active subscription or
+    // a verified dedicated API Wallet) no billable Data API request is
+    // authorized. This intentionally does NOT open the provider circuit and
+    // does NOT disable `seo_provider_settings.enabled`: an expired Data API
+    // trial must keep Project API / Rank Tracking working.
+    if (!entitlement.canAuthorizeBillableDataApiRequest) {
       return {
         ok: false,
         status: 200,
         reason: "CREDITS_UNAVAILABLE",
-        balance: sub.units_left,
+        balance: entitlement.spendableSubscriptionUnits,
+        nominalBalance: sub.units_left,
         unitsLimit: sub.units_limit,
         subscriptionStatus: sub.status,
+        subscriptionExpiration: entitlement.subscriptionExpiration,
+        dataApiEntitlement: entitlement,
         projectApi: projectApiSummary,
       };
     }
@@ -446,9 +515,12 @@ export async function testSeRankingConnection(params: {
       ok: true,
       status: 200,
       reason: "CONNECTED",
-      balance: sub.units_left,
+      balance: entitlement.spendableSubscriptionUnits,
+      nominalBalance: sub.units_left,
       unitsLimit: sub.units_limit,
       subscriptionStatus: sub.status,
+      subscriptionExpiration: entitlement.subscriptionExpiration,
+      dataApiEntitlement: entitlement,
       projectApi: projectApiSummary,
     };
   } catch (error) {

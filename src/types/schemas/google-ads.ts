@@ -66,6 +66,55 @@ export const googleAdsDisconnectSchema = googleAdsProjectSchema;
 export const googleAdsLinkSchema = googleAdsProjectSchema;
 
 // ---------------------------------------------------------------------------
+// Keyword Planner request options (Phase F & G)
+// ---------------------------------------------------------------------------
+
+/** The monthly-history ceiling the planner answers (kept numeric-local to
+ *  avoid importing server modules into the shared schema boundary; the same
+ *  contract value lives as GOOGLE_ADS_MAX_MONTHLY_HISTORY_MONTHS in
+ *  server/lib/googleAdsPlanner.ts). */
+const GOOGLE_ADS_PLANNER_MAX_MONTHLY_HISTORY = 48;
+
+/** `KeywordPlanNetworkEnum.KeywordPlanNetwork` — which search demand the
+ *  planner reports. Omitted means Google Search and Partners upstream. */
+export const googleAdsKeywordPlanNetworkSchema = z.enum([
+  "GOOGLE_SEARCH",
+  "GOOGLE_SEARCH_AND_PARTNERS",
+]);
+
+const googleAdsYearMonthSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  month: z.number().int().min(1).max(12),
+});
+
+const googleAdsYearMonthRangeSchema = z
+  .object({ start: googleAdsYearMonthSchema, end: googleAdsYearMonthSchema })
+  .strict();
+
+/** Optional monthly-history window for `generateKeywordHistoricalMetrics`:
+ *  real calendar months, ordered, at most the 48 months the planner keeps. */
+export const googleAdsYearMonthRangeSchemaWithOrder =
+  googleAdsYearMonthRangeSchema.superRefine((value, ctx) => {
+    const start = value.start.year * 12 + value.start.month;
+    const end = value.end.year * 12 + value.end.month;
+    if (start > end) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["start"],
+        message: "start must not be after end",
+      });
+      return;
+    }
+    if (end - start + 1 > GOOGLE_ADS_PLANNER_MAX_MONTHLY_HISTORY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["end"],
+        message: "Monthly history windows are capped at 48 months",
+      });
+    }
+  });
+
+// ---------------------------------------------------------------------------
 // Stored analytics + durable sync (master-plan phases 3 & 7)
 // ---------------------------------------------------------------------------
 

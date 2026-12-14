@@ -23,3 +23,7 @@ export * from "../reddit-attribution.schema";
 export * from "../telemetry.schema";
 export * from "../serp.schema";
 export * from "../ai-search.schema";
+export * from "../seo-action.schema";
+export * from "../mangools.schema";
+export * from "../serper.schema";
+export * from "../kgr.schema";

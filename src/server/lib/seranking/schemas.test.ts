@@ -95,6 +95,27 @@ describe("SE Ranking Schemas & API Contracts", () => {
       ]);
     });
 
+    it("keeps an explicit zero and omits blank or malformed values", () => {
+      expect(
+        seRankingKeywordSuggestionItemSchema.parse({
+          keyword: "عطور",
+          volume: " ",
+          cpc: true,
+          difficulty: 0,
+          history_trend: {
+            "2026-01": null,
+            "2026-02": "0",
+            "2026-03": "unknown",
+          },
+        }),
+      ).toMatchObject({
+        volume: null,
+        cpc: null,
+        difficulty: 0,
+        history_trend: [{ date: "2026-02", volume: 0 }],
+      });
+    });
+
     it("handles missing/null metrics without fabricating values", () => {
       const raw = {
         keyword: "عطور رجالية فخمة",
@@ -213,6 +234,214 @@ describe("SE Ranking Schemas & API Contracts", () => {
       expect(parsed.status).toBe("active");
       expect(parsed.units_left).toBe(100000);
       expect(parsed.units_limit).toBe(100000);
+    });
+
+    // ---------------------------------------------------------------------
+    // Phase 4B — fail-closed subscription parsing (12 cases)
+    // ---------------------------------------------------------------------
+
+    it("1. parses the LIVE Phase 4A expired-trial payload with the misspelled expiraton_date field", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "expired",
+          start_date: "2026-11-10 00:59:46",
+          expiraton_date: "2026-11-24 00:59:46",
+          units_limit: 100000,
+          units_left: 85322,
+        },
+      });
+      expect(parsed.status).toBe("expired");
+      expect(parsed.rawStatus).toBe("expired");
+      expect(parsed.expiration_date).toBe("2026-11-24 00:59:46");
+      expect(parsed.expirationEvidence).toEqual({
+        expiration_date: null,
+        expiraton_date: "2026-11-24 00:59:46",
+        source: "expiraton_date",
+        conflict: false,
+      });
+      expect(parsed.units_left).toBe(85322);
+      expect(parsed.units_limit).toBe(100000);
+      expect(parsed.nominalUnitsLeft).toBe(85322);
+      // Nominal unused credits of an EXPIRED trial are never spendable.
+      expect(parsed.spendableUnitsLeft).toBe(0);
+    });
+
+    it("2. keeps the canonical expiration_date over a DIFFERENT misspelled value and flags the conflict", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: 528,
+          expiration_date: "2026-12-01 00:00:00",
+          expiraton_date: "2026-11-24 00:59:46",
+        },
+      });
+      expect(parsed.expiration_date).toBe("2026-12-01 00:00:00");
+      expect(parsed.expirationEvidence).toEqual({
+        expiration_date: "2026-12-01 00:00:00",
+        expiraton_date: "2026-11-24 00:59:46",
+        source: "both_conflicting",
+        conflict: true,
+      });
+    });
+
+    it("3. reports both_matching when the two date spellings agree", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: 528,
+          expiration_date: "2026-12-01 00:00:00",
+          expiraton_date: "2026-12-01 00:00:00",
+        },
+      });
+      expect(parsed.expiration_date).toBe("2026-12-01 00:00:00");
+      expect(parsed.expirationEvidence).toEqual({
+        expiration_date: "2026-12-01 00:00:00",
+        expiraton_date: "2026-12-01 00:00:00",
+        source: "both_matching",
+        conflict: false,
+      });
+    });
+
+    it("4. accepts a flat top-level payload with expiraton_date and no wrapper", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        status: "expired",
+        expiraton_date: "2026-11-24 00:59:46",
+        units_left: "85322",
+      });
+      expect(parsed.status).toBe("expired");
+      expect(parsed.units_left).toBe(85322); // numeric string accepted
+      expect(parsed.expiration_date).toBe("2026-11-24 00:59:46");
+      expect(parsed.expirationEvidence?.source).toBe("expiraton_date");
+      expect(parsed.spendableUnitsLeft).toBe(0);
+    });
+
+    it("5. uses only the canonical date when expiraton_date is absent", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: 100,
+          expiration_date: "2026-12-31",
+        },
+      });
+      expect(parsed.expiration_date).toBe("2026-12-31");
+      expect(parsed.expirationEvidence).toEqual({
+        expiration_date: "2026-12-31",
+        expiraton_date: null,
+        source: "expiration_date",
+        conflict: false,
+      });
+    });
+
+    it("6. reports missing source and null dates when neither spelling exists", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: { status: "active", units_left: 100 },
+      });
+      expect(parsed.expiration_date).toBeUndefined();
+      expect(parsed.expirationEvidence).toEqual({
+        expiration_date: null,
+        expiraton_date: null,
+        source: "missing",
+        conflict: false,
+      });
+    });
+
+    it("7. NEVER defaults a missing status to active — unknown with null rawStatus", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: { units_left: 528, units_limit: 100000 },
+      });
+      expect(parsed.status).toBe("unknown");
+      expect(parsed.rawStatus).toBeNull();
+      // Unknown status: no measured spendable balance can be authorized.
+      expect(parsed.spendableUnitsLeft).toBeNull();
+      expect(parsed.units_left).toBe(528);
+    });
+
+    it("8. maps unrecognized or blank status strings to unknown, preserving the raw value", () => {
+      const unrecognized = seRankingSubscriptionSchema.parse({
+        subscription_info: { status: "trial", units_left: 10 },
+      });
+      expect(unrecognized.status).toBe("unknown");
+      expect(unrecognized.rawStatus).toBe("trial");
+      expect(unrecognized.spendableUnitsLeft).toBeNull();
+
+      const blank = seRankingSubscriptionSchema.parse({
+        status: "   ",
+        units_left: 10,
+      });
+      expect(blank.status).toBe("unknown");
+      expect(blank.rawStatus).toBeNull();
+    });
+
+    it("9. normalizes status casing case-insensitively", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: { status: "ACTIVE", units_left: 1 },
+      });
+      expect(parsed.status).toBe("active");
+      expect(parsed.rawStatus).toBe("ACTIVE");
+      expect(parsed.spendableUnitsLeft).toBe(1);
+    });
+
+    it("10. strictly parses unit shapes: keeps 0, rejects null/blank/boolean/NaN/negative", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: 0,
+          units_limit: "500",
+        },
+      });
+      expect(parsed.units_left).toBe(0); // measured zero stays 0
+      expect(parsed.units_limit).toBe(500);
+      expect(parsed.spendableUnitsLeft).toBe(0);
+
+      const invalid = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: null,
+          units_limit: true,
+        },
+      });
+      expect(invalid.units_left).toBeNull();
+      expect(invalid.units_limit).toBeNull();
+      expect(invalid.spendableUnitsLeft).toBeNull();
+
+      const garbage = seRankingSubscriptionSchema.parse({
+        subscription_info: {
+          status: "active",
+          units_left: "   ",
+          units_limit: -5,
+        },
+      });
+      expect(garbage.units_left).toBeNull();
+      expect(garbage.units_limit).toBeNull();
+    });
+
+    it("11. prefers subscription_info units over top level and falls back per field", () => {
+      const parsed = seRankingSubscriptionSchema.parse({
+        subscription_info: { status: "active", units_left: 100 },
+        units_left: 9000,
+        units_limit: 7000,
+      });
+      expect(parsed.units_left).toBe(100);
+      expect(parsed.units_limit).toBe(7000);
+    });
+
+    it("12. rejects {} and unrelated objects but accepts a defined-but-null units field", () => {
+      expect(() => seRankingSubscriptionSchema.parse({})).toThrow(
+        /expected subscription_info/,
+      );
+      expect(() => seRankingSubscriptionSchema.parse({ unrelated: 1 })).toThrow(
+        /expected subscription_info/,
+      );
+      expect(() =>
+        seRankingSubscriptionSchema.parse({ subscription_info: null }),
+      ).toThrow(/expected subscription_info/);
+
+      const acceptedNullUnits = seRankingSubscriptionSchema.parse({
+        units_left: null,
+      });
+      expect(acceptedNullUnits.status).toBe("unknown");
+      expect(acceptedNullUnits.units_left).toBeNull();
+      expect(acceptedNullUnits.spendableUnitsLeft).toBeNull();
     });
   });
 });

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
+vi.mock("@/server/lib/r2-cache", () => ({
+  getCached: vi.fn(async () => null),
+  setCached: vi.fn(async () => {}),
+}));
+
 const state = vi.hoisted(() => ({
   row: null as null | {
     provider: string;

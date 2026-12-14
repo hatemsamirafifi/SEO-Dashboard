@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   domainOverviewSchema,
@@ -81,4 +82,77 @@ export const getDomainPagesPage = createServerFn({ method: "POST" })
     }
 
     return DomainService.getPagesPage(input, context);
+  });
+
+export const checkMangoolsSiteProfilerStatus = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(domainOverviewSchema)
+  .handler(async ({ data, context }) => {
+    const { MangoolsSiteProfilerService } =
+      await import("@/server/features/domain/services/MangoolsSiteProfilerService");
+    return MangoolsSiteProfilerService.checkStatus(
+      {
+        projectId: context.projectId,
+        domain: data.domain,
+      },
+      context,
+    );
+  });
+
+export const fetchMangoolsSiteProfilerOverview = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(
+    domainOverviewSchema.extend({
+      confirmedByUser: z.boolean().optional(),
+      confirmationToken: z.string().min(1).max(128).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { MangoolsSiteProfilerService } =
+      await import("@/server/features/domain/services/MangoolsSiteProfilerService");
+    return MangoolsSiteProfilerService.fetchDomainOverview(
+      {
+        projectId: context.projectId,
+        domain: data.domain,
+        confirmedByUser: data.confirmedByUser,
+        confirmationToken: data.confirmationToken,
+      },
+      context,
+    );
+  });
+
+export const fetchMangoolsSiteProfilerSupplements = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(
+    domainOverviewSchema.extend({
+      supplements: z
+        .array(
+          z.enum([
+            "top-content",
+            "competitors",
+            "backlink-profile",
+            "audience",
+          ]),
+        )
+        .max(4)
+        .optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { MangoolsSiteProfilerService } =
+      await import("@/server/features/domain/services/MangoolsSiteProfilerService");
+    return MangoolsSiteProfilerService.fetchSupplements(
+      {
+        projectId: context.projectId,
+        domain: data.domain,
+        supplements: data.supplements,
+      },
+      context,
+    );
   });

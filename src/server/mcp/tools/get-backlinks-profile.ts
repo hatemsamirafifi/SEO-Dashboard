@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { BacklinksService } from "@/server/features/backlinks/services/BacklinksService";
+import { MangoolsCacheService } from "@/server/lib/mangools/cache";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
+import { resolveMangoolsCacheScope } from "./mangools-cache-scope";
 import {
   backlinksProfileOutputSchema,
   optionalMetaOutputSchema,
@@ -134,8 +136,6 @@ export const getBacklinksProfileTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: Args, context) => {
-    // The MCP SDK already validated args against inputSchema (which mirrors
-    // backlinksRowsPageRequestSchema), so pass them straight through.
     const request = {
       target: args.target,
       scope: args.scope,
@@ -147,33 +147,129 @@ export const getBacklinksProfileTool = {
       mode: args.mode,
     };
 
-    const backlinks = await BacklinksService.profileBacklinksPage(
-      request,
-      context.billing,
-      { hideSpam: args.hideSpam ?? true },
+    const scope = await resolveMangoolsCacheScope(
+      context.auth.organizationId,
+      args.projectId,
     );
-    const text = [
+    const linkMiner = await MangoolsCacheService.getLinkMinerResult({
+      target: args.target,
+      scope: args.scope === "page" ? "url" : "domain",
+      ...scope,
+    });
+
+    let backlinks: Awaited<
+      ReturnType<typeof BacklinksService.profileBacklinksPage>
+    > | null = null;
+    try {
+      backlinks = await BacklinksService.profileBacklinksPage(
+        request,
+        context.billing,
+        { hideSpam: args.hideSpam ?? true },
+      );
+    } catch (err) {
+      if (!linkMiner.data) {
+        throw err;
+      }
+    }
+
+    if (!backlinks && linkMiner.data) {
+      const bound = Math.min(25, args.pageSize);
+      const mappedRows: BacklinkRow[] = linkMiner.data.links
+        .slice(0, bound)
+        .map((l) => ({
+          urlFrom: l.urlFrom,
+          urlTo: l.urlTo,
+          anchor: l.anchor,
+          isDofollow: !l.nofollow,
+          domainFromRank: l.da,
+          rank: l.tf ?? l.cf,
+          isLost: l.isLost,
+          isBroken: false,
+        }));
+
+      const fallbackBacklinks = {
+        target: linkMiner.data.target,
+        scope: args.scope ?? "domain",
+        page: 1,
+        pageSize: bound,
+        totalCount: linkMiner.data.totalBacklinks,
+        hasMore: linkMiner.data.links.length > bound,
+        rows: mappedRows,
+      };
+
+      const text = [
+        `Backlinks profile for ${linkMiner.data.target} from Mangools LinkMiner Cache (0 credits consumed):`,
+        `- total backlinks: ${linkMiner.data.totalBacklinks}`,
+        `- referring domains: ${linkMiner.data.referringDomains}`,
+        `- rows shown (bounded): ${mappedRows.length}`,
+        "",
+        mappedRows.length === 0
+          ? "No cached backlink rows available."
+          : formatMcpTable(mappedRows, BACKLINK_COLUMNS),
+      ].join("\n");
+
+      return mcpResponse({
+        text,
+        meta: buildProjectMeta(
+          context,
+          args.projectId,
+          `/p/${args.projectId}/backlinks`,
+          { target: request.target, scope: request.scope },
+        ),
+        structuredContent: {
+          backlinks: fallbackBacklinks,
+          mangoolsLinkMiner: {
+            ...linkMiner.data,
+            links: linkMiner.data.links.slice(0, 25),
+          },
+        },
+      });
+    }
+
+    const activeBacklinks = backlinks!;
+    const textLines = [
       `Backlinks profile for ${request.target} (${request.scope ?? "domain"}):`,
-      `- page: ${backlinks.page}`,
-      `- page size: ${backlinks.pageSize}`,
-      `- rows returned: ${backlinks.rows.length}`,
-      `- total backlinks: ${formatMetric(backlinks.totalCount)}`,
-      `- has more: ${backlinks.hasMore ? "yes" : "no"}`,
+      `- page: ${activeBacklinks.page}`,
+      `- page size: ${activeBacklinks.pageSize}`,
+      `- rows returned: ${activeBacklinks.rows.length}`,
+      `- total backlinks: ${formatMetric(activeBacklinks.totalCount)}`,
+      `- has more: ${activeBacklinks.hasMore ? "yes" : "no"}`,
       "",
-      backlinks.rows.length === 0
+      activeBacklinks.rows.length === 0
         ? "No backlink rows for this page."
-        : formatMcpTable(backlinks.rows, BACKLINK_COLUMNS),
-    ].join("\n");
+        : formatMcpTable(activeBacklinks.rows, BACKLINK_COLUMNS),
+    ];
+
+    if (linkMiner.data) {
+      textLines.push(
+        "",
+        `Mangools LinkMiner (Cached - ${linkMiner.data.links.length} rows cached, 0 credits consumed):`,
+        ...linkMiner.data.links
+          .slice(0, 10)
+          .map(
+            (l) =>
+              `- ${l.urlFrom} -> "${l.anchor || "(empty)"}" (${l.nofollow ? "nofollow" : "dofollow"}, DA:${l.da ?? "?"}, TF:${l.tf ?? "?"}, CF:${l.cf ?? "?"})`,
+          ),
+      );
+    }
 
     return mcpResponse({
-      text,
+      text: textLines.join("\n"),
       meta: buildProjectMeta(
         context,
         args.projectId,
         `/p/${args.projectId}/backlinks`,
         { target: request.target, scope: request.scope },
       ),
-      structuredContent: { backlinks },
+      structuredContent: {
+        backlinks: activeBacklinks,
+        mangoolsLinkMiner: linkMiner.data
+          ? {
+              ...linkMiner.data,
+              links: linkMiner.data.links.slice(0, 25),
+            }
+          : null,
+      },
     });
   }),
 };

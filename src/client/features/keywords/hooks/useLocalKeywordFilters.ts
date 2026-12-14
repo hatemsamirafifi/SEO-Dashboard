@@ -17,6 +17,10 @@ export const filterValuesSchema = z.object({
   maxCpc: z.string(),
   minKd: z.string(),
   maxKd: z.string(),
+  kgrBand: z.string().default(""),
+  minKgr: z.string().default(""),
+  maxKgr: z.string().default(""),
+  goldenPreset: z.string().default(""),
   // Defaulted so filter blobs persisted before the intent filter existed still
   // parse (missing key -> "") instead of discarding the user's saved filters.
   intents: z.string().default(""),
@@ -66,6 +70,10 @@ export function useLocalKeywordFilters() {
       "maxCpc",
       "minKd",
       "maxKd",
+      "kgrBand",
+      "minKgr",
+      "maxKgr",
+      "goldenPreset",
       "intents",
     ];
 

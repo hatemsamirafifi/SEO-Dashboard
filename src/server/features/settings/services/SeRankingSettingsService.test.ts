@@ -265,6 +265,16 @@ describe("SeRankingSettingsService", () => {
     expect(result.balance).toBe(75000);
     expect(result.unitsLimit).toBe(100000);
     expect(result.subscriptionStatus).toBe("active");
+    // Phase 4B: nominal vs spendable balance + full entitlement evidence.
+    expect(result.nominalBalance).toBe(75000);
+    expect(result.subscriptionExpiration).toBeNull();
+    expect(result.dataApiEntitlement?.subscriptionStatus).toBe("active");
+    expect(result.dataApiEntitlement?.effectiveDataApiAccess).toBe(
+      "authorized_subscription",
+    );
+    expect(result.dataApiEntitlement?.canAuthorizeBillableDataApiRequest).toBe(
+      true,
+    );
   });
 
   it("tests connection successfully with real upstream nested subscription_info response", async () => {
@@ -296,6 +306,13 @@ describe("SeRankingSettingsService", () => {
     expect(result.balance).toBe(100000);
     expect(result.unitsLimit).toBe(100000);
     expect(result.subscriptionStatus).toBe("active");
+    expect(result.subscriptionExpiration).toBe("2026-02-18 14:20:02");
+    expect(result.dataApiEntitlement?.subscriptionExpirationEvidence).toEqual({
+      expiration_date: "2026-02-18 14:20:02",
+      expiraton_date: null,
+      source: "expiration_date",
+      conflict: false,
+    });
   });
 
   it("reports invalid credentials when API returns 401", async () => {
@@ -334,5 +351,203 @@ describe("SeRankingSettingsService", () => {
 
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("CREDITS_UNAVAILABLE");
+  });
+
+  it("fails closed on the LIVE expired-trial snapshot without opening the circuit or touching provider settings", async () => {
+    const circuitBreakerModule =
+      await import("@/server/features/serp/circuitBreaker");
+    const settingsRepo = (
+      await import("@/server/features/settings/repositories/SeoProviderSettingsRepository")
+    ).SeoProviderSettingsRepository;
+    const orgUpsertsBefore = vi.mocked(
+      settingsRepo.upsertOrganizationProviderSettingsRow,
+    ).mock.calls.length;
+    const projUpsertsBefore = vi.mocked(
+      settingsRepo.upsertProjectProviderSettingsRow,
+    ).mock.calls.length;
+
+    state.fetchResponse = {
+      status: 200,
+      ok: true,
+      data: {
+        subscription_info: {
+          status: "expired",
+          start_date: "2026-11-10 00:59:46",
+          expiraton_date: "2026-11-24 00:59:46",
+          units_limit: 100000,
+          units_left: 85322,
+        },
+      } as unknown as {
+        status: string;
+        units_limit: number;
+        units_left: number;
+      },
+    };
+
+    const result = await testSeRankingConnection({
+      apiKey: "token-expired-trial-2026-11",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(200);
+    expect(result.reason).toBe("CREDITS_UNAVAILABLE");
+    // Nominal 85,322 unused trial credits are reported but NOT spendable.
+    expect(result.subscriptionStatus).toBe("expired");
+    expect(result.balance).toBe(0);
+    expect(result.nominalBalance).toBe(85322);
+    expect(result.unitsLimit).toBe(100000);
+    // The misspelled upstream field is preserved as expiration evidence.
+    expect(result.subscriptionExpiration).toBe("2026-11-24 00:59:46");
+    expect(result.dataApiEntitlement?.effectiveDataApiAccess).toBe(
+      "blocked_subscription_expired_wallet_unknown",
+    );
+    expect(result.dataApiEntitlement?.canAuthorizeBillableDataApiRequest).toBe(
+      false,
+    );
+    expect(
+      result.dataApiEntitlement?.subscriptionExpirationEvidence,
+    ).toMatchObject({
+      expiration_date: null,
+      expiraton_date: "2026-11-24 00:59:46",
+      source: "expiraton_date",
+      conflict: false,
+    });
+    expect(result.dataApiEntitlement?.walletStatus).toBe("unknown");
+
+    // Project API / Rank Tracking stays reportable and untouched; the
+    // provider settings are NOT disabled (`enabled` never flipped off), and
+    // the circuit breaker is NOT opened for a Data API entitlement failure.
+    const circuitView = circuitBreakerModule.getProviderCircuitView({
+      provider: "seranking",
+      organizationId: null,
+      projectId: null,
+      credentialFingerprint:
+        await circuitBreakerModule.fingerprintProviderCredential("seranking", [
+          "token-expired-trial-2026-11",
+        ]),
+    });
+    expect(circuitView.state).not.toBe("open");
+    expect(
+      vi.mocked(settingsRepo.upsertOrganizationProviderSettingsRow).mock.calls
+        .length,
+    ).toBe(orgUpsertsBefore);
+    expect(
+      vi.mocked(settingsRepo.upsertProjectProviderSettingsRow).mock.calls
+        .length,
+    ).toBe(projUpsertsBefore);
+  });
+
+  it("keeps Project API failures completely separate from the Data API entitlement verdict", async () => {
+    const originalForThisTest = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      if (url.includes("/project-management")) {
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ message: "project api down" }),
+          headers: new Headers({ "content-type": "application/json" }),
+        } as unknown as Response;
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => state.fetchResponse.data,
+        headers: new Headers({ "content-type": "application/json" }),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    try {
+      state.fetchResponse = {
+        status: 200,
+        ok: true,
+        data: {
+          subscription_info: {
+            status: "active",
+            units_limit: 100000,
+            units_left: 600,
+          },
+        } as unknown as {
+          status: string;
+          units_limit: number;
+          units_left: number;
+        },
+      };
+
+      const result = await testSeRankingConnection({
+        apiKey: "token-project-api-down",
+      });
+
+      // Data API verdict is unaffected by the Project API failure...
+      expect(result.ok).toBe(true);
+      expect(result.reason).toBe("CONNECTED");
+      expect(result.balance).toBe(600);
+      // ...and Project API is honestly reported as not verified.
+      expect(result.projectApi?.accessible).toBe(false);
+      expect(result.projectApi?.detail).toContain("project api down");
+
+      // Same separation on the fail-closed Data API path.
+      state.fetchResponse = {
+        status: 200,
+        ok: true,
+        data: {
+          subscription_info: {
+            status: "expired",
+            expiraton_date: "2026-11-24 00:59:46",
+            units_limit: 100000,
+            units_left: 800,
+          },
+        } as unknown as {
+          status: string;
+          units_limit: number;
+          units_left: number;
+        },
+      };
+      const blocked = await testSeRankingConnection({
+        apiKey: "token-project-api-down-expired",
+      });
+      expect(blocked.ok).toBe(false);
+      expect(blocked.reason).toBe("CREDITS_UNAVAILABLE");
+      expect(blocked.subscriptionStatus).toBe("expired");
+      expect(blocked.balance).toBe(0);
+      expect(blocked.nominalBalance).toBe(800);
+      expect(blocked.subscriptionExpiration).toBe("2026-11-24 00:59:46");
+      expect(blocked.projectApi?.accessible).toBe(false);
+      expect(blocked.dataApiEntitlement?.effectiveDataApiAccess).toBe(
+        "blocked_subscription_expired_wallet_unknown",
+      );
+    } finally {
+      globalThis.fetch = originalForThisTest;
+    }
+  });
+
+  it("invalidates cached entitlement per rotated credential fingerprint when saving a new API key", async () => {
+    const creditsModule = await import("@/server/lib/seranking/credits");
+    const invalidateSpy = vi.spyOn(
+      creditsModule,
+      "invalidateSeRankingAccountEntitlementCache",
+    );
+    const { getApiKeyFingerprint } =
+      await import("@/server/lib/seranking/rateLimiter");
+
+    await saveSeRankingSettings({
+      organizationId: "org-rotate",
+      patch: { apiKey: "old-expired-key-1111", enabled: true },
+    });
+    await saveSeRankingSettings({
+      organizationId: "org-rotate",
+      patch: { apiKey: "new-active-key-2222", enabled: true },
+    });
+
+    const oldFp = await getApiKeyFingerprint("old-expired-key-1111");
+    const newFp = await getApiKeyFingerprint("new-active-key-2222");
+    expect(invalidateSpy).toHaveBeenCalledWith(oldFp);
+    expect(invalidateSpy).toHaveBeenCalledWith(newFp);
+    invalidateSpy.mockRestore();
   });
 });

@@ -6,6 +6,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { devtools } from "@tanstack/devtools-vite";
 import { leanWorkerBundle } from "./vite-plugin-lean-worker-bundle";
+import { agentsChatReactFix } from "./vite-plugin-agents-chat-fix";
+import { assertIsolatedE2ePersistPath } from "./scripts/e2e-isolation-guard.mjs";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -22,6 +24,24 @@ export default defineConfig(({ mode }) => {
     env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).hostname : undefined,
   ].filter((host): host is string => Boolean(host));
   const emitSourcemaps = env.POSTHOG_SOURCEMAPS === "true";
+
+  // E2E must never touch the active `.wrangler/state/v3` D1/R2 data. The
+  // isolated server runner sets this to a disposable temp directory; fail
+  // closed if it is missing or points anywhere near the active state.
+  const e2ePersistDir =
+    mode === "e2e"
+      ? (() => {
+          const requested =
+            process.env.OPENSEO_E2E_PERSIST_DIR ?? env.OPENSEO_E2E_PERSIST_DIR;
+          if (!requested) {
+            throw new Error(
+              "[e2e-isolation] OPENSEO_E2E_PERSIST_DIR must be set when running Vite in e2e mode. Use `node scripts/e2e-isolated-server.mjs`.",
+            );
+          }
+          return assertIsolatedE2ePersistPath(requested, process.cwd())
+            .persistPath;
+        })()
+      : null;
 
   return {
     envPrefix: [
@@ -89,6 +109,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       leanWorkerBundle(),
+      agentsChatReactFix(),
       showDevtools
         ? devtools({
             consolePiping: {
@@ -99,6 +120,12 @@ export default defineConfig(({ mode }) => {
       cloudflare({
         configPath: "./wrangler.jsonc",
         viteEnvironment: { name: "ssr" },
+        ...(e2ePersistDir
+          ? {
+              persistState: { path: e2ePersistDir },
+              remoteBindings: false,
+            }
+          : {}),
       }),
       tanstackStart(),
       tailwindcss(),

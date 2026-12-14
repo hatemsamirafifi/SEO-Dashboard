@@ -55,6 +55,22 @@ export const saveSerpProviderSettingsFn = createServerFn({ method: "POST" })
         circuitBreakerEnabled: z.boolean().optional(),
         maxRetries: z.number().int().min(0).max(5).optional(),
         priority: z.number().int().min(1).max(3).optional(),
+        featureFlags: z
+          .object({
+            googleSearch: z.boolean().optional(),
+            autocompleteDiscovery: z.boolean().optional(),
+            relatedSearchesDiscovery: z.boolean().optional(),
+            peopleAlsoAskDiscovery: z.boolean().optional(),
+          })
+          .optional(),
+        creditSettings: z
+          .object({
+            dailyLimit: z.number().int().min(1).max(10000).optional(),
+            monthlyLimit: z.number().int().min(1).max(100000).optional(),
+            maxRequestsPerAction: z.number().int().min(1).max(10).optional(),
+            cacheTtlSeconds: z.number().int().min(3600).max(2592000).optional(),
+          })
+          .optional(),
       }),
     }),
   )

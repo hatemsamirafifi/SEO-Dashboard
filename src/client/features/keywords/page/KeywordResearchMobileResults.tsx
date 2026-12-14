@@ -2,11 +2,14 @@ import {
   ChevronDown,
   Download,
   FileDown,
+  FlaskConical,
   RotateCcw,
   Save,
+  Scale,
   Sheet,
   SlidersHorizontal,
 } from "lucide-react";
+import { rowToKgrCandidate } from "@/client/features/keywords/hooks/useKgrEnrichment";
 import {
   downloadKeywordResearchCsv,
   KEYWORD_RESEARCH_HEADERS,
@@ -15,7 +18,10 @@ import {
 import { exportTableToSheets } from "@/client/lib/exportToSheets";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { SerpAnalysisCard } from "@/client/features/keywords/components";
-import { FilterIntentSelect } from "./keywordResearchFilters";
+import {
+  FilterIntentSelect,
+  FilterKgrControls,
+} from "./keywordResearchFilters";
 import { KeywordResearchDesktopTable } from "./KeywordResearchDesktopTable";
 import {
   KeywordResearchPagination,
@@ -68,6 +74,7 @@ export function KeywordResearchMobileResults({ controller }: Props) {
           data-testid="serp-mobile-tab-panel"
         >
           <SerpAnalysisCard
+            projectId={controller.projectId}
             items={controller.serpResults}
             features={controller.serpFeatures}
             keyword={controller.activeSerpKeyword}
@@ -87,6 +94,23 @@ export function KeywordResearchMobileResults({ controller }: Props) {
             page={controller.serpPage}
             pageSize={controller.SERP_PAGE_SIZE}
             onPageChange={controller.setSerpPage}
+            mangoolsResult={
+              controller.activeSerpKeyword
+                ? (controller.onDemandKdMap.get(
+                    controller.activeSerpKeyword
+                      .trim()
+                      .normalize("NFC")
+                      .toLowerCase(),
+                  ) ?? null)
+                : null
+            }
+            nativeKdRecord={
+              controller.activeSerpKeyword
+                ? controller.getNativeKdRecord(controller.activeSerpKeyword)
+                : null
+            }
+            onCalculateNativeKd={controller.openNativeKdSingle}
+            onInspectNativeKd={controller.setNativeKdInspectRecord}
           />
         </div>
       )}
@@ -142,7 +166,8 @@ function MobileKeywordResults({ controller }: Props) {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      {controller.showApproximateMatchNotice ? (
+      {!controller.separateMarketMetrics &&
+      controller.showApproximateMatchNotice ? (
         <div
           className="mx-4 mt-2 rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-xs text-base-content"
           role="status"
@@ -211,6 +236,18 @@ function MobileKeywordResults({ controller }: Props) {
             >
               Save
             </TableBulkActionButton>
+            <TableBulkActionButton
+              icon={<Scale className="size-3.5" />}
+              onClick={controller.openCheckKgrSelected}
+            >
+              Check KGR
+            </TableBulkActionButton>
+            <TableBulkActionButton
+              icon={<FlaskConical className="size-3.5" />}
+              onClick={controller.openNativeKdSelected}
+            >
+              Native KD
+            </TableBulkActionButton>
             <TableBulkExportMenu
               actions={[
                 {
@@ -242,6 +279,11 @@ function MobileKeywordResults({ controller }: Props) {
         toggleSort={controller.toggleSort}
         resetFilters={controller.resetFilters}
         handleRowClick={controller.handleRowClick}
+        onCalculateKd={controller.onCalculateKd}
+        onCheckKgr={(row) => controller.openCheckKgr([rowToKgrCandidate(row)])}
+        getNativeKdRecord={controller.getNativeKdRecord}
+        onCalculateNativeKd={controller.openNativeKdSingle}
+        onInspectNativeKd={controller.setNativeKdInspectRecord}
       />
       {filteredRows.length > 0 ? (
         <KeywordResearchPagination
@@ -338,6 +380,7 @@ function MobileFilters({ controller }: Props) {
         />
       </div>
 
+      <FilterKgrControls form={filtersForm} compact />
       <FilterIntentSelect form={filtersForm} />
     </div>
   );

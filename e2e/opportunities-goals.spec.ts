@@ -110,7 +110,7 @@ test.describe("analytics honest states (spec 010)", () => {
 
     // Exactly one honest state: not-connected card, empty explainer, or the
     // filter toolbar when GA4 is connected with coverage.
-    const connectionCard = page.getByText(/connect.*property/i);
+    const connectionCard = page.getByText(/Connect GA4 to track visitors/i);
     const toolbar = page.getByLabel("Date range");
     const emptyNote = page.getByText("No Analytics data yet");
     await expect(connectionCard.or(toolbar).or(emptyNote).first()).toBeVisible({

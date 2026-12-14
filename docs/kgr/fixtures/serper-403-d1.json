@@ -1,0 +1,30 @@
+{
+  "fixture": "serper-403-d1",
+  "capturedAt": "2026-12-07T00:19:06Z",
+  "provider": "serper",
+  "phase": "D1",
+  "request": {
+    "method": "POST",
+    "url": "https://google.serper.dev/search",
+    "query": "allintitle:\"تكلفة ملعب خماسي\"",
+    "gl": "eg",
+    "hl": "ar",
+    "location": "Egypt",
+    "num": 10
+  },
+  "response": {
+    "httpStatus": 403,
+    "latencyMs": 673,
+    "contentType": "application/json",
+    "body": {
+      "message": "Unauthorized.",
+      "statusCode": 403
+    }
+  },
+  "interpretation": {
+    "countFieldPresent": false,
+    "creditsFieldPresent": false,
+    "organicFieldPresent": false,
+    "note": "Authentication failed before any result payload was produced. No retry, no second market request."
+  }
+}

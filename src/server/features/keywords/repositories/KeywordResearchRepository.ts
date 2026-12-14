@@ -1,3 +1,4 @@
+/* eslint-disable eslint/max-lines */
 import {
   and,
   asc,
@@ -14,6 +15,7 @@ import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
   keywordMetrics,
+  projects,
   savedKeywordTagAssignments,
   savedKeywords,
 } from "@/db/schema";
@@ -50,6 +52,7 @@ type SavedKeywordSortField =
   | "cpc"
   | "competition"
   | "keywordDifficulty"
+  | "kgr"
   | "fetchedAt";
 
 type SavedKeywordListRow = {
@@ -227,6 +230,7 @@ function buildSavedKeywordOrderBy(
       return direction(keywordMetrics.keywordDifficulty);
     case "fetchedAt":
       return direction(keywordMetrics.fetchedAt);
+    case "kgr":
     case "createdAt":
     default:
       return direction(savedKeywords.createdAt);
@@ -340,6 +344,54 @@ async function listSavedKeywordRowsByKeywords(params: {
 const QUERY_CHUNK_SIZE = 80;
 const DELETE_CHUNK_SIZE = 90;
 
+/** Read project-owned keyword candidates for a single market. The legacy
+ * metrics table has no provider provenance, so use only its keyword text. */
+async function listResearchOpportunities(params: {
+  projectId: string;
+  organizationId: string;
+  locationCode: number;
+  languageCode: string;
+  limit: number;
+}) {
+  const [saved, observed] = await Promise.all([
+    db
+      .select({
+        keyword: savedKeywords.keyword,
+        observedAt: savedKeywords.createdAt,
+      })
+      .from(savedKeywords)
+      .innerJoin(projects, eq(projects.id, savedKeywords.projectId))
+      .where(
+        and(
+          eq(savedKeywords.projectId, params.projectId),
+          eq(projects.organizationId, params.organizationId),
+          eq(savedKeywords.locationCode, params.locationCode),
+          eq(savedKeywords.languageCode, params.languageCode),
+        ),
+      )
+      .orderBy(desc(savedKeywords.createdAt), asc(savedKeywords.keyword))
+      .limit(params.limit),
+    db
+      .select({
+        keyword: keywordMetrics.keyword,
+        observedAt: keywordMetrics.fetchedAt,
+      })
+      .from(keywordMetrics)
+      .innerJoin(projects, eq(projects.id, keywordMetrics.projectId))
+      .where(
+        and(
+          eq(keywordMetrics.projectId, params.projectId),
+          eq(projects.organizationId, params.organizationId),
+          eq(keywordMetrics.locationCode, params.locationCode),
+          eq(keywordMetrics.languageCode, params.languageCode),
+        ),
+      )
+      .orderBy(desc(keywordMetrics.fetchedAt), asc(keywordMetrics.keyword))
+      .limit(params.limit),
+  ]);
+  return [...saved, ...observed];
+}
+
 async function removeSavedKeywords(
   savedKeywordIds: string[],
   projectId: string,
@@ -361,11 +413,62 @@ async function removeSavedKeywords(
   return deletedCount;
 }
 
+async function getLatestCachedVolumesForKeywords(params: {
+  projectId: string;
+  locationCode: number;
+  languageCode: string;
+  keywords: string[];
+}): Promise<
+  Array<{
+    keyword: string;
+    searchVolume: number | null;
+    fetchedAt: string | null;
+  }>
+> {
+  const cleanKeywords = [
+    ...new Set(
+      params.keywords
+        .map((kw) => kw.normalize("NFC").trim())
+        .filter((kw) => kw.length > 0),
+    ),
+  ];
+  if (cleanKeywords.length === 0) return [];
+
+  const rows: Array<{
+    keyword: string;
+    searchVolume: number | null;
+    fetchedAt: string | null;
+  }> = [];
+  for (let i = 0; i < cleanKeywords.length; i += 80) {
+    const chunk = cleanKeywords.slice(i, i + 80);
+    const matches = await db
+      .select({
+        keyword: keywordMetrics.keyword,
+        searchVolume: keywordMetrics.searchVolume,
+        fetchedAt: keywordMetrics.fetchedAt,
+      })
+      .from(keywordMetrics)
+      .where(
+        and(
+          eq(keywordMetrics.projectId, params.projectId),
+          eq(keywordMetrics.locationCode, params.locationCode),
+          eq(keywordMetrics.languageCode, params.languageCode),
+          inArray(keywordMetrics.keyword, chunk),
+        ),
+      )
+      .orderBy(desc(keywordMetrics.fetchedAt));
+    rows.push(...matches);
+  }
+  return rows;
+}
+
 export const KeywordResearchRepository = {
   upsertKeywordMetric,
   countSavedKeywords,
   saveKeywordsToProject,
   listSavedKeywordsByProject,
+  listResearchOpportunities,
+  getLatestCachedVolumesForKeywords,
   addTagsToSavedKeywords: SavedKeywordTagsRepository.addTagsToSavedKeywords,
   replaceTagsForSavedKeywords:
     SavedKeywordTagsRepository.replaceTagsForSavedKeywords,

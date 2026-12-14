@@ -1,0 +1,89 @@
+{
+  "phase": "KGR-1B",
+  "kind": "brightdata-credit-reconciliation",
+  "generatedAt": "2026-12-07T15:12:00.000Z",
+  "provider": "brightdata",
+  "zone": "serp_api1",
+  "reconciliationStatus": "VERIFIED",
+  "evidenceSource": "operator_control_panel_verification",
+  "verifiedAt": "2026-12-07",
+  "usageSpendLimit": {
+    "amountUsd": 10,
+    "period": "month",
+    "enforcementType": "notify_only_not_hard_cap"
+  },
+  "zoneSecurity": {
+    "status": "Not secured",
+    "ips": ["any"]
+  },
+  "hardLimits": {
+    "originalProviderPilotBudget": 6,
+    "supplementalEndToEndBudget": 3,
+    "combinedSearchBudget": 9,
+    "serpApiRequests": 0,
+    "serperRequests": 0,
+    "mangoolsRequests": 0,
+    "seRankingRequests": 0,
+    "gscRequests": 0,
+    "dataForSeoRequests": 0,
+    "automaticRetries": 0,
+    "concurrentRequests": 1,
+    "maxPaidExpenditureUsd": 0
+  },
+  "accounting": {
+    "startingFreeCredits": 5000,
+    "startingFreeCreditsSource": "Operator Control Panel screenshot evidence (5,000/5,000, Free tier, Requests used: 0, Total spent: $0)",
+    "outboundAttempts": 12,
+    "validRequests": 9,
+    "httpValidationErrors": 3,
+    "successfulDeliveries": 8,
+    "billableRequests": {
+      "observedInZoneBw": 6,
+      "dashboardConfirmedDeliveries": 8,
+      "pendingSyncDeliveries": 0,
+      "empty200Uncertain": 0,
+      "empty200ConfirmedUncharged": 1
+    },
+    "observedCreditDeductions": 8,
+    "confirmedCreditDeductions": 8,
+    "dashboardRequests": 8,
+    "uncertainCharges": 0,
+    "originalPilotSearchesAttempted": 6,
+    "originalPilotSuccessfulDeliveries": 6,
+    "supplementalSearchesAttempted": 3,
+    "supplementalSuccessfulFullJsonDeliveries": 2,
+    "supplementalEmpty200Responses": 1,
+    "supplementalEmpty200Note": "supp-eg-3 returned HTTP 200 with 0 bytes (not retried; uncertain whether Bright Data counts 0-byte HTTP 200 as 0 or 1 free credit).",
+    "preValidationHttp400Errors": 3,
+    "preValidationHttp400CreditsConsumed": 0,
+    "preValidationHttp400Note": "Local script bug sent missing url field; rejected at request schema validation before dispatching to Google.",
+    "combinedSerpSearchesDispatched": 9,
+    "combinedFullJsonDeliveries": 8,
+    "nonBillableAccountChecks": 15,
+    "observedZoneBwReqsSerpBillableBefore": 0,
+    "observedZoneBwReqsSerpBillableAfter": 6,
+    "observedZoneBwHttpSvcReqAfter": 6,
+    "observedZoneBwLagNote": "Bright Data /zone/bw reporting incremented from 0 to 6 shortly after Stage 1+2 and has not yet caught up with the 3 supplemental requests executed ~10s prior to the final /zone/bw check. Reconciliation therefore relied on the operator Control Panel dashboard, which finished syncing all 8 delivered requests.",
+    "estimatedFreeCreditDeductions": "8-9",
+    "estimatedEndingFreeCredits": "4991-4992",
+    "confirmedEndingFreeCredits": 4992,
+    "remainingFreeCredits": 4992,
+    "actualPaidExpenditureUsd": 0
+  },
+  "postPilotBalanceSnapshot": {
+    "endpoint": "GET https://api.brightdata.com/customer/balance",
+    "httpStatus": 200,
+    "body": {
+      "balance": 5,
+      "credit": 0,
+      "prepayment": 0,
+      "pending_costs": 0
+    }
+  },
+  "reconciliationReason": "VERIFIED: the operator's December 7, 2026 Bright Data Control Panel screenshot for the same account and serp_api1 zone (Active, Free tier, Full JSON) confirms 5,000 initial free credits -> 8 consumed -> 4,992 remaining, with $0 spent, no unrelated usage, and no pending adjustments. The 8 confirmed deductions reconcile exactly with the 8 successful Full JSON deliveries (6 original pilot + 2 supplemental). The empty HTTP 200 response for supp-eg-3 was confirmed uncharged in this pilot, but this is NOT generalized into a universal billing rule; conservative uncertain-charge protection in code MUST remain active. The $10/month spending limit is notification-only (notify_only_not_hard_cap) and MUST NOT be treated as a hard spending cap.",
+  "reconciliationNotes": [
+    "Verified from the operator's December 7, 2026 Bright Data Control Panel screenshot for the same account and serp_api1 zone with no unrelated usage or pending adjustments: 5,000 initial free credits -> 8 consumed -> 4,992 remaining, $0 spent.",
+    "The empty HTTP 200 response for supp-eg-3 was confirmed uncharged in this pilot, but is NOT generalized into a universal billing rule; conservative uncertain-charge protection in code MUST remain active.",
+    "The $10/month spending limit is notification-only (notify_only_not_hard_cap) and MUST NOT be treated as a hard spending cap."
+  ]
+}

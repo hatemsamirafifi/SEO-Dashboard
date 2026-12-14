@@ -26,6 +26,7 @@ export type DomainOverviewOptions = {
   domain: string;
   source?: string;
   withSubdomains?: boolean;
+  noRetry?: boolean;
 };
 
 export async function getDomainOverview(
@@ -34,6 +35,7 @@ export async function getDomainOverview(
 ): Promise<SeRankingDomainOverview> {
   const raw = await client.request<unknown>("/domain/overview/db", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
       domain: options.domain,
       source: options.source ?? "us",
@@ -50,6 +52,7 @@ export type DomainKeywordsOptions = {
   limit?: number;
   offset?: number;
   type?: "organic" | "adv";
+  noRetry?: boolean;
 };
 
 export async function getDomainKeywords(
@@ -58,6 +61,7 @@ export async function getDomainKeywords(
 ): Promise<{ items: SeRankingDomainKeywordItem[]; totalCount: number | null }> {
   const raw = await client.request<unknown>("/domain/keywords", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
       domain: options.domain,
       source: options.source ?? "us",
@@ -87,6 +91,7 @@ export type DomainPagesOptions = {
   source?: string;
   limit?: number;
   offset?: number;
+  noRetry?: boolean;
 };
 
 export async function getDomainPages(
@@ -95,6 +100,7 @@ export async function getDomainPages(
 ): Promise<{ items: SeRankingDomainPageItem[]; totalCount: number | null }> {
   const raw = await client.request<unknown>("/domain/pages", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
       domain: options.domain,
       source: options.source ?? "us",
@@ -124,6 +130,7 @@ export type DomainCompetitorsOptions = {
   limit?: number;
   offset?: number;
   type?: "organic" | "adv";
+  noRetry?: boolean;
 };
 
 export async function getDomainCompetitors(
@@ -135,6 +142,7 @@ export async function getDomainCompetitors(
 }> {
   const raw = await client.request<unknown>("/domain/competitors", {
     method: "GET",
+    noRetry: options.noRetry ?? true,
     params: {
       domain: options.domain,
       source: options.source ?? "us",

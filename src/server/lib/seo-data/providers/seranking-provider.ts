@@ -7,6 +7,13 @@ import {
   getSimilarKeywords,
   getRelatedKeywords,
   getLongTailKeywords,
+  getQuestionKeywords,
+  getApiKeyFingerprint,
+  getKeywordResearchCreditCap,
+  estimateCreditCost,
+  getRequestCreditCap,
+  KeywordResearchBudgetRequiredError,
+  getKeywordDiscoveryMeta,
   getDomainOverview,
   getDomainKeywords,
   getDomainPages,
@@ -17,6 +24,8 @@ import {
   getBacklinkPages,
   getBacklinksHistory,
   reserveSeRankingCredits,
+  SeRankingError,
+  type BillingReconciliationStorage,
   type SeRankingOperation,
   type SeRankingClient,
 } from "@/server/lib/seranking";
@@ -28,11 +37,176 @@ import {
 } from "../errors";
 import { persistCompetitorSnapshot } from "../competitor-snapshot-repository";
 import { DomainOverviewSnapshotRepository } from "../domain-overview-snapshot-repository";
+import {
+  attachProviderDiagnostics,
+  getProviderDiagnostics,
+} from "../data-router";
 import type { SEODataProvider, SEODataRequest } from "../types";
-import type { BacklinkCall, KeywordIdeasSource } from "./dataforseo-provider";
+import type { BacklinkCall } from "./dataforseo-provider";
 import type { KeywordMetricRow } from "@/server/lib/dataforseo/keyword-metrics";
 
-export function createSerankingProvider(): SEODataProvider {
+async function getResearchRequestCap(
+  request: SEODataRequest,
+  operation: SeRankingOperation,
+  count: number,
+): Promise<number | undefined> {
+  if (!request.constraints?.keywordResearchAction) return undefined;
+  const cap = await getKeywordResearchCreditCap();
+  const requestCap = Math.min(
+    cap,
+    request.seRankingResearchCredits ?? cap,
+    await getRequestCreditCap(),
+  );
+  if (requestCap <= 0 || estimateCreditCost(operation, count) > requestCap) {
+    throw new KeywordResearchBudgetRequiredError();
+  }
+  return requestCap;
+}
+
+async function settleReservationOnFailure(params: {
+  error: unknown;
+  request: SEODataRequest;
+  operation: SeRankingOperation;
+  httpBilled: boolean;
+  actualUnits: number | undefined;
+  reservation: {
+    commit(actualUnits?: number): Promise<void>;
+    release(): Promise<void>;
+    markUncertain?(reason: string): Promise<void>;
+    reconcile?(verifiedUnits: number): Promise<void>;
+  };
+}): Promise<never> {
+  const { error, request, operation, httpBilled, actualUnits, reservation } =
+    params;
+  const errorObj =
+    typeof error === "object" && error !== null
+      ? (error as {
+          upstreamStatus?: unknown;
+          rawItemCount?: unknown;
+          name?: unknown;
+          message?: unknown;
+        })
+      : null;
+  const upstreamStatus =
+    typeof errorObj?.upstreamStatus === "number"
+      ? errorObj.upstreamStatus
+      : undefined;
+  const rawItemCount =
+    typeof errorObj?.rawItemCount === "number"
+      ? errorObj.rawItemCount
+      : undefined;
+  const keywordRequest =
+    request.dataType === "keyword_ideas" ||
+    request.dataType === "keyword_metrics";
+  const errorMessage =
+    typeof errorObj?.message === "string"
+      ? errorObj.message
+      : "SE Ranking upstream failure";
+  if (
+    httpBilled ||
+    (upstreamStatus !== undefined &&
+      upstreamStatus >= 200 &&
+      upstreamStatus < 300)
+  ) {
+    await reservation.commit(
+      actualUnits ??
+        (rawItemCount !== undefined
+          ? estimateCreditCost(operation, rawItemCount)
+          : undefined),
+    );
+  } else if (
+    keywordRequest &&
+    (upstreamStatus === undefined || upstreamStatus === 504)
+  ) {
+    await reservation.commit();
+  } else if (
+    upstreamStatus === undefined ||
+    upstreamStatus === 504 ||
+    upstreamStatus >= 500
+  ) {
+    await (reservation.markUncertain
+      ? reservation.markUncertain(errorMessage)
+      : reservation.commit());
+  } else if (reservation.reconcile) {
+    await reservation.reconcile(0);
+  } else {
+    await reservation.release();
+  }
+  if (errorObj?.name === "SeRankingAuthError") {
+    throw new AuthenticationError(
+      "seranking",
+      typeof errorObj.message === "string"
+        ? errorObj.message
+        : "Authentication failed",
+    );
+  }
+  if (errorObj?.name === "SeRankingRateLimitError") {
+    throw new RateLimitError(
+      "seranking",
+      typeof errorObj.message === "string"
+        ? errorObj.message
+        : "Rate limit exceeded",
+    );
+  }
+  throw error;
+}
+
+function assertSupportedSeRankingRequest(request: SEODataRequest): void {
+  switch (request.dataType) {
+    case "keyword_ideas":
+      if (!request.keyword || request.keyword.trim().length === 0) {
+        throw new SeRankingError(
+          "SE Ranking keyword_ideas requires a non-empty keyword before reservation or dispatch.",
+        );
+      }
+      return;
+    case "keyword_metrics": {
+      const keywords = (
+        request.keywords ?? (request.keyword ? [request.keyword] : [])
+      ).filter((kw) => kw.trim().length > 0);
+      if (keywords.length === 0) {
+        throw new SeRankingError(
+          "SE Ranking keyword_metrics requires at least one non-empty keyword before reservation or dispatch.",
+        );
+      }
+      return;
+    }
+    case "domain_overview":
+    case "domain_keywords":
+    case "domain_pages":
+    case "backlinks":
+    case "competitive_metrics":
+      if (!request.domain || request.domain.trim().length === 0) {
+        throw new SeRankingError(
+          `SE Ranking ${request.dataType} requires a non-empty domain before reservation or dispatch.`,
+        );
+      }
+      return;
+    case "competitors": {
+      const hasDomain = Boolean(
+        request.domain && request.domain.trim().length > 0,
+      );
+      const hasKeywords = Boolean(
+        (request.keywords &&
+          request.keywords.some((kw) => kw.trim().length > 0)) ||
+        (request.keyword && request.keyword.trim().length > 0),
+      );
+      if (!hasDomain && !hasKeywords) {
+        throw new SeRankingError(
+          "SE Ranking competitors requires a domain or keyword before reservation or dispatch.",
+        );
+      }
+      return;
+    }
+    default:
+      throw new ProviderUnsupportedError("seranking", request.dataType);
+  }
+}
+
+export function createSerankingProvider(options?: {
+  /** Optional durable billing storage seam; defaults to the feature-detected R2 CAS binding. */
+  storage?: BillingReconciliationStorage;
+}): SEODataProvider {
   return {
     name: "seranking",
 
@@ -68,6 +242,10 @@ export function createSerankingProvider(): SEODataProvider {
     },
 
     async get(request: SEODataRequest): Promise<unknown> {
+      assertSupportedSeRankingRequest(request);
+      const operation = mapRequestToSeRankingOperation(request);
+      const count = mapRequestToCount(request);
+      const requestCap = await getResearchRequestCap(request, operation, count);
       const organizationId = request.billingCustomer.organizationId;
       const projectId =
         typeof request.constraints?.projectId === "string"
@@ -103,32 +281,37 @@ export function createSerankingProvider(): SEODataProvider {
         locationCode: request.locationCode,
       });
 
-      const operation = mapRequestToSeRankingOperation(request);
-      const count = mapRequestToCount(request);
+      const credentialFingerprint = await getApiKeyFingerprint(config.apiKey);
       const reservation = await reserveSeRankingCredits({
         organizationId,
         operation,
         count,
         client,
+        accountKey: credentialFingerprint,
+        credentialFingerprint,
+        customRequestCap: requestCap,
+        ...(options?.storage ? { storage: options.storage } : {}),
       });
 
       let httpBilled = false;
       let actualUnits: number | undefined;
 
       try {
+        // Mark the hold as dispatched BEFORE invoking the upstream endpoint:
+        // a crash between dispatch and settlement must never release this budget.
+        await reservation.markDispatched?.({ endpoint: request.dataType });
         let result: unknown;
         switch (request.dataType) {
           case "keyword_ideas": {
             result = await routeKeywordIdeas(client, request, source);
-            const returnedCount = Array.isArray(result) ? result.length : 0;
-            actualUnits = returnedCount * 10;
+            const rawCount = getProviderDiagnostics(result)?.rawItemCount;
+            actualUnits = estimateCreditCost(operation, rawCount ?? count);
             httpBilled = true;
             break;
           }
           case "keyword_metrics": {
             result = await routeKeywordMetrics(client, request, source);
-            const returnedCount = Array.isArray(result) ? result.length : count;
-            actualUnits = Math.max(1, returnedCount);
+            actualUnits = estimateCreditCost(operation);
             httpBilled = true;
             break;
           }
@@ -164,52 +347,14 @@ export function createSerankingProvider(): SEODataProvider {
         await reservation.commit(actualUnits);
         return result;
       } catch (error) {
-        const errorObj =
-          typeof error === "object" && error !== null
-            ? (error as {
-                upstreamStatus?: unknown;
-                rawItemCount?: unknown;
-                name?: unknown;
-                message?: unknown;
-              })
-            : null;
-        const upstreamStatus =
-          typeof errorObj?.upstreamStatus === "number"
-            ? errorObj.upstreamStatus
-            : undefined;
-        const rawItemCount =
-          typeof errorObj?.rawItemCount === "number"
-            ? errorObj.rawItemCount
-            : undefined;
-        if (httpBilled || upstreamStatus === 200) {
-          const reconciledUnits =
-            actualUnits ??
-            (rawItemCount !== undefined
-              ? request.dataType === "keyword_ideas"
-                ? rawItemCount * 10
-                : Math.max(1, rawItemCount)
-              : undefined);
-          await reservation.commit(reconciledUnits);
-        } else {
-          await reservation.release();
-        }
-        if (errorObj?.name === "SeRankingAuthError") {
-          throw new AuthenticationError(
-            "seranking",
-            typeof errorObj.message === "string"
-              ? errorObj.message
-              : "Authentication failed",
-          );
-        }
-        if (errorObj?.name === "SeRankingRateLimitError") {
-          throw new RateLimitError(
-            "seranking",
-            typeof errorObj.message === "string"
-              ? errorObj.message
-              : "Rate limit exceeded",
-          );
-        }
-        throw error;
+        await settleReservationOnFailure({
+          error,
+          request,
+          operation,
+          httpBilled,
+          actualUnits,
+          reservation,
+        });
       }
     },
   };
@@ -220,7 +365,10 @@ function mapRequestToSeRankingOperation(
 ): SeRankingOperation {
   switch (request.dataType) {
     case "keyword_ideas":
-      return "keyword_ideas";
+      return request.constraints?.source === "longtail" ||
+        request.constraints?.source === "google_ads"
+        ? "keyword_longtail"
+        : "keyword_ideas";
     case "keyword_metrics":
       return "keyword_metrics";
     case "domain_overview":
@@ -252,8 +400,10 @@ function mapRequestToCount(request: SEODataRequest): number {
     return Math.max(1, kws.length);
   }
   if (request.dataType === "keyword_ideas") {
-    const limit = (request.constraints?.limit as number | undefined) ?? 100;
-    return Math.min(limit, 200);
+    const limit = request.constraints?.limit;
+    return typeof limit === "number" && Number.isSafeInteger(limit)
+      ? Math.max(1, Math.min(limit, 200))
+      : 100;
   }
   return 1;
 }
@@ -265,24 +415,30 @@ async function routeKeywordIdeas(
 ): Promise<unknown> {
   const keyword = request.keyword!;
   const c = request.constraints ?? {};
-  const ideaSource = (c.source as KeywordIdeasSource | undefined) ?? "ideas";
-  const limit = (c.limit as number | undefined) ?? 100;
+  const ideaSource = typeof c.source === "string" ? c.source : "ideas";
+  const limit = mapRequestToCount(request);
 
   let rawItems;
+  let endpoint: string;
   if (ideaSource === "related") {
+    endpoint = "/v1/keywords/related";
     rawItems = await getRelatedKeywords(client, { keyword, source, limit });
-  } else if (ideaSource === "suggestions") {
-    rawItems = await getSimilarKeywords(client, { keyword, source, limit });
-  } else if (ideaSource === "google_ads") {
-    // SE Ranking long-tail / similar
+  } else if (ideaSource === "questions") {
+    endpoint = "/v1/keywords/questions";
+    rawItems = await getQuestionKeywords(client, { keyword, source, limit });
+  } else if (ideaSource === "longtail" || ideaSource === "google_ads") {
+    endpoint = "/v1/keywords/longtail";
     rawItems = await getLongTailKeywords(client, { keyword, source, limit });
   } else {
     // Default "ideas": combine similar and related or similar
+    endpoint = "/v1/keywords/similar";
     rawItems = await getSimilarKeywords(client, { keyword, source, limit });
   }
 
+  const discoveryMeta = getKeywordDiscoveryMeta(rawItems);
+
   // Normalize into LabsKeywordDataItem shape so existing downstream consumers and mappers work seamlessly
-  return rawItems.map((item) => {
+  const mapped = rawItems.map((item) => {
     const dataItem = {
       keyword: item.keyword,
       keyword_info: {
@@ -310,6 +466,30 @@ async function routeKeywordIdeas(
       keyword_data: dataItem,
     };
   });
+
+  const diagnostics = {
+    endpoint: discoveryMeta?.endpoint ?? endpoint,
+    upstreamTotal: discoveryMeta?.upstreamTotal ?? null,
+    rawItemCount: discoveryMeta?.rawItemCount ?? rawItems.length,
+    parsedItemCount: discoveryMeta?.parsedItemCount ?? rawItems.length,
+  };
+  attachProviderDiagnostics(mapped, diagnostics);
+
+  console.info(
+    "[seranking] routeKeywordIdeas-diagnostics:",
+    JSON.stringify({
+      ...diagnostics,
+      ideaSource,
+      source,
+      keyword,
+      limit,
+      mappedRowCount: mapped.length,
+      servingProvider: "seranking",
+      fromCache: false,
+    }),
+  );
+
+  return mapped;
 }
 
 async function routeKeywordMetrics(
@@ -326,37 +506,42 @@ async function routeKeywordMetrics(
     source,
   });
 
-  return items.map((item) => {
-    const monthlySearches = (item.history_trend ?? []).map((t) => {
-      const [year, month] = t.date.split("-").map(Number);
+  return items
+    .filter((item) => item.is_data_found !== false)
+    .map((item) => {
+      const monthlySearches = (item.history_trend ?? []).map((t) => {
+        const [year, month] = t.date.split("-").map(Number);
+        return {
+          year: year || 0,
+          month: month || 0,
+          searchVolume: t.volume,
+        };
+      });
+
+      const comp = item.competition;
+      const compLevel =
+        comp != null
+          ? comp >= 0.66
+            ? "HIGH"
+            : comp >= 0.33
+              ? "MEDIUM"
+              : "LOW"
+          : null;
+
       return {
-        year: year || 0,
-        month: month || 0,
-        searchVolume: t.volume,
+        keyword: item.keyword,
+        searchVolume: item.volume,
+        cpc: item.cpc,
+        competition: comp,
+        competitionLevel: compLevel,
+        keywordDifficulty: item.difficulty,
+        intent: item.intent,
+        providerIntents: item.providerIntents,
+        monthlySearches: monthlySearches.filter(
+          ({ year, month }) => year > 0 && month >= 1 && month <= 12,
+        ),
       };
     });
-
-    const comp = item.competition;
-    const compLevel =
-      comp != null
-        ? comp >= 0.66
-          ? "HIGH"
-          : comp >= 0.33
-            ? "MEDIUM"
-            : "LOW"
-        : null;
-
-    return {
-      keyword: item.keyword,
-      searchVolume: item.volume,
-      cpc: item.cpc,
-      competition: comp,
-      competitionLevel: compLevel,
-      keywordDifficulty: item.difficulty,
-      intent: item.intent,
-      monthlySearches,
-    };
-  });
 }
 
 async function routeDomainOverview(
@@ -536,7 +721,12 @@ async function routeBacklinks(
   client: SeRankingClient,
   request: SEODataRequest,
 ): Promise<unknown> {
-  const domain = request.domain!;
+  const domain = request.domain?.trim();
+  if (!domain) {
+    throw new SeRankingError(
+      `SE Ranking ${request.dataType} requires a non-empty domain before upstream HTTP dispatch.`,
+    );
+  }
   const mode =
     (request.constraints?.backlinkCall as BacklinkCall | undefined) ??
     "summary";

@@ -1,0 +1,140 @@
+/**
+ * Synthetic-only Native KD fixtures for automated tests.
+ * Zero live proprietary provider payloads and zero frozen Stage A rows.
+ */
+import type { NativeKdRetainedRecord } from "./native-kd-governance";
+
+export function makeSyntheticRetainedNativeKdRecord(
+  overrides?: Partial<NativeKdRetainedRecord>,
+): NativeKdRetainedRecord {
+  const collectedAt = overrides?.collectedAt ?? "2026-12-09T00:00:00.000Z";
+  const expiresAt = overrides?.expiresAt ?? "2099-01-01T00:00:00.000Z";
+  return {
+    schemaVersion: "native_kd_retained_v1",
+    keyword: "synthetic sports surface installation",
+    normalizedScopeKey: "2818:en:synthetic sports surface installation",
+    organizationId: "org-synthetic",
+    projectId: "proj-synthetic",
+    countryCode: "EG",
+    locationCode: 2818,
+    languageCode: "en",
+    declaredIntent: "commercial",
+    deviceProvenance: "default_unverified_no_device_param",
+    modelVersion: "native_serp_competition_v2",
+    providerProvenance: "serper_organic_and_public_html",
+    authorityMode: "serp_only",
+    collectedAt,
+    providerDatasetReleaseDate: null,
+    expiresAt,
+    retentionPolicyId: "bounded_local_7d",
+    permittedUses: [
+      "internal_operator_display",
+      "internal_project_comparison",
+      "manual_refresh_reuse",
+    ],
+    externalAiTransmissionEligible: false,
+    validationStatus: "validation_pending_human_review",
+    isValidatedKd: false,
+    experimentalScore: 54.25,
+    abstained: false,
+    abstentionReason: null,
+    evidenceConfidence01: 0.78,
+    evidenceCompleteness01: 0.85,
+    confidenceExplanation:
+      "Confidence measures evidence completeness (SERP rows + fetched page structure + intent coverage), NOT prediction accuracy.",
+    rankWeightedSerpCoverage01: 0.92,
+    rankWeightedPageCoverage01: 0.8,
+    organicResultCount: 8,
+    pageStructureParsedCount: 7,
+    serpClickOpportunityPressure: {
+      status: "unverified",
+      score0To100: 0,
+      featureStates: {
+        ads: "unverified",
+        aiOverview: "not_returned",
+        localPack: "unsupported",
+        shopping: "unverified",
+        featuredSnippet: "not_returned",
+        knowledgeGraph: "unverified",
+      },
+    },
+    contributions: [
+      {
+        feature: "titleH1Relevance01",
+        normalized01: 0.62,
+        baseWeight: 0.26,
+        effectiveWeight: 0.26,
+        weightedPoints: 16.12,
+        provenanceNote: "Synthetic fixture contribution",
+      },
+      {
+        feature: "intentSatisfaction01",
+        normalized01: 0.7,
+        baseWeight: 0.2,
+        effectiveWeight: 0.2,
+        weightedPoints: 14,
+        provenanceNote: "Synthetic fixture contribution",
+      },
+      {
+        feature: "pageSpecificityStructure01",
+        normalized01: 0.55,
+        baseWeight: 0.22,
+        effectiveWeight: 0.22,
+        weightedPoints: 12.1,
+        provenanceNote: "Synthetic fixture contribution",
+      },
+      {
+        feature: "topSlotCompetitionIntensity01",
+        normalized01: 0.48,
+        baseWeight: 0.2,
+        effectiveWeight: 0.2,
+        weightedPoints: 9.6,
+        provenanceNote: "Synthetic fixture contribution",
+      },
+      {
+        feature: "serpDomainConcentration01",
+        normalized01: 0.2025,
+        baseWeight: 0.12,
+        effectiveWeight: 0.12,
+        weightedPoints: 2.43,
+        provenanceNote: "Synthetic fixture contribution",
+      },
+    ],
+    competitorBreakdown: [
+      {
+        rank: 1,
+        domain: "synthetic-a.example",
+        title: "Synthetic Sports Surface Installation Guide",
+        inferredIntent: "commercial",
+        pageStructureStatus: "ok",
+        wordCount: 920,
+        h1Matched: true,
+        oprScore: null,
+        oprScope: "unavailable",
+        oprGlobalRank: null,
+      },
+      {
+        rank: 2,
+        domain: "synthetic-b.example",
+        title: "Regional Turf Installation Services",
+        inferredIntent: "commercial",
+        pageStructureStatus: "ok",
+        wordCount: 740,
+        h1Matched: true,
+        oprScore: null,
+        oprScope: "unavailable",
+        oprGlobalRank: null,
+      },
+    ],
+    missingEvidenceDiagnostics: [],
+    rawHtmlArchived: false,
+    rawProviderPayloadArchived: false,
+    revokedAt: null,
+    engineCState: {
+      status: "inactive_blocked",
+      activationAllowed: false,
+      numericKd: null,
+    },
+    ...overrides,
+  };
+}

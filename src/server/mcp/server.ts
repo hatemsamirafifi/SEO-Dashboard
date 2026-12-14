@@ -21,6 +21,11 @@ import {
 } from "@/server/mcp/tools/dataforseo-research-tools";
 import { researchKeywordsTool } from "@/server/mcp/tools/research-keywords";
 import { saveKeywordsTool } from "@/server/mcp/tools/save-keywords";
+import { getKeywordGapTool } from "@/server/mcp/tools/get-keyword-gap";
+import { getMangoolsCachedIntelligenceTool } from "@/server/mcp/tools/get-mangools-cached-intelligence";
+import { getSerperCachedKeywordsTool } from "@/server/mcp/tools/get-serper-cached-keywords";
+import { getKgrCachedIntelligenceTool } from "@/server/mcp/tools/get-kgr-cached-intelligence";
+import { getOpenPageRankIntelligenceTool } from "@/server/mcp/tools/get-open-page-rank-intelligence";
 import {
   getSearchConsolePerformanceTool,
   inspectUrlsTool,
@@ -115,6 +120,15 @@ export function registerOpenSeoMcpTools(server: McpServer) {
       saveKeywordsTool.name,
       saveKeywordsTool.config.outputSchema,
       saveKeywordsTool.handler,
+    ),
+  );
+  server.registerTool(
+    getKeywordGapTool.name,
+    getKeywordGapTool.config,
+    instrumentMcpToolHandler(
+      getKeywordGapTool.name,
+      getKeywordGapTool.config.outputSchema,
+      getKeywordGapTool.handler,
     ),
   );
   server.registerTool(
@@ -388,6 +402,42 @@ export function registerOpenSeoMcpTools(server: McpServer) {
       getGoogleAdsOverviewTool.name,
       getGoogleAdsOverviewTool.config.outputSchema,
       getGoogleAdsOverviewTool.handler,
+    ),
+  );
+  server.registerTool(
+    getMangoolsCachedIntelligenceTool.name,
+    getMangoolsCachedIntelligenceTool.config,
+    instrumentMcpToolHandler(
+      getMangoolsCachedIntelligenceTool.name,
+      getMangoolsCachedIntelligenceTool.config.outputSchema,
+      getMangoolsCachedIntelligenceTool.handler,
+    ),
+  );
+  server.registerTool(
+    getSerperCachedKeywordsTool.name,
+    getSerperCachedKeywordsTool.config,
+    instrumentMcpToolHandler(
+      getSerperCachedKeywordsTool.name,
+      getSerperCachedKeywordsTool.config.outputSchema,
+      getSerperCachedKeywordsTool.handler,
+    ),
+  );
+  server.registerTool(
+    getKgrCachedIntelligenceTool.name,
+    getKgrCachedIntelligenceTool.config,
+    instrumentMcpToolHandler(
+      getKgrCachedIntelligenceTool.name,
+      getKgrCachedIntelligenceTool.config.outputSchema,
+      getKgrCachedIntelligenceTool.handler,
+    ),
+  );
+  server.registerTool(
+    getOpenPageRankIntelligenceTool.name,
+    getOpenPageRankIntelligenceTool.config,
+    instrumentMcpToolHandler(
+      getOpenPageRankIntelligenceTool.name,
+      getOpenPageRankIntelligenceTool.config.outputSchema,
+      getOpenPageRankIntelligenceTool.handler,
     ),
   );
 }

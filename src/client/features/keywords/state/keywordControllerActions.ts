@@ -19,9 +19,63 @@ export const KEYWORD_RESEARCH_HEADERS = [
   "Competition",
   "Score",
   "Intent",
+  "Sources",
+  "CPC currency",
+  "Original CPC",
+  "Original currency",
+  "Display currency",
+  "Exchange rate",
+  "FX source",
+  "Conversion status",
+  "KGR",
+  "KGR Classification",
+  "KGR Status",
+  "Allintitle Count",
+  "Count Provider",
+  "Count Observed At",
+  "Volume Provider",
+  "Volume Observed At",
+  "KGR Confidence",
+  "KGR Outbound Query",
 ];
 
+function extractKgrExportCells(row: KeywordResearchRow): CsvValue[] {
+  const kgr = row.kgr ?? null;
+  // Unrounded finite ratio only; an unavailable KGR stays "" (never 0) while
+  // an explicit verified 0 (0 allintitle / positive volume) emits 0.
+  const kgrValue = kgr?.kgr != null && Number.isFinite(kgr.kgr) ? kgr.kgr : "";
+  const allintitleValue =
+    kgr?.allintitleCount != null && Number.isFinite(kgr.allintitleCount)
+      ? kgr.allintitleCount
+      : "";
+  return [
+    kgrValue,
+    kgr?.classification ?? "",
+    kgr?.status ?? "",
+    allintitleValue,
+    kgr?.countProvenance?.provider ?? "",
+    kgr?.countProvenance?.observedAt ?? "",
+    kgr?.volumeProvenance?.source ?? row.attribution?.[0]?.source ?? "",
+    kgr?.volumeProvenance?.observedAt ?? row.attribution?.[0]?.observedAt ?? "",
+    kgr?.confidence ?? "",
+    kgr?.countProvenance?.outboundQuery ?? "",
+  ];
+}
+
 export function keywordResearchExportRow(row: KeywordResearchRow): CsvValue[] {
+  const conversion = row.currencyConversion;
+  const cpcProvenance = conversion?.metrics.averageCpc ?? null;
+  // Original = the planner's provider-side amount. Backward compatible: the
+  // 14 legacy/currency columns keep their positions, the 10 KGR provenance
+  // columns are appended and stay empty for rows without KGR data.
+  const originalCpc = row.averageCpcOriginal ?? "";
+  const originalCurrency = row.sourceCurrencyCode ?? row.cpcCurrencyCode ?? "";
+  const displayCurrency = row.displayCurrencyCode ?? "";
+  const exchangeRate = cpcProvenance?.exchangeRate ?? "";
+  const fxSource = cpcProvenance?.exchangeRateSource ?? "";
+  const conversionStatus =
+    cpcProvenance?.conversionStatus ??
+    (originalCpc !== "" ? "unavailable" : "");
   return [
     row.keyword,
     row.searchVolume ?? "",
@@ -29,6 +83,15 @@ export function keywordResearchExportRow(row: KeywordResearchRow): CsvValue[] {
     row.competition ?? "",
     row.keywordDifficulty ?? "",
     row.intent,
+    row.attribution?.map(({ source }) => source).join(", ") ?? "",
+    row.cpcCurrencyCode ?? "",
+    originalCpc,
+    originalCurrency,
+    displayCurrency,
+    exchangeRate,
+    fxSource,
+    conversionStatus,
+    ...extractKgrExportCells(row),
   ];
 }
 
@@ -110,7 +173,11 @@ export function useSaveAndExportActions(params: SaveExportActionParams) {
 
   const confirmSave = () => {
     const metrics = rows
-      .filter((row) => selectedRows.has(row.keyword))
+      .filter(
+        (row) =>
+          selectedRows.has(row.keyword) &&
+          (!row.attribution || row.attribution[0]?.source === "seranking"),
+      )
       .map((row) => ({
         keyword: row.keyword,
         searchVolume: row.searchVolume,

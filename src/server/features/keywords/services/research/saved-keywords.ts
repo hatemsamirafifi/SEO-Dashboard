@@ -1,3 +1,4 @@
+/* eslint-disable eslint/max-lines */
 import { KeywordResearchRepository } from "@/server/features/keywords/repositories/KeywordResearchRepository";
 import { jsonCodec } from "@/shared/json";
 import type {
@@ -22,6 +23,7 @@ import {
 } from "@/server/features/google-ads/repositories/GoogleAdsPlannerKeywordRepository";
 import { GOOGLE_ADS_PLANNER_CACHE_CONTRACT } from "@/server/lib/seo-data/providers/google-ads-planner-access";
 import { GOOGLE_ADS_DEFAULT_PLANNER_NETWORK } from "@/server/lib/googleAdsPlanner";
+import { annotateSavedRowsWithKgr, sortSavedRowsByKgr } from "./kgr-saved";
 import { normalizeKeyword } from "./helpers";
 import { z } from "zod";
 
@@ -125,6 +127,7 @@ export async function getSavedKeywords(
   totalCount: number;
   tags: SavedKeywordTagSummary[];
 }> {
+  const sortByKgr = input.sort === "kgr";
   const result = await KeywordResearchRepository.listSavedKeywordsByProject({
     projectId: input.projectId,
     search: input.search,
@@ -138,21 +141,34 @@ export async function getSavedKeywords(
     maxDifficulty: input.maxDifficulty,
     tagIds: input.tagIds,
     tagNames: input.tagNames,
-    page: input.page,
-    pageSize: input.pageSize,
-    sort: input.sort,
+    page: sortByKgr ? undefined : input.page,
+    pageSize: sortByKgr ? undefined : input.pageSize,
+    sort: sortByKgr ? "createdAt" : input.sort,
     order: input.order,
   });
 
   const mappedRows = mapSavedKeywordRows(result.rows);
-  const annotatedRows = await annotateRowsWithGoogleAdsPlanner(
+  const plannerAnnotatedRows = await annotateRowsWithGoogleAdsPlanner(
     input.projectId,
     context?.organizationId,
     mappedRows,
   );
+  const annotatedRows = await annotateSavedRowsWithKgr(
+    input.projectId,
+    plannerAnnotatedRows,
+    { organizationId: context?.organizationId ?? null },
+  );
+  const orderedRows = sortByKgr
+    ? sortSavedRowsByKgr(annotatedRows, input.order ?? "asc")
+    : annotatedRows;
+  const page = input.page ?? 1;
+  const pageSize = input.pageSize ?? 50;
+  const pagedRows = sortByKgr
+    ? orderedRows.slice((page - 1) * pageSize, page * pageSize)
+    : orderedRows;
 
   return {
-    rows: annotatedRows,
+    rows: pagedRows,
     totalCount: result.totalCount,
     tags: mapSavedKeywordTags(result.tags),
   };
@@ -162,6 +178,7 @@ export async function exportSavedKeywords(
   input: ExportSavedKeywordsInput,
   context?: SavedKeywordsServingContext,
 ): Promise<{ rows: SavedKeywordRow[] }> {
+  const sortByKgr = input.sort === "kgr";
   const result = await KeywordResearchRepository.listSavedKeywordsByProject({
     projectId: input.projectId,
     search: input.search,
@@ -175,17 +192,26 @@ export async function exportSavedKeywords(
     maxDifficulty: input.maxDifficulty,
     tagIds: input.tagIds,
     tagNames: input.tagNames,
-    sort: input.sort,
+    sort: sortByKgr ? "createdAt" : input.sort,
     order: input.order,
   });
 
-  const annotatedRows = await annotateRowsWithGoogleAdsPlanner(
+  const plannerAnnotatedRows = await annotateRowsWithGoogleAdsPlanner(
     input.projectId,
     context?.organizationId,
     mapSavedKeywordRows(result.rows),
   );
+  const annotatedRows = await annotateSavedRowsWithKgr(
+    input.projectId,
+    plannerAnnotatedRows,
+    { organizationId: context?.organizationId ?? null },
+  );
 
-  return { rows: annotatedRows };
+  return {
+    rows: sortByKgr
+      ? sortSavedRowsByKgr(annotatedRows, input.order ?? "asc")
+      : annotatedRows,
+  };
 }
 
 export async function updateSavedKeywordTags(

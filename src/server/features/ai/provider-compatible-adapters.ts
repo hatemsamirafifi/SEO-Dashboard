@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { z } from "zod";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { wrapWithOutboundGovernance } from "./outbound-governance";
 import type { AiModel, AiProvider, AiProviderId } from "./providers";
 import {
   cachedModels,
@@ -30,6 +31,7 @@ type OpenAiCompatibleConfig = {
   defaultModelId: string;
   /** Whether a missing API key is acceptable (local gateways often need none). */
   keyOptional: boolean;
+  includeUsage?: boolean;
 };
 
 type WarmableAdapter = { baseUrlCache: string | null };
@@ -210,11 +212,14 @@ function createOpenAiCompatibleAdapter(
             : "The provider Base URL is not configured.",
         );
       }
-      return createOpenAICompatible({
-        name: config.sdkName,
-        baseURL: base,
-        apiKey: apiKey || undefined,
-      }).chatModel(modelId);
+      return wrapWithOutboundGovernance(
+        createOpenAICompatible({
+          name: config.sdkName,
+          baseURL: base,
+          apiKey: apiKey || undefined,
+          ...(config.includeUsage ? { includeUsage: true } : {}),
+        }).chatModel(modelId),
+      );
     },
     estimateCostUsd() {
       return 0;
@@ -240,6 +245,7 @@ export const ollamaCloudProvider = createOpenAiCompatibleAdapter({
   id: "ollama_cloud",
   displayName: "Ollama Cloud",
   sdkName: "ollama-cloud",
+  includeUsage: true,
   envApiKey: "OLLAMA_API_KEY",
   envModel: "OLLAMA_CLOUD_MODEL",
   envBaseUrl: "OLLAMA_CLOUD_BASE_URL",

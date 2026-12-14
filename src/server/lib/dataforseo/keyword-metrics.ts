@@ -26,6 +26,7 @@ export type KeywordMetricRow = {
   competitionLevel: string | null;
   keywordDifficulty: number | null;
   intent: string | null;
+  providerIntents?: string[];
   monthlySearches: MonthlySearch[];
 };
 

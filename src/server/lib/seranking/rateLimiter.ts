@@ -1,30 +1,166 @@
 import { SeRankingError } from "./errors";
+import {
+  extractSanitizedRateLimitHeaders,
+  nowMonotonicMs,
+  parseRetryAfterMs,
+  resolveEffectiveRps,
+  SERANKING_PLAN_MAX_RPS,
+  type RateLimiterCoordinator,
+  type RateLimiterLease,
+  type RateLimiterOptions,
+  type RateLimiterReleaseInfo,
+  type SeRankingAccountPlanClass,
+} from "./rate-limit-policy";
+import {
+  CloudflareDoRateLimiterCoordinator,
+  SeRankingRateLimiter,
+} from "./rate-limiter-do";
 
-export type RateLimiterOptions = {
-  rps?: number;
-  timeoutMs?: number;
-  signal?: AbortSignal;
+export {
+  CloudflareDoRateLimiterCoordinator,
+  extractSanitizedRateLimitHeaders,
+  nowMonotonicMs,
+  parseRetryAfterMs,
+  resolveEffectiveRps,
+  SERANKING_PLAN_MAX_RPS,
+  SeRankingRateLimiter,
+  type RateLimiterCoordinator,
+  type RateLimiterLease,
+  type RateLimiterOptions,
+  type RateLimiterReleaseInfo,
+  type SeRankingAccountPlanClass,
 };
-
-export interface RateLimiterCoordinator {
-  acquire(keyFingerprint: string, options?: RateLimiterOptions): Promise<void>;
-  getQueueLength?(keyFingerprint: string): number;
-  reset?(keyFingerprint?: string): void;
-}
 
 export async function getApiKeyFingerprint(apiKey: string): Promise<string> {
   const payload = new TextEncoder().encode(apiKey.trim());
   const digest = await crypto.subtle.digest("SHA-256", payload);
   return Array.from(new Uint8Array(digest))
-    .slice(0, 16)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
 
+type TurnWaiter = {
+  resolve: () => void;
+  reject: (err: Error) => void;
+  settled: boolean;
+};
+
 type KeyLimiterState = {
   nextAllowedTime: number;
   queueLength: number;
+  planClass: SeRankingAccountPlanClass;
+  nextAllowedMonotonicMs: number;
+  retryAfterUntilMonotonicMs: number;
+  inFlight: boolean;
+  waiters: TurnWaiter[];
 };
+
+function createEmptyKeyState(): KeyLimiterState {
+  return {
+    nextAllowedTime: 0,
+    queueLength: 0,
+    planClass: "unknown",
+    nextAllowedMonotonicMs: 0,
+    retryAfterUntilMonotonicMs: 0,
+    inFlight: false,
+    waiters: [],
+  };
+}
+
+function waitDelayWithAbort(
+  delayMs: number,
+  record: KeyLimiterState,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (delayMs <= 0) return Promise.resolve();
+  record.queueLength += 1;
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      record.queueLength = Math.max(0, record.queueLength - 1);
+      reject(
+        new SeRankingError(
+          "Request aborted while waiting in rate limit queue",
+          499,
+        ),
+      );
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", onAbort);
+      record.queueLength = Math.max(0, record.queueLength - 1);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function waitForInFlightTurn(
+  record: KeyLimiterState,
+  maxQueue: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!record.inFlight) {
+    record.inFlight = true;
+    return Promise.resolve();
+  }
+  if (record.waiters.length + record.queueLength >= maxQueue) {
+    return Promise.reject(
+      new SeRankingError(
+        `Rate limit queue capacity reached (max ${maxQueue} concurrent requests). Try again later.`,
+        429,
+      ),
+    );
+  }
+  record.queueLength += 1;
+  return new Promise<void>((resolve, reject) => {
+    const waiter: TurnWaiter = {
+      settled: false,
+      resolve: () => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        signal?.removeEventListener("abort", onAbort);
+        record.queueLength = Math.max(0, record.queueLength - 1);
+        resolve();
+      },
+      reject: (err: Error) => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        signal?.removeEventListener("abort", onAbort);
+        record.queueLength = Math.max(0, record.queueLength - 1);
+        reject(err);
+      },
+    };
+    const onAbort = () => {
+      const idx = record.waiters.indexOf(waiter);
+      if (idx >= 0) record.waiters.splice(idx, 1);
+      waiter.reject(
+        new SeRankingError(
+          "Request aborted while waiting in rate limit queue",
+          499,
+        ),
+      );
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    record.waiters.push(waiter);
+  });
+}
+
+function handOffInFlightTurn(record: KeyLimiterState): void {
+  while (record.waiters.length > 0) {
+    const next = record.waiters.shift();
+    if (next && !next.settled) {
+      // Keep record.inFlight = true across direct FIFO handoff.
+      next.resolve();
+      return;
+    }
+  }
+  record.inFlight = false;
+}
 
 export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
   private readonly state = new Map<string, KeyLimiterState>();
@@ -32,6 +168,26 @@ export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
 
   constructor(maxQueue = 50) {
     this.maxQueue = maxQueue;
+  }
+
+  private getOrCreate(keyFingerprint: string): KeyLimiterState {
+    let record = this.state.get(keyFingerprint);
+    if (!record) {
+      record = createEmptyKeyState();
+      this.state.set(keyFingerprint, record);
+    }
+    return record;
+  }
+
+  setAccountPlanClass(
+    keyFingerprint: string,
+    planClass: SeRankingAccountPlanClass,
+  ): void {
+    this.getOrCreate(keyFingerprint).planClass = planClass;
+  }
+
+  getAccountPlanClass(keyFingerprint: string): SeRankingAccountPlanClass {
+    return this.state.get(keyFingerprint)?.planClass ?? "unknown";
   }
 
   getQueueLength(keyFingerprint: string): number {
@@ -56,208 +212,124 @@ export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
         499,
       );
     }
-
-    let record = this.state.get(keyFingerprint);
-    if (!record) {
-      record = { nextAllowedTime: 0, queueLength: 0 };
-      this.state.set(keyFingerprint, record);
-    }
-
+    const record = this.getOrCreate(keyFingerprint);
     const now = Date.now();
-    // If previous slot is already in the past, reset nextAllowedTime to now
     const baseTime = Math.max(now, record.nextAllowedTime);
-
-    // If wait time is > 0, it means this call will have to wait in the queue
-    const isQueued = baseTime > now;
-    if (isQueued && record.queueLength >= this.maxQueue) {
+    if (baseTime > now && record.queueLength >= this.maxQueue) {
       throw new SeRankingError(
         `Rate limit queue capacity reached (max ${this.maxQueue} concurrent requests). Try again later.`,
         429,
       );
     }
-
-    const rps = options?.rps && options.rps > 0 ? options.rps : 1;
-    const minIntervalMs = Math.round(1000 / rps);
+    const effectiveRps = resolveEffectiveRps(
+      options?.planClass ?? record.planClass,
+      options?.rps,
+    );
+    const minIntervalMs = Math.round(1000 / effectiveRps);
     const timeoutMs = options?.timeoutMs ?? 30000;
-
-    const scheduledTime = baseTime;
-    const delay = scheduledTime - now;
-
+    const delay = baseTime - now;
     if (delay > timeoutMs) {
       throw new SeRankingError(
         `SE Ranking request timed out in rate limit queue: wait time (${delay}ms) exceeds timeout (${timeoutMs}ms)`,
         504,
       );
     }
+    record.nextAllowedTime = baseTime + minIntervalMs;
+    await waitDelayWithAbort(delay, record, options?.signal);
+  }
 
-    // Reserve slot
-    record.nextAllowedTime = scheduledTime + minIntervalMs;
+  async acquireLease(
+    keyFingerprint: string,
+    options?: RateLimiterOptions,
+  ): Promise<RateLimiterLease> {
+    if (options?.signal?.aborted) {
+      throw new SeRankingError(
+        "Request aborted before acquiring rate limit slot",
+        499,
+      );
+    }
+    const record = this.getOrCreate(keyFingerprint);
+    const effectivePlan = options?.planClass ?? record.planClass;
+    const effectiveRps = resolveEffectiveRps(effectivePlan, options?.rps);
+    const rollingIntervalMs = Math.ceil(1000 / effectiveRps);
+    const timeoutMs = options?.timeoutMs ?? 30000;
+    const serialize = options?.serializeInFlight ?? true;
 
-    if (delay <= 0) {
-      return;
+    if (serialize) {
+      await waitForInFlightTurn(record, this.maxQueue, options?.signal);
     }
 
-    record.queueLength++;
-
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        if (record) record.queueLength = Math.max(0, record.queueLength - 1);
-        resolve();
-      }, delay);
-
-      if (options?.signal) {
-        options.signal.addEventListener(
-          "abort",
-          () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            if (record)
-              record.queueLength = Math.max(0, record.queueLength - 1);
-            reject(
-              new SeRankingError(
-                "Request aborted while waiting in rate limit queue",
-                499,
-              ),
-            );
-          },
-          { once: true },
+    const startMonotonic = nowMonotonicMs();
+    try {
+      if (options?.signal?.aborted) {
+        throw new SeRankingError(
+          "Request aborted before acquiring rate limit slot",
+          499,
         );
       }
-    });
+      const earliest = Math.max(
+        record.nextAllowedMonotonicMs,
+        record.retryAfterUntilMonotonicMs,
+      );
+      const delay = Math.max(0, Math.ceil(earliest - startMonotonic));
+      if (delay > timeoutMs) {
+        throw new SeRankingError(
+          `SE Ranking request timed out in rate limit queue: wait time (${delay}ms) exceeds timeout (${timeoutMs}ms)`,
+          504,
+        );
+      }
+      if (!serialize) {
+        record.nextAllowedMonotonicMs = Math.max(
+          record.nextAllowedMonotonicMs,
+          startMonotonic + delay + rollingIntervalMs,
+        );
+      }
+      await waitDelayWithAbort(delay, record, options?.signal);
+
+      const acquiredAt = nowMonotonicMs();
+      record.nextAllowedMonotonicMs = Math.max(
+        record.nextAllowedMonotonicMs,
+        acquiredAt + rollingIntervalMs,
+      );
+
+      let released = false;
+      return {
+        acquiredAtMonotonicMs: acquiredAt,
+        waitedMs: Math.max(0, acquiredAt - startMonotonic),
+        release: (info?: RateLimiterReleaseInfo) => {
+          if (released) return;
+          released = true;
+          const completedAt = nowMonotonicMs();
+          const defaultPostMs = effectiveRps <= 1 ? rollingIntervalMs : 0;
+          const postCompletionMs = Math.max(
+            0,
+            info?.minPostCompletionMs ??
+              options?.minPostCompletionMs ??
+              defaultPostMs,
+          );
+          if (typeof info?.retryAfterMs === "number" && info.retryAfterMs > 0) {
+            record.retryAfterUntilMonotonicMs = Math.max(
+              record.retryAfterUntilMonotonicMs,
+              completedAt + info.retryAfterMs,
+            );
+          }
+          record.nextAllowedMonotonicMs = Math.max(
+            record.nextAllowedMonotonicMs,
+            completedAt + postCompletionMs,
+            record.retryAfterUntilMonotonicMs,
+          );
+          if (serialize) handOffInFlightTurn(record);
+        },
+      };
+    } catch (error) {
+      if (serialize) handOffInFlightTurn(record);
+      throw error;
+    }
   }
 }
 
 // Global process-wide coordinator instance for in-memory fallback
 export const globalInMemoryRateLimiter = new InMemoryRateLimiterCoordinator(50);
-
-/**
- * Cloudflare Durable Object implementation for distributed global rate limiting
- * across multiple Workers and isolates worldwide.
- */
-export class SeRankingRateLimiter {
-  private nextAllowedTime = 0;
-  private queueCount = 0;
-  private readonly maxQueue = 50;
-
-  constructor(
-    protected ctx?: unknown,
-    protected env?: unknown,
-  ) {}
-
-  async acquire(options?: {
-    rps?: number;
-    timeoutMs?: number;
-  }): Promise<{ success: boolean; waitMs: number }> {
-    const rps = options?.rps && options.rps > 0 ? options.rps : 1;
-    const minIntervalMs = Math.round(1000 / rps);
-    const timeoutMs = options?.timeoutMs ?? 30000;
-
-    const now = Date.now();
-    const scheduledTime = Math.max(now, this.nextAllowedTime);
-    const delay = scheduledTime - now;
-
-    if (delay > 0 && this.queueCount >= this.maxQueue) {
-      throw new SeRankingError(
-        `Rate limit queue capacity reached (max ${this.maxQueue} concurrent requests). Try again later.`,
-        429,
-      );
-    }
-
-    if (delay > timeoutMs) {
-      throw new SeRankingError(
-        `SE Ranking request timed out in rate limit queue: wait time (${delay}ms) exceeds timeout (${timeoutMs}ms)`,
-        504,
-      );
-    }
-
-    this.nextAllowedTime = scheduledTime + minIntervalMs;
-
-    if (delay > 0) {
-      this.queueCount++;
-      try {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      } finally {
-        this.queueCount = Math.max(0, this.queueCount - 1);
-      }
-    }
-
-    return { success: true, waitMs: delay };
-  }
-
-  async fetch(request: Request): Promise<Response> {
-    if (request.method === "POST") {
-      try {
-        const body = (await request.json().catch(() => ({}))) as {
-          rps?: number;
-          timeoutMs?: number;
-        };
-        const result = await this.acquire(body);
-        return Response.json(result);
-      } catch (err: unknown) {
-        if (err instanceof SeRankingError) {
-          return Response.json(
-            { error: err.message, statusCode: err.statusCode },
-            { status: err.statusCode ?? 500 },
-          );
-        }
-        return Response.json({ error: String(err) }, { status: 500 });
-      }
-    }
-    return Response.json({
-      queueCount: this.queueCount,
-      nextAllowedTime: this.nextAllowedTime,
-    });
-  }
-}
-
-export class CloudflareDoRateLimiterCoordinator implements RateLimiterCoordinator {
-  // oxlint-disable-next-line typescript/no-explicit-any
-  constructor(private readonly namespace: any) {}
-
-  async acquire(
-    keyFingerprint: string,
-    options?: RateLimiterOptions,
-  ): Promise<void> {
-    const id = this.namespace.idFromName(keyFingerprint);
-    const stub = this.namespace.get(id);
-
-    // Prefer RPC method if supported directly on stub
-    if (typeof stub.acquire === "function") {
-      await stub.acquire({
-        rps: options?.rps,
-        timeoutMs: options?.timeoutMs,
-      });
-      return;
-    }
-
-    // Fallback to DO fetch
-    const response = await stub.fetch("https://rate-limiter/acquire", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        rps: options?.rps,
-        timeoutMs: options?.timeoutMs,
-      }),
-      signal: options?.signal,
-    });
-
-    if (!response.ok) {
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        statusCode?: number;
-      };
-      throw new SeRankingError(
-        data.error ?? "Rate limiter rejected request",
-        data.statusCode ?? response.status,
-      );
-    }
-  }
-}
 
 /**
  * Returns the effective rate limiter coordinator for the current execution runtime:

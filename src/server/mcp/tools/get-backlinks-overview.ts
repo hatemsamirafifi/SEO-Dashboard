@@ -14,6 +14,8 @@ import {
 } from "@/server/mcp/table";
 import { projectIdSchema } from "@/server/mcp/schemas";
 
+import { resolveMangoolsCacheScope } from "./mangools-cache-scope";
+
 const REFERRING_DOMAIN_COLUMNS: McpTableColumn<unknown>[] = [
   { header: "domain", value: (row) => readPath(row, "domain") },
   { header: "backlinks", value: (row) => readPath(row, "backlinks") },
@@ -71,24 +73,86 @@ export const getBacklinksOverviewTool = {
   handler: withMcpProjectAuth(async (args: Args, context) => {
     const lookup = { target: args.target, scope: args.scope };
     const spamOptions = { hideSpam: args.hideSpam ?? true };
-    const [overview, refDomains] = await Promise.all([
-      BacklinksService.profileOverview(lookup, context.billing),
-      BacklinksService.profileReferringDomainsPage(
-        {
-          ...lookup,
-          page: 1,
-          pageSize: 100,
-          sortField: "backlinks",
-          sortOrder: "desc",
-          filters: {},
+    const scope = await resolveMangoolsCacheScope(
+      context.auth.organizationId,
+      args.projectId,
+    );
+    const { MangoolsCacheService } =
+      await import("@/server/lib/mangools/cache");
+    const linkMiner = await MangoolsCacheService.getLinkMinerResult({
+      target: args.target,
+      scope: args.scope === "page" ? "url" : "domain",
+      ...scope,
+    });
+
+    let overview: Awaited<
+      ReturnType<typeof BacklinksService.profileOverview>
+    > | null = null;
+    let refDomains: Awaited<
+      ReturnType<typeof BacklinksService.profileReferringDomainsPage>
+    > | null = null;
+
+    try {
+      [overview, refDomains] = await Promise.all([
+        BacklinksService.profileOverview(lookup, context.billing),
+        BacklinksService.profileReferringDomainsPage(
+          {
+            ...lookup,
+            page: 1,
+            pageSize: 100,
+            sortField: "backlinks",
+            sortOrder: "desc",
+            filters: {},
+          },
+          context.billing,
+          spamOptions,
+        ),
+      ]);
+    } catch (err) {
+      if (!linkMiner.data) {
+        throw err;
+      }
+    }
+
+    if (!overview && linkMiner.data) {
+      const text = [
+        `Backlinks overview for ${linkMiner.data.target} from Mangools LinkMiner Cache (0 credits consumed):`,
+        `- total backlinks: ${linkMiner.data.totalBacklinks}`,
+        `- referring domains: ${linkMiner.data.referringDomains}`,
+        `- referring IPs: ${linkMiner.data.referringIps}`,
+        `- Citation Flow: ${linkMiner.data.citationFlow ?? "?"}`,
+        `- Trust Flow: ${linkMiner.data.trustFlow ?? "?"}`,
+        `- Dofollow ratio: ${linkMiner.data.dofollowRatio != null ? `${linkMiner.data.dofollowRatio}%` : "?"}`,
+      ].join("\n");
+
+      return mcpResponse({
+        text,
+        meta: buildProjectMeta(
+          context,
+          args.projectId,
+          `/p/${args.projectId}/backlinks`,
+          { target: args.target },
+        ),
+        structuredContent: {
+          overview: {
+            provider: "mangools",
+            fromCache: true,
+            summary: {
+              backlinks: linkMiner.data.totalBacklinks,
+              referringDomains: linkMiner.data.referringDomains,
+              referringIps: linkMiner.data.referringIps,
+            },
+          },
+          referringDomains: { rows: [] },
+          mangoolsLinkMiner: linkMiner.data,
         },
-        context.billing,
-        spamOptions,
-      ),
-    ]);
-    const topDomains = refDomains.rows ?? [];
-    const summary = overview.overview.summary;
-    const text = [
+      });
+    }
+
+    const topDomains = refDomains?.rows ?? [];
+    const summary = overview!.overview.summary;
+
+    const textLines = [
       `Backlinks profile for ${args.target} (${args.scope ?? "domain"}):`,
       `- backlinks: ${formatMetric(summary.backlinks)}`,
       `- referring domains: ${formatMetric(summary.referringDomains)}`,
@@ -98,7 +162,20 @@ export const getBacklinksOverviewTool = {
       topDomains.length === 0
         ? "No referring domains found."
         : `Referring domains (${topDomains.length}):\n${formatMcpTable(topDomains, REFERRING_DOMAIN_COLUMNS)}`,
-    ].join("\n");
+    ];
+
+    if (linkMiner.data) {
+      textLines.push(
+        "",
+        `Mangools LinkMiner (Cached):`,
+        `- Trust Flow: ${linkMiner.data.trustFlow ?? "?"}`,
+        `- Citation Flow: ${linkMiner.data.citationFlow ?? "?"}`,
+        `- Referring domains: ${linkMiner.data.referringDomains}`,
+        `- Backlinks: ${linkMiner.data.totalBacklinks}`,
+      );
+    }
+
+    const text = textLines.join("\n");
     return mcpResponse({
       text,
       meta: buildProjectMeta(
@@ -107,7 +184,11 @@ export const getBacklinksOverviewTool = {
         `/p/${args.projectId}/backlinks`,
         { target: args.target },
       ),
-      structuredContent: { overview, referringDomains: refDomains },
+      structuredContent: {
+        overview: overview!,
+        referringDomains: refDomains!,
+        mangoolsLinkMiner: linkMiner.data ?? null,
+      },
     });
   }),
 };

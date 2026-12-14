@@ -467,5 +467,88 @@ describe("SerankingProvider", () => {
 
       expect(result).toEqual([]);
     });
+
+    it("marks reservation uncertain and never releases it on ambiguous 504 or undefined failure for domain/backlinks calls", async () => {
+      const { resolveEffectiveSeRankingConfig } =
+        await import("@/server/features/settings/services/SeRankingSettingsService");
+      vi.mocked(resolveEffectiveSeRankingConfig).mockResolvedValue({
+        provider: "seranking",
+        configured: true,
+        enabled: true,
+        apiKey: "valid-key",
+        circuitBreakerEnabled: true,
+        maxRetries: 0,
+        source: "organization",
+        priority: 1,
+      });
+
+      const {
+        reserveSeRankingCredits,
+        getDomainOverview,
+        getBacklinksSummary,
+      } = await import("@/server/lib/seranking");
+
+      const markDispatchedMock = vi.fn(async () => {});
+      const markUncertainMock = vi.fn(async () => {});
+      const releaseMock = vi.fn(async () => {});
+      const commitMock = vi.fn(async () => {});
+      const reconcileMock = vi.fn(async () => {});
+
+      vi.mocked(reserveSeRankingCredits).mockResolvedValueOnce({
+        reservationId: "res-ambig-504",
+        organizationId: "org_1",
+        estimatedUnits: 100,
+        markDispatched: markDispatchedMock,
+        markUncertain: markUncertainMock,
+        release: releaseMock,
+        commit: commitMock,
+        reconcile: reconcileMock,
+      });
+      const timeoutErr = Object.assign(new Error("Gateway timeout"), {
+        upstreamStatus: 504,
+      });
+      vi.mocked(getDomainOverview).mockRejectedValueOnce(timeoutErr);
+
+      await expect(
+        provider.get({
+          dataType: "domain_overview",
+          domain: "example.com",
+          billingCustomer: testBillingCustomer,
+        }),
+      ).rejects.toThrow("Gateway timeout");
+
+      expect(markDispatchedMock).toHaveBeenCalledWith({
+        endpoint: "domain_overview",
+      });
+      expect(markUncertainMock).toHaveBeenCalledTimes(1);
+      expect(releaseMock).not.toHaveBeenCalled();
+
+      // Deterministic 4xx pre-commit error settles via reconcile(0), never release() once dispatched.
+      vi.mocked(reserveSeRankingCredits).mockResolvedValueOnce({
+        reservationId: "res-429",
+        organizationId: "org_1",
+        estimatedUnits: 100,
+        markDispatched: markDispatchedMock,
+        markUncertain: markUncertainMock,
+        release: releaseMock,
+        commit: commitMock,
+        reconcile: reconcileMock,
+      });
+      const badReqErr = Object.assign(new Error("Invalid parameter"), {
+        upstreamStatus: 400,
+      });
+      vi.mocked(getBacklinksSummary).mockRejectedValueOnce(badReqErr);
+
+      await expect(
+        provider.get({
+          dataType: "backlinks",
+          domain: "example.com",
+          billingCustomer: testBillingCustomer,
+        }),
+      ).rejects.toThrow("Invalid parameter");
+
+      expect(reconcileMock).toHaveBeenCalledWith(0);
+      expect(releaseMock).not.toHaveBeenCalled();
+    });
   });
 });

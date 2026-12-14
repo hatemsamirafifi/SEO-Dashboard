@@ -14,6 +14,7 @@ import {
   locationCodeSchema,
   projectIdSchema,
 } from "@/server/mcp/schemas";
+import { resolveMangoolsCacheScope } from "./mangools-cache-scope";
 
 const inputSchema = {
   projectId: projectIdSchema,
@@ -59,34 +60,88 @@ export const getDomainOverviewTool = {
     );
     assertLabsLocationCode(locationCode);
     assertLanguageForLocation(locationCode, languageCode);
-    const result = await DomainService.getOverview(
-      {
-        projectId: args.projectId,
-        domain: args.domain,
-        includeSubdomains: args.includeSubdomains,
-        locationCode,
-        languageCode,
-      },
-      context.billing,
+    const scope = await resolveMangoolsCacheScope(
+      context.auth.organizationId,
+      args.projectId,
     );
-    const text = [
-      `Domain: ${result.domain}`,
-      `Organic traffic: ${result.organicTraffic ?? "?"}`,
-      `Organic keywords: ${result.organicKeywords ?? "?"}`,
-      `Backlinks: ${result.backlinks ?? "?"}`,
-      `Referring domains: ${result.referringDomains ?? "?"}`,
-    ].join("\n");
+    const { MangoolsCacheService } =
+      await import("@/server/lib/mangools/cache");
+    const siteProfiler = await MangoolsCacheService.getSiteProfilerResult({
+      domain: args.domain,
+      ...scope,
+    });
+
+    let result: Awaited<ReturnType<typeof DomainService.getOverview>> | null =
+      null;
+    try {
+      result = await DomainService.getOverview(
+        {
+          projectId: args.projectId,
+          domain: args.domain,
+          includeSubdomains: args.includeSubdomains,
+          locationCode,
+          languageCode,
+        },
+        context.billing,
+      );
+    } catch (err) {
+      if (!siteProfiler.data) {
+        throw err;
+      }
+    }
+
+    const textLines = result
+      ? [
+          `Domain: ${result.domain}`,
+          `Organic traffic: ${result.organicTraffic ?? "?"}`,
+          `Organic keywords: ${result.organicKeywords ?? "?"}`,
+          `Backlinks: ${result.backlinks ?? "?"}`,
+          `Referring domains: ${result.referringDomains ?? "?"}`,
+        ]
+      : [
+          `Domain: ${siteProfiler.data!.domain} (from Mangools SiteProfiler Cache, 0 credits consumed)`,
+          `Estimated Monthly Traffic: ${siteProfiler.data!.estimatedMonthlyVisits ?? "?"}`,
+          `Backlinks: ${siteProfiler.data!.backlinksCount ?? "?"}`,
+          `Referring domains: ${siteProfiler.data!.referringDomainsCount ?? "?"}`,
+        ];
+
+    if (siteProfiler.data) {
+      textLines.push(
+        "",
+        `Mangools SiteProfiler (Cached):`,
+        `Domain Authority (DA): ${siteProfiler.data.da ?? "?"}`,
+        `Page Authority (PA): ${siteProfiler.data.pa ?? "?"}`,
+        `Trust Flow: ${siteProfiler.data.trustFlow ?? "?"}`,
+        `Citation Flow: ${siteProfiler.data.citationFlow ?? "?"}`,
+        `Referring Domains: ${siteProfiler.data.referringDomainsCount ?? "?"}`,
+        `Total Backlinks: ${siteProfiler.data.backlinksCount ?? "?"}`,
+      );
+    }
+
+    const text = textLines.join("\n");
     return mcpResponse({
       text,
       meta: buildProjectMeta(
         context,
         args.projectId,
         `/p/${args.projectId}/domain`,
-        {
-          domain: args.domain,
-        },
+        { domain: args.domain },
       ),
-      structuredContent: result,
+      structuredContent: {
+        domain: result?.domain ?? siteProfiler.data!.domain,
+        organicTraffic:
+          result?.organicTraffic ??
+          siteProfiler.data?.estimatedMonthlyVisits ??
+          null,
+        organicKeywords: result?.organicKeywords ?? null,
+        backlinks:
+          result?.backlinks ?? siteProfiler.data?.backlinksCount ?? null,
+        referringDomains:
+          result?.referringDomains ??
+          siteProfiler.data?.referringDomainsCount ??
+          null,
+        mangoolsSiteProfiler: siteProfiler.data ?? null,
+      },
     });
   }),
 };

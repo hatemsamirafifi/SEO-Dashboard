@@ -1,8 +1,58 @@
+/* eslint-disable eslint/max-lines — vendor schema surface; see SeRankingSettingsService.ts for the same repo-wide pattern on contract-wide files. */
+/* eslint-disable eslint/max-lines -- vendor response schemas kept in one pure module; file legitimately exceeds 400 code lines (same pattern as SeRankingSettingsService.ts) */
 import { z } from "zod";
+import type {
+  SeRankingExpirationDateSource,
+  SeRankingSubscription,
+  SeRankingSubscriptionExpirationEvidence,
+  SeRankingSubscriptionStatus,
+} from "./types";
+
+// Vendor numeric strings are accepted. Blank strings, booleans and invalid
+// values carry no measurement and must not become a measured zero.
+const optionalKeywordMetric = z
+  .unknown()
+  .transform((value) => {
+    const measurement =
+      typeof value === "number"
+        ? value
+        : typeof value === "string" && value.trim()
+          ? Number(value)
+          : NaN;
+    return Number.isFinite(measurement) && measurement >= 0
+      ? measurement
+      : null;
+  })
+  .optional()
+  .default(null);
+
+/**
+ * Same strict non-negative numeric rule as `optionalKeywordMetric`: a finite
+ * non-negative number or numeric string becomes a number (`0` stays `0`);
+ * `null`/undefined/blank strings/booleans/NaN/negatives become `null`.
+ */
+const optionalAuthorityMetric = optionalKeywordMetric;
+
+/** Strict non-negative integer variant (refdomain counts, `0` stays `0`). */
+const optionalNonNegativeIntMetric = z
+  .unknown()
+  .transform((value) => {
+    const measurement =
+      typeof value === "number"
+        ? value
+        : typeof value === "string" && value.trim()
+          ? Number(value)
+          : NaN;
+    return Number.isSafeInteger(measurement) && measurement >= 0
+      ? measurement
+      : null;
+  })
+  .optional()
+  .default(null);
 
 export const seRankingHistoryTrendItemSchema = z.object({
   date: z.string(),
-  volume: z.coerce.number().default(0),
+  volume: optionalKeywordMetric,
 });
 
 export const seRankingHistoryTrendSchema = z
@@ -13,119 +63,247 @@ export const seRankingHistoryTrendSchema = z
       return Object.entries(val as Record<string, unknown>).map(
         ([date, volume]) => ({
           date,
-          volume: Number(volume) || 0,
+          volume,
         }),
       );
     }
     return [];
   }, z.array(seRankingHistoryTrendItemSchema))
-  .catch([]);
+  .catch([])
+  .transform((items) =>
+    items.flatMap(({ date, volume }) =>
+      volume === null ? [] : [{ date, volume }],
+    ),
+  );
 
-export function mapSeRankingIntent(raw: unknown): string | null {
-  if (raw == null) return null;
-  const items = Array.isArray(raw) ? raw : [raw];
-  for (const item of items) {
-    if (item == null) continue;
-    let val = "";
-    if (typeof item === "object") {
-      const rec = item as Record<string, unknown>;
-      const rawVal = rec.name ?? rec.id ?? rec.value ?? "";
-      val =
-        typeof rawVal === "string" || typeof rawVal === "number"
-          ? String(rawVal).trim().toLowerCase()
-          : "";
-    } else {
-      val = String(item).trim().toLowerCase();
-    }
-    if (val === "i" || val === "1" || val.includes("inform"))
-      return "informational";
-    if (val === "c" || val === "3" || val.includes("commerc"))
-      return "commercial";
-    if (val === "t" || val === "4" || val.includes("transact"))
-      return "transactional";
-    if (val === "n" || val === "2" || val.includes("navig"))
-      return "navigational";
+function parseSeRankingIntent(item: unknown): string | null {
+  if (item == null) return null;
+  let value: unknown = item;
+  if (typeof item === "object") {
+    const fields: Record<string, unknown> = { ...item };
+    value = fields.name ?? fields.id ?? fields.value;
   }
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const val = String(value).trim().toLowerCase();
+  if (val === "i" || val === "1" || val.includes("inform"))
+    return "informational";
+  if (val === "c" || val === "3" || val.includes("commerc"))
+    return "commercial";
+  if (val === "t" || val === "4" || val.includes("transact"))
+    return "transactional";
+  if (val === "n" || val === "2" || val.includes("navig"))
+    return "navigational";
+  if (val === "l" || val === "local") return "local";
   return null;
 }
 
-const seRankingSubscriptionInfoSchema = z.object({
-  status: z.string().optional(),
-  start_date: z.string().optional(),
-  expiration_date: z.string().optional(),
-  units_limit: z.coerce.number().optional(),
-  units_left: z.coerce.number().optional(),
-});
+function mapSeRankingIntents(raw: unknown): string[] {
+  const items: unknown[] = Array.isArray(raw) ? raw : [raw];
+  return [
+    ...new Set(
+      items.map(parseSeRankingIntent).filter((intent) => intent !== null),
+    ),
+  ];
+}
 
+export function mapSeRankingIntent(raw: unknown): string | null {
+  return mapSeRankingIntents(raw)[0] ?? null;
+}
+
+/** Trimmed non-empty string, or `null` (covers missing/blank/non-string). */
+function nonEmptyTrimmedString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** Same strict non-negative rule as `optionalKeywordMetric`; `0` stays `0`. */
+function parseOptionalUnits(value: unknown): number | null {
+  const measurement =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim()
+        ? Number(value)
+        : NaN;
+  return Number.isFinite(measurement) && measurement >= 0 ? measurement : null;
+}
+
+/** Fail-closed status map: only exact (case-insensitive) matches pass. */
+const SUBSCRIPTION_STATUS_BY_RAW: Record<string, SeRankingSubscriptionStatus> =
+  {
+    active: "active",
+    inactive: "inactive",
+    expired: "expired",
+    disabled: "disabled",
+  };
+
+/** Expiration-date source when both (or neither) spellings are present. */
+function resolveExpDateSource(
+  canonicalExp: string | null,
+  misspelledExp: string | null,
+): SeRankingExpirationDateSource {
+  if (canonicalExp && misspelledExp) {
+    return canonicalExp === misspelledExp
+      ? "both_matching"
+      : "both_conflicting";
+  }
+  return canonicalExp
+    ? "expiration_date"
+    : misspelledExp
+      ? "expiraton_date"
+      : "missing";
+}
+
+const seRankingSubscriptionInfoSchema = z
+  .object({
+    status: z.unknown().optional(),
+    start_date: z.unknown().optional(),
+    expiration_date: z.unknown().optional(),
+    expiraton_date: z.unknown().optional(),
+    units_limit: z.unknown().optional(),
+    units_left: z.unknown().optional(),
+  })
+  .passthrough();
+
+/**
+ * SE Ranking `/v1/account/subscription` (Phase 4B): accepts both the
+ * documented `subscription_info` wrapper and a flat top-level shape. Units
+ * ride through as `z.unknown()` — `z.coerce.number()` fabricated a `0`
+ * balance from `""`/`null`. Fail-closed: `{}`/unrelated objects are rejected;
+ * missing/blank/unrecognized `status` becomes `"unknown"` (NEVER
+ * `"active"`); misspelled upstream `expiraton_date` is captured as evidence
+ * while canonical `expiration_date` always wins; nominal unused credits are
+ * not spendable on non-active subscriptions.
+ */
 export const seRankingSubscriptionSchema = z
   .object({
-    subscription_info: seRankingSubscriptionInfoSchema.optional(),
-    status: z.string().optional(),
-    start_date: z.string().optional(),
-    expiration_date: z.string().optional(),
-    units_limit: z.coerce.number().optional(),
-    units_left: z.coerce.number().optional(),
+    subscription_info: seRankingSubscriptionInfoSchema.nullable().optional(),
+    status: z.unknown().optional(),
+    start_date: z.unknown().optional(),
+    expiration_date: z.unknown().optional(),
+    expiraton_date: z.unknown().optional(),
+    units_limit: z.unknown().optional(),
+    units_left: z.unknown().optional(),
   })
   .passthrough()
   .refine(
     (data) =>
-      Boolean(
-        data.subscription_info?.status ||
-        data.subscription_info?.units_left !== undefined ||
-        data.status ||
-        data.units_left !== undefined,
-      ),
+      (data.subscription_info !== null &&
+        data.subscription_info !== undefined &&
+        typeof data.subscription_info === "object") ||
+      data.status !== undefined ||
+      data.units_left !== undefined ||
+      data.units_limit !== undefined ||
+      data.start_date !== undefined ||
+      data.expiration_date !== undefined ||
+      data.expiraton_date !== undefined,
     {
       message:
-        "Invalid SE Ranking subscription response: expected subscription_info or status/units_left",
+        "Invalid SE Ranking subscription response: expected subscription_info or status/units fields",
     },
   )
-  .transform((data) => {
-    const sub = data.subscription_info;
-    const status = sub?.status ?? data.status ?? "active";
-    const units_left = sub?.units_left ?? data.units_left ?? 0;
-    const units_limit = sub?.units_limit ?? data.units_limit ?? units_left;
-    const start_date = sub?.start_date ?? data.start_date;
-    const expiration_date = sub?.expiration_date ?? data.expiration_date;
+  .transform((data): SeRankingSubscription => {
+    const sub = data.subscription_info ?? undefined;
+
+    // FAIL-CLOSED status: sub first, then top level; never an "active" default.
+    const rawStatus =
+      nonEmptyTrimmedString(sub?.status) ?? nonEmptyTrimmedString(data.status);
+    const status =
+      rawStatus === null
+        ? "unknown"
+        : (SUBSCRIPTION_STATUS_BY_RAW[rawStatus.toLowerCase()] ?? "unknown");
+    const start_date =
+      nonEmptyTrimmedString(sub?.start_date) ??
+      nonEmptyTrimmedString(data.start_date) ??
+      undefined;
+
+    // Canonical `expiration_date` ALWAYS beats misspelled `expiraton_date`.
+    const canonicalExp =
+      nonEmptyTrimmedString(sub?.expiration_date) ??
+      nonEmptyTrimmedString(data.expiration_date);
+    const misspelledExp =
+      nonEmptyTrimmedString(sub?.expiraton_date) ??
+      nonEmptyTrimmedString(data.expiraton_date);
+    const expiration_date = canonicalExp ?? misspelledExp ?? undefined;
+    const expirationEvidence: SeRankingSubscriptionExpirationEvidence = {
+      expiration_date: canonicalExp ?? null,
+      expiraton_date: misspelledExp ?? null,
+      conflict: Boolean(
+        canonicalExp && misspelledExp && canonicalExp !== misspelledExp,
+      ),
+      source: resolveExpDateSource(canonicalExp, misspelledExp),
+    };
+
+    // Strict numeric parsing (sub first, top-level fallback per field).
+    const nominalUnitsLeft =
+      parseOptionalUnits(sub?.units_left) ??
+      parseOptionalUnits(data.units_left);
+    const nominalUnitsLimit =
+      parseOptionalUnits(sub?.units_limit) ??
+      parseOptionalUnits(data.units_limit);
+
+    // Nominal balance is only spendable on an ACTIVE subscription.
+    const spendableUnitsLeft =
+      status === "active" && nominalUnitsLeft !== null
+        ? nominalUnitsLeft
+        : status === "expired" || status === "disabled" || status === "inactive"
+          ? 0
+          : null;
 
     return {
       status,
+      rawStatus,
       start_date,
       expiration_date,
-      units_limit,
-      units_left,
+      expirationEvidence,
+      nominalUnitsLeft,
+      nominalUnitsLimit,
+      spendableUnitsLeft,
+      units_limit: nominalUnitsLimit,
+      units_left: nominalUnitsLeft,
     };
   });
 
 export const seRankingKeywordExportItemSchema = z
   .object({
     keyword: z.string().trim().min(1),
-    volume: z.coerce.number().nullable().optional().default(null),
-    cpc: z.coerce.number().nullable().optional().default(null),
-    competition: z.coerce.number().nullable().optional().default(null),
-    difficulty: z.coerce.number().nullable().optional().default(null),
+    is_data_found: z.boolean().optional(),
+    volume: optionalKeywordMetric,
+    cpc: optionalKeywordMetric,
+    competition: optionalKeywordMetric,
+    difficulty: optionalKeywordMetric,
     intent: z.unknown().optional().transform(mapSeRankingIntent),
     intents: z.unknown().optional(),
     history_trend: seRankingHistoryTrendSchema,
   })
   .passthrough()
-  .transform((item) => ({
-    keyword: item.keyword,
-    volume: item.volume,
-    cpc: item.cpc,
-    competition: item.competition,
-    difficulty: item.difficulty,
-    intent: item.intent ?? mapSeRankingIntent(item.intents),
-    history_trend: item.history_trend,
-  }));
+  .transform((item) => {
+    const found = item.is_data_found !== false;
+    const intents = found
+      ? mapSeRankingIntents([item.intent, ...mapSeRankingIntents(item.intents)])
+      : [];
+    return {
+      keyword: item.keyword,
+      ...(item.is_data_found === undefined
+        ? {}
+        : { is_data_found: item.is_data_found }),
+      volume: found ? item.volume : null,
+      cpc: found ? item.cpc : null,
+      competition: found ? item.competition : null,
+      difficulty: found ? item.difficulty : null,
+      intent: intents[0] ?? null,
+      ...(intents.length > 0 ? { providerIntents: intents } : {}),
+      history_trend: found ? item.history_trend : [],
+    };
+  });
 
 export const seRankingKeywordSuggestionItemSchema = z
   .object({
     keyword: z.string().trim().min(1),
-    volume: z.coerce.number().nullable().optional().default(null),
-    cpc: z.coerce.number().nullable().optional().default(null),
-    competition: z.coerce.number().nullable().optional().default(null),
-    difficulty: z.coerce.number().nullable().optional().default(null),
+    volume: optionalKeywordMetric,
+    cpc: optionalKeywordMetric,
+    competition: optionalKeywordMetric,
+    difficulty: optionalKeywordMetric,
     intent: z.unknown().optional().transform(mapSeRankingIntent),
     intents: z.unknown().optional(),
     history_trend: seRankingHistoryTrendSchema,
@@ -259,5 +437,68 @@ export const seRankingAuthorityHistoryItemSchema = z
     date: z.string(),
     inlink_rank: z.coerce.number().nullable().optional().default(null),
     trust_score: z.coerce.number().nullable().optional().default(null),
+  })
+  .passthrough();
+
+/**
+ * Batch URL-authority request for `POST /v1/backlinks/authority`.
+ *
+ * `.strict()` on purpose: the endpoint accepts ONLY a `target` array of URLs.
+ * Any extra field — notably a `mode` parameter — would be rejected upstream and
+ * must never be assumed, defaulted, or silently sent. The literal 100 mirrors
+ * `SERANKING_BACKLINKS_BATCH_MAX_TARGETS` in `./credits` (kept separate to
+ * avoid importing the credit guard into pure schemas).
+ */
+export const seRankingBacklinksAuthorityRequestSchema = z
+  .object({
+    target: z.array(z.string().trim().min(1)).min(1).max(100),
+  })
+  .strict();
+
+/**
+ * One page authority row: `inlink_rank` / `domain_inlink_rank` preserve `0` as
+ * numeric `0` (a measured zero) while missing/null values stay `null`
+ * (not measured). Extra upstream fields are tolerated via `.passthrough()`.
+ */
+export const seRankingBacklinksAuthorityPageSchema = z
+  .object({
+    url: z.string().trim().min(1),
+    inlink_rank: optionalAuthorityMetric,
+    domain_inlink_rank: optionalAuthorityMetric,
+  })
+  .passthrough();
+
+export const seRankingBacklinksAuthorityResponseSchema = z
+  .object({
+    pages: z.array(seRankingBacklinksAuthorityPageSchema),
+  })
+  .passthrough();
+
+/**
+ * Batch refdomains-count request for `POST /v1/backlinks/refdomains/count`.
+ * Unlike `/backlinks/authority`, this endpoint DOES accept an explicit
+ * `mode` (`domain` | `host` | `url`) which must be chosen by the caller.
+ */
+export const seRankingBacklinksRefdomainsCountRequestSchema = z
+  .object({
+    target: z.array(z.string().trim().min(1)).min(1).max(100),
+    mode: z.enum(["domain", "host", "url"]),
+  })
+  .strict();
+
+/**
+ * One refdomains-count row: `refdomains` preserves `0` as numeric `0` while
+ * missing/null stays `null`. Extra upstream fields tolerated via passthrough.
+ */
+export const seRankingBacklinksRefdomainsCountItemSchema = z
+  .object({
+    target: z.string().trim().min(1),
+    refdomains: optionalNonNegativeIntMetric,
+  })
+  .passthrough();
+
+export const seRankingBacklinksRefdomainsCountResponseSchema = z
+  .object({
+    metrics: z.array(seRankingBacklinksRefdomainsCountItemSchema),
   })
   .passthrough();

@@ -1,4 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
+vi.mock("@/server/lib/r2-cache", () => ({
+  getCached: vi.fn(async () => null),
+  setCached: vi.fn(async () => {}),
+}));
+
+import {
+  buildSerperAccountHash,
+  getSerperAccountAndOrgSpendAsync,
+  resetSerperCreditStateForTests,
+} from "@/server/lib/serper/credits";
 import { createHttpSerpProvider } from "./httpProviders";
 import { SerpProviderError, type SerpSearchInput } from "./types";
 
@@ -16,6 +28,10 @@ const input: SerpSearchInput = {
 };
 
 describe("HTTP SERP providers", () => {
+  beforeEach(() => {
+    resetSerperCreditStateForTests();
+  });
+
   it("normalizes a Serper organic match and maps documented parameters", async () => {
     const fetchFn = vi.fn(
       async (_url: URL | RequestInfo, init?: RequestInit) => {
@@ -163,6 +179,8 @@ describe("HTTP SERP providers", () => {
       id: "serper",
       apiKey: "key",
       fetchFn,
+      creditSettings: { dailyLimit: 20, monthlyLimit: 100 },
+      rateSpacingMs: 0,
     }).search(input);
     expect(result).toMatchObject({ position: null, inspectedDepth: 100 });
     expect(fetchFn).toHaveBeenCalledTimes(10);
@@ -336,5 +354,42 @@ describe("HTTP SERP providers", () => {
   it("does not claim mobile support for Serper", () => {
     const provider = createHttpSerpProvider({ id: "serper", apiKey: "key" });
     expect(provider.supports({ ...input, device: "mobile" })).toBe(false);
+  });
+
+  it("enforces shared Serper budget by default and marks bare HTTP 429 failures uncertain", async () => {
+    const apiKey = "default-shared-budget-key";
+    const accountHash = buildSerperAccountHash(apiKey);
+    const provider = createHttpSerpProvider({
+      id: "serper",
+      apiKey,
+      organizationId: "org_default_check",
+      creditSettings: {
+        dailyLimit: 1,
+        monthlyLimit: 5,
+        maxRequestsPerAction: 1,
+      },
+      rateSpacingMs: 0,
+      fetchFn: vi.fn(async () => new Response("failure", { status: 429 })),
+    });
+
+    await expect(
+      provider.search({ ...input, depth: 10 }),
+    ).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+    });
+
+    const spend = await getSerperAccountAndOrgSpendAsync({
+      organizationId: "org_default_check",
+      accountHash,
+    });
+    expect(spend.account.dailyUncertain).toBe(1);
+
+    // Next call blocked cleanly by dailyLimit=1 without dispatching fetch
+    await expect(
+      provider.search({ ...input, depth: 10 }),
+    ).rejects.toMatchObject({
+      code: "QUOTA_EXHAUSTED",
+      deterministic: true,
+    });
   });
 });

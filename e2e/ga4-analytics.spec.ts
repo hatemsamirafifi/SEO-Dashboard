@@ -35,7 +35,7 @@ test.describe("GA4 analytics browser E2E", () => {
       page.getByRole("heading", { name: "Analytics", exact: true }),
     ).toBeVisible({ timeout: 20_000 });
     await expect(
-      page.getByText(/Google Analytics 4 traffic, read from synced data/i),
+      page.getByText(/Dataset:\s*Synchronized Analytics data/i),
     ).toBeVisible();
 
     // Honest disconnected state card
@@ -45,7 +45,7 @@ test.describe("GA4 analytics browser E2E", () => {
     await expect(connectHeading).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Not connected").first()).toBeVisible();
     await expect(
-      page.getByText(/Select a read-only Analytics property/i),
+      page.getByText(/Connect GA4 to track visitors/i),
     ).toBeVisible();
 
     // Metrics are never zeroed or falsely populated when disconnected

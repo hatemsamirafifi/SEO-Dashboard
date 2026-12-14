@@ -68,9 +68,6 @@ test.describe("Domain Overview filter performance", () => {
       });
     });
     const client = await page.context().newCDPSession(page);
-    await client.send("Emulation.setCPUThrottlingRate", {
-      rate: CPU_THROTTLE_RATE,
-    });
 
     const checkpoints: PerfCheckpoint[] = [];
     let finalMetrics: DomainPerfMetrics | null = null;
@@ -89,6 +86,9 @@ test.describe("Domain Overview filter performance", () => {
     try {
       await openDomainOverview(page, "pages");
       await waitForDomainRows(page, "Top Pages");
+      await client.send("Emulation.setCPUThrottlingRate", {
+        rate: CPU_THROTTLE_RATE,
+      });
       await resetDomainPerfMetrics(page);
       await captureCheckpoint("ready on Top Pages");
 

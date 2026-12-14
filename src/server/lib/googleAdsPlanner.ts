@@ -49,6 +49,25 @@ export const GOOGLE_ADS_DEFAULT_PLANNER_NETWORK = "GOOGLE_SEARCH_AND_PARTNERS";
 /** Provenance of every result produced by this boundary. */
 export const GOOGLE_ADS_PLANNER_SOURCE = "google_ads";
 
+export {
+  GOOGLE_ADS_MAX_MONTHLY_HISTORY_MONTHS,
+  GOOGLE_ADS_MONTH_OF_YEAR,
+  googleAdsMonthOfYear,
+  validateKeywordPlanNetwork,
+  validateYearMonthRange,
+  type GoogleAdsKeywordPlanNetwork,
+  type GoogleAdsMonthOfYear,
+  type GoogleAdsYearMonth,
+  type GoogleAdsYearMonthRange,
+  type GoogleAdsYearMonthRangeBody,
+} from "./googleAdsPlanner.options";
+import {
+  validateKeywordPlanNetwork,
+  validateYearMonthRange,
+  type GoogleAdsKeywordPlanNetwork,
+  type GoogleAdsYearMonthRange,
+} from "./googleAdsPlanner.options";
+
 /** Google Ads advertising competition level. This is ad-placement
  *  competition, NOT organic keyword difficulty. */
 export type GoogleAdsKeywordCompetition = "LOW" | "MEDIUM" | "HIGH";
@@ -109,7 +128,7 @@ export type GoogleAdsKeywordIdeasResult = {
   /** Currency of the selected Google Ads account. null when the caller could
    *  not supply it: money is never assumed to be USD. */
   currencyCode: string | null;
-  network: typeof GOOGLE_ADS_DEFAULT_PLANNER_NETWORK;
+  network: GoogleAdsKeywordPlanNetwork;
 };
 
 export type GoogleAdsHistoricalMetricsResult = {
@@ -129,7 +148,7 @@ export type GoogleAdsHistoricalMetricsResult = {
   source: typeof GOOGLE_ADS_PLANNER_SOURCE;
   fetchedAt: string;
   currencyCode: string | null;
-  network: typeof GOOGLE_ADS_DEFAULT_PLANNER_NETWORK;
+  network: GoogleAdsKeywordPlanNetwork;
 };
 
 export type GoogleAdsKeywordIdeasInput = {
@@ -162,6 +181,18 @@ export type GoogleAdsHistoricalMetricsInput = {
   language?: string;
   currencyCode?: string | null;
   loginCustomerId?: string | null;
+  /** Optional monthly-history window. Months are calendar months (1-12) that
+   *  serialize to `MonthOfYear` enums; start must precede or equal end, and
+   *  the window is capped at the 48 months the planner can answer. The
+   *  field is omitted from the body when not requested (the upstream then
+   *  answers the default 12-month average window). */
+  yearMonthRange?: GoogleAdsYearMonthRange;
+  /** Optional network selection. When omitted the field is not sent (the
+   *  upstream default is Google Search and Partners). */
+  keywordPlanNetwork?: GoogleAdsKeywordPlanNetwork;
+  /** Whether the answer includes `averageCpcMicros`. Defaults to true
+   *  (backward-compatible with the previous always-on behavior). */
+  includeAverageCpc?: boolean;
 };
 
 /** A validation or parse outcome. The caller decides which error a failure
@@ -408,7 +439,13 @@ export type GoogleAdsHistoricalMetricsRequest = {
  *  has no paging contract: no pageSize and no pageToken are ever sent. The
  *  official v26 request accepts at most 10,000 keywords, so the whole
  *  validated input fits into ONE request — there is no batching loop, and
- *  therefore no unbounded loop to guard against. */
+ *  therefore no unbounded loop to guard against.
+ *
+ *  Optional targeting: `yearMonthRange` selects an explicit monthly history
+ *  window (validated, 48-month cap, `MonthOfYear` enum serialization) and
+ *  `keywordPlanNetwork` selects the network. Both fields are omitted from
+ *  the body when their input is omitted, so requests built without them
+ *  keep the exact same wire format as before. */
 export function buildHistoricalMetricsRequest(
   input: GoogleAdsHistoricalMetricsInput,
 ):
@@ -440,13 +477,25 @@ export function buildHistoricalMetricsRequest(
   if (!language.ok) return language;
   const currency = validateCurrencyCode(input.currencyCode);
   if (!currency.ok) return currency;
+  const includeAverageCpc = input.includeAverageCpc ?? true;
+  let yearMonthRange;
+  if (input.yearMonthRange !== undefined && input.yearMonthRange !== null) {
+    yearMonthRange = validateYearMonthRange(input.yearMonthRange);
+    if (!yearMonthRange.ok) return yearMonthRange;
+  }
+  const network = validateKeywordPlanNetwork(input.keywordPlanNetwork);
+  if (!network.ok) return network;
 
   const body: Record<string, unknown> = { keywords };
   if (geoTargets.value && geoTargets.value.length > 0) {
     body.geoTargetConstants = geoTargets.value;
   }
   if (language.value) body.language = language.value;
-  body.historicalMetricsOptions = { includeAverageCpc: true };
+  body.historicalMetricsOptions = {
+    includeAverageCpc,
+    ...(yearMonthRange ? { yearMonthRange: yearMonthRange.value } : {}),
+  };
+  if (network.value) body.keywordPlanNetwork = network.value;
 
   return { ok: true, value: { body, keywords, currencyCode: currency.value } };
 }

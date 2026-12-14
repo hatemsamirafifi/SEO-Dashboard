@@ -4,10 +4,13 @@ import { FloatingTooltip, useFloatingTooltip } from "./FloatingTooltip";
 
 export type SortField =
   | "keyword"
+  | "relevance"
   | "searchVolume"
   | "cpc"
   | "competition"
-  | "keywordDifficulty";
+  | "keywordDifficulty"
+  | "kgr"
+  | "nativeKd";
 export type SortDir = "asc" | "desc";
 
 export function HeaderHelpLabel({

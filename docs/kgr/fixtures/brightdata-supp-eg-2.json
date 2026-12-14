@@ -1,0 +1,314 @@
+{
+  "general": {
+    "search_engine": "google",
+    "query": "allintitle:شركات لاند سكيب",
+    "detected_query": "allintitle:شركات لاند سكيب",
+    "results_cnt": 291,
+    "search_time": 0.24,
+    "language": "ar",
+    "country": "مصر",
+    "country_code": "EG",
+    "location": "مصر",
+    "location_country": "EG",
+    "gl": "EG",
+    "mobile": false,
+    "basic_view": false,
+    "search_type": "text",
+    "page_title": "allintitle:شركات لاند سكيب - بحث Google‏",
+    "timestamp": "2026-12-07T15:11:04.837Z"
+  },
+  "input": {
+    "original_url": "https://www.google.com/search?q=allintitle%3A%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&gl=eg&hl=ar&brd_json=1",
+    "request_id": "[REDACTED]"
+  },
+  "navigation": [
+    {
+      "title": "وضع AI",
+      "href": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&udm=50&source=hp&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&aep=1&ntc=1&cs=0&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ2J8OegQIFxAD"
+    },
+    {
+      "title": "صور",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&udm=2&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQtKgLegQIHRAB"
+    },
+    {
+      "title": "فيديوهات",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&udm=vids&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQtKgLegQIHBAB"
+    },
+    {
+      "title": "أخبار",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&tbm=nws&source=lnms&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ0pQJegQIGxAB"
+    },
+    {
+      "title": "فيديوهات قصيرة",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&udm=short_vids&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQs6gLegQIGhAB"
+    },
+    {
+      "title": "كتب",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&udm=books&source=lnms&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ0pQJegQIGRAB"
+    },
+    {
+      "title": "الويب",
+      "href": "https://www.google.com/search?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&udm=web&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQs6gLegQIUxAB"
+    },
+    {
+      "title": "خرائط Google",
+      "href": "https://maps.google.com/maps?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&source=lnms&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&entry=mc&ved=1t:200715&ictx=111"
+    },
+    {
+      "title": "رحلات طيران",
+      "href": "https://www.google.com/travel/flights?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&source=lnms&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&ved=1t:200715&ictx=111"
+    },
+    {
+      "title": "شؤون مالية",
+      "href": "https://www.google.com/finance?sca_esv=41f3c645c28669e7&hl=ar&gl=eg&output=search&q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&source=lnms&fbs=ACAhTvxGyt4LgX_IpsSTBL4MknCTdQzUaoPV1hslxvjcGp5dScGAlxFKHajKfFxUDymx_1Xx5XOL2P0rFChEPxg_U4fw_CziaFNZo0FaQ2kMqsTIgzKFsZzLvBgcEVdjRzpB5GPyym1mYZ5-gNmHQvgaqk81siosnPBqtLW89bIoGky40XDHfsh7ymKLKAPbXiuSWHXVabCff--tywx53YhVt1QiUEhmZvA5PPVs9UkQUVlQOIWcSNWna8ScJx2aa9xzaDxv_R66l8Urv9DCBviE-xNf5T32cw&sa=X&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ0pQJegQIURAB"
+    }
+  ],
+  "organic": [
+    {
+      "link": "https://yellowpages.com.eg/ar/category/landscaping-and-equipment/ls",
+      "source": "يلوبيدجز مصر",
+      "display_link": "https://yellowpages.com.eg › landscaping-and-equipment",
+      "title": "افضل 22 شركة تنسيق حدائق ومعدات في مصر",
+      "description": "شنودة لاند سكيب · المزيد · المطار, مدينة بدر, البحيرة. التصنيفات: تنسيق حدائق ومعدات. التليفون راسلنا · شيرا للتجارة والتوكيلات · المزيد · 5 ش خالد بن الوليد, ...",
+      "snippet_highlighted_words": ["شنودة لاند سكيب"],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAVFBMVEVHcEx2dU6Bfk2FgUpqaVNDRl9ubVGTj0QAA3YXIGg/Q2BQU1ooKXdWV1kzOWP/8gD/+AD/9ABXWFtKTV5SVFz57QS9tTCjnTzk2RnKwSrx5Q/XzSKuQJp6AAAAD3RSTlMA/Oj8/oLM+g4narUH4kqU+Fz1AAABUklEQVQokW1SCbKFIAxDRVBxoezi/e/5W5a3zY+OI4QUEsrYBxbEzv7BsqlRxihHtS2/3DyEfGkE5HuYv6j1uAGuBtDPsX5wQ9ZQ0Gg/nW/Ogw+EWzf2mrr2yKjg1uGTXlrezkLrYXLGGCeb9NKPKh6GMsENwXXppSUV3m4a+8IZG7sUHjIkchlwV6W5S71gbJ+gLiQG35dUy50tdaRvZCIt8J2MayMh436PlM7Y0L2GTqJNm4KVdObrl/QxJk+yt5TKsrEcCO9DOswgWsPfB2KqWoFkHceMubPFeLHCzvoPg6N44LFugOJtQ3IvdeG2ZTPAwvbBGT2VhtgoeJybykEAuMW0a3oIReVu09xD4nhz/mj3uQsK9BUq4K8fe5fti0g90eoijx9NtKtw6d4EAEF9t+YpMCLAKHwK4mTbPH919zqLUcpRzFTx3I5/W7/uU75/i8ckR3vbv5wAAAAASUVORK5CYII=",
+      "rank": 1,
+      "global_rank": 1
+    },
+    {
+      "link": "https://greengrasseg.com/%D8%B4%D8%B1%D9%83%D8%A7%D8%AA-%D9%84%D8%A7%D9%86%D8%AF-%D8%B3%D9%83%D9%8A%D8%A8-%D9%85%D8%AA%D8%AE%D8%B5%D8%B5%D8%A9-%D9%81%D9%8A-%D8%A7%D9%84%D9%85%D8%B4%D8%A7%D8%B1%D9%8A%D8%B9/",
+      "source": "جرين جراس",
+      "display_link": "https://greengrasseg.com › شركات-لاند-سكيب-متخص...",
+      "title": "شركات لاند سكيب متخصصة في المشاريع الحكومية",
+      "description": "دليل شامل لاختيار شركات لاند سكيب متخصصة في المشاريع الحكومية بمصر، معايير الاختيار، أنواع المشاريع، وأهمية الاستدامة.",
+      "snippet_highlighted_words": [
+        "دليل شامل لاختيار شركات لاند سكيب متخصصة في المشاريع الحكومية بمصر"
+      ],
+      "extensions": [
+        {
+          "inline": true,
+          "type": "text",
+          "text": "٢٨/٠٨/٢٠٢٦",
+          "rank": 1
+        },
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 2
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAhFBMVEVHcEyIpYmOnFSJmlSJm1VxjVJZeElVbT88bkszb01ehVtZgVtaglt9klKHmVSJmlSToV6JmlWGmFNQaz1jhGBag11UbUB0kV5TbkJPb0J2n4BUbEJEcVCJmlZlimV9lmoYbEwHaEcGZ0Y6bkpchF8KakkRakoPa00tcUoqbUtUcUUAUFS3xJSVAAAALHRSTlMABHLU////xltIo/T//+maKVv//xzgojj54BlvJLdlDr/u+jjA/92p/4O6FEbQUkIAAAEUSURBVHgBZNIFYoNAFEXRB8FhoB087rr//fX9kVpOgl4cYAWw3pfCRRQnSZpB5EVZxapuPiA+daRaK0PXV5WKokhr3bA1vtEwVmxaKKXqAJzh6mniaF66Vmujho6SdgWgG9p1z6gXcrZxwxgytmsY+ZYt3sDZcYjUCo7sqPBDIrwtjX/jBmK9PxwPdDzJGc+l6F08XbycrbJKF6/fkXv2P7EA7cVV4g44U2+iusGb2Q6wtow9LrcQVnhnfOxgPBnPEuudafpC6/YEWiWMW4lab5qmjhK2POUjHoa5rWgnMTJitsejteyOuGQLTaZleNo22YYHxo2Kq/vl+ggAnJ6T7NYXu+/v5bVe49tu3QX47WvDAQAA9rYe27UAoeMAAAAASUVORK5CYII=",
+      "rank": 2,
+      "global_rank": 2
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESUQHEIkXXPH1qaffyEtpIVxYWULkyqw0IzDrCTl80-q-XCGXaBTOtc8_a1bjDDkWiYOjwU8Q_tLqWnCXyRQ1V6l35O1VX9Uxh78NlxNOL-7glqw&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "Egy green",
+      "display_link": "https://egy-green.com",
+      "title": "Egy green افضل شركة لاند سكيب وتنسيق حدائق في مصر",
+      "description": "ايجي جرين هي شركة مصرية رائدة في مجال خدمات السوفت سكيب وتنسيق الحدائق وشبكات الري وكذلك خدمات الرخام والجرانيت وتأسيس الملاعب بمختلف أنواعها وخدمات النجيل.",
+      "snippet_highlighted_words": ["ايجي جرين"],
+      "extensions": [
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 1
+        }
+      ],
+      "icon": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5OjcBCgoKDQwNGg8PGjclHyU3Nzc3NzUrNy03Nzc3KzU1Nzc3NysrKysrLjU1Ny0rLSsrKystKy0rKysrKysrKy0rK//AABEIABwAHAMBIgACEQEDEQH/xAAZAAACAwEAAAAAAAAAAAAAAAAFBgEDBwL/xAAkEAABAwIGAwEBAAAAAAAAAAABAgMEABEFEiExQVEGE2Gxwf/EABcBAQEBAQAAAAAAAAAAAAAAAAIABQH/xAAbEQACAgMBAAAAAAAAAAAAAAAAAgEDEyEiEf/aAAwDAQACEQMRAD8A03HseajrXFjvZH7auCxCNOetwaDe90tKm4gtC/WB6nmTm9l9LcDkbd1Z4+WHWJcrEGQ4XnQ2oqGawKbfeq6cYTCxIQhZyJKTmYCtQk2Kj/Oqzndn6ARCxqTEcS9MdS0zl0htkFaR9B17FNsOYxMjpfaWChX0UuQIEbD1stYgBInybBeYXyg9bjcd80vuTZEJ1xhhaw2larAKsN67FzVRsgu8wnCZ8qHIBTBnDKhY2QogJ1vp33Q2QqVDxCIJSg5DYUooeTroRYa6Dqn+fEYlR1ofQFJsfys+xaK1HkFlvP6yTopZP7RvTHGikILmxGZsmeJSZUp0FEdttQUU3sRcacj7vRDDPHUqiJXMXZ5ZKyAdrm/IqfFcHgoaEkM3d7UonqmcAHinTXFi+sR//9k=",
+      "rank": 3,
+      "global_rank": 3
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAEShwIBxCJF13b9vUsUimllO3Md7Gp-ByOqA6qYZJ8S6Xog-MWObJQeAecLnpVt9_xLf6Kp2Hlyre3ah-PoF4rHM6f3Mt7A8N2207_DW-BWy_FH00QOR7Tp15hS1wbHXPnjdFZvKjgvBS81bESxJc0EWVT_6HpnbtSFbreG2F55lUW9wy3vxXE4Go41yUVi67jX8PPt48VHDW8GF-4Hr9G-1XSqJwkTTPbTFsbd72auNObApYShjJ1qo9kTD7hg2tG0H0CL31myb8Xsfpv3uyVm3cPvHROZ8o63CPKJvEbsIjx53BokfqIeRxuVe0kur1hLRm8o9pVRe4RRijX-7_qL4-Q4iKS37YGJmA&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "Scribd",
+      "display_link": "https://www.scribd.com › document › داتا-شركات-اللآ...",
+      "title": "قائمة شركات المقاولات والتصميمات | PDF | Landscape",
+      "description": ")1( ‫وسيلة تواصل‬ ‫التصنيف‬ ‫إسم الشركة‬ · 01095778888 ‫مقاوالت‬ Garden Flower · 01125617183 ‫مقاوالت‬ Jinet Landscape and Services · 44 Hekal mall, office No: 308 ...",
+      "snippet_highlighted_words": ["الشركة", "Landscape"],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAflBMVEUJhkcIhkcIhkYAh0dRo3aJwKKOwaWMwaRKonMAhUXt9/L4/Prz+/h+vp0AhEP////T6t/M5tlqtI7p9e83k18di1AojlVcroSz2sbb7+Wm1L0okVqezLR4tpWp0LtnrYaZya9AnGpyr4uJuZxZpXoellzB4NC8384AjU+x2cTZS5WPAAABBUlEQVR4AYWSBQLDIAxFG6ildEnddb77X3DMhcmvIA+JWf8EQgu+jEFq3eHLGMB2XNfz8cbQ91zXseGEhXQCpcIFXfcCLUKlAkeKM3QVR3GCunt+KYkjVu4dplluCaSzQFh5lj7DggTmZVXXjZ2joOIVIradYq3AyxHfIMk+5Lgbak5HpHeYd1z7RGPIU27sLBquZ6J8uVobEMFjrqtkI4mEAXHeanNUsC0lmDspT3apNjjspQklktz7XcDbzLC27ac1aD5pow2YxRxpa9udbt4hWp7ieOi2iqfcgNg2ik+qZjN82v7yUNe7pAXQO7+kjN5T9pJsfEn2jzL5UWA/SvN3Uf/WEWKkGjSp2MmkAAAAAElFTkSuQmCC",
+      "rank": 4,
+      "global_rank": 4
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESbAHEIkXXjv_RKGk7BTwbQ9llTokkJa7iD356HZdJbZ3GgevMpJdT5DitWDQq0VMg8aaJEQZtkmSuQqyH1dz7NrWVtrlDLAjSLTHIYMnNknZEjkAkqrkBn_EvtpCAjwDgnWOnBm3YaezMHKFnTQ&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "Land Rose",
+      "display_link": "https://land-rose.com › Decorative Plants",
+      "title": "شركة لاندسكيب فى مصر - Land Rose شركة لاند روز",
+      "description": "تقدم شركة لاند روز مجموعة متنوعة من خدمات اللاندسكيب التي تلبي جميع الاحتياجات، مثل: · تصميم وتنفيذ الحدائق (حدائق منزلية، حدائق للفلل، حدائق ...",
+      "snippet_highlighted_words": [
+        "تقدم شركة لاند روز مجموعة متنوعة من خدمات اللاندسكيب"
+      ],
+      "extensions": [
+        {
+          "inline": true,
+          "type": "text",
+          "text": "٢٠/٠٤/٢٠٢٥",
+          "rank": 1
+        },
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 2
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAPCAYAAAD3T6+hAAAB00lEQVR4AWJwL/ChKyZJcTeglHIGrywIw/C1nt1urWrtLnNvdM1FtbZt27a3Wdu2bfZrBHXqTM4bO3OS4hs/8/6aeeETm1+mj9j0PH31hpfevfSbn3sXaH3/zc99neoMXPgk7uLSrS/T/+186/0FBGABONB83K1QI3pgQEsboAtYf6rXzOUrn3nlxlfe092XePYbhiZJyyhx0D7J060mLzAEo5SAHJ72MJCLel+NtotwaFRSe8M4Ic3jRKvKjNP2VhjHifnmie5ZpnEioiukg+5GJCKczBFeVQVEhcC+hWOJEUrA0JXY+uCVqGx/NDKLuV5gYSSylT1sdzzyoc3xsCSUeoGWce7NnNFVpfbtwYf2fSHp2hlJ0wvU1AsPTePFV2UgIONanwSsCjSMFU6tUPZRNMzp8ZY8KhWNbXH6TsPCVEmvAgRQ3mh6ZNkcGEU9VAtElDcAwtNwsq8epc6cy63jhAexxj5jIBhl2Rj4Zd4U+O7aGG5n3OiXyLEllFD6aQBZx7mPAULW8e6btomeCVSjBhuIGHOWNPB+bav9FwHTW+elTa/1X4o35AmPEHCEQfw+5AxhkHNu+hrzwtSv5oVpOdYFaWfJpQJQv/AIANDqzuUBOI3lEM4DAIYAAAAASUVORK5CYII=",
+      "rank": 5,
+      "global_rank": 9
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESXwHEIkXXj5X-4k-ILxqY_Mazrp6-mgsSIjUGq095ZgA7HBm1JTYip-DBWTvcJMenKN_R_886vXUjy8sS6hrjVXk0lgQIlxs3DPr6z1MIhMriPPNfL5u8Ha2funo_hwcW&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "Facebook · شركة لاندسكيب ومقاولات- ايجي جاردن Egy garden",
+      "display_link": "أكثر من ٤٫٢ ألف متابع",
+      "title": "شركة لاندسكيب ومقاولات- ايجي جاردن Egy garden",
+      "description": "شركة ايجي جاردن تقدم خدماتها في اعمال اللاندسكيب وشبكات الري الذكية بأعلي جودة وبأفضل الأسعار . تنفيذ اعمال شبكة ري اوتوماتيك - مصنع الاسكندرية لإستخلاص الزيوت ...",
+      "snippet_highlighted_words": [
+        "شركة ايجي جاردن تقدم خدماتها في اعمال اللاندسكيب"
+      ],
+      "extensions": [
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 1
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAXVBMVEVHcEwHZv8HaP8IZ/8IZ/8IZv8IaP8IZ/8HZv8Haf8IZ/8IaP8IZ/8AXv8AV/8AYv+SqP/P1//m6//e5f9wlP////+tvP9jiv82c/8IZ/8Iaf+fsf////////8AW/+wrobhAAAAH3RSTlMAM4bC6v1h7v8Z3UL///////7/////////wRiFwenBhp/Z0gAAAOhJREFUeAFtk0UWwzAMBWWHFHOZe/9bBn9Nr7Mdg5AiQjZt17WNFFTTDxwZ+kKNigvUmJw2XGF0dByx1jlnPTPDjiYqDofj8XQ4L9bsL6vozpedq13/3eJk4G+XXPIac8zBHUs5EIl48Q4Tws3ziiAZ5f7j3Vq7O5b0iOGE1Z0cRxpqS3mwSbbU4VHndukW8GwHiQ/BzUO2KceIw7MIqJBHyIZk/WwKSv6KcD/frlsqt/P5joBELJ+3iNZD8YDC/82zz1pWS5U1u5bmmY1JLdMQmVoaOIxmIdVYDXWUxVAD8Xp/FvnN1mEG0f0e5ixC4ikAAAAASUVORK5CYII=",
+      "rank": 6,
+      "global_rank": 10
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESVgHEIkXXIZ38vSZalQnd63g6RWYkP76VEJqcnYOQ7xnIGJ2BJlSjt-1NCfSnvYmmW-Y7_zOrMn4cZk9snxyg67366VpkLTRw2-RQUuzNcdSc8Bdc3eCy&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "landscapesmile.com",
+      "display_link": "https://landscapesmile.com",
+      "title": "لاندسكيب سمايل | للمقاولات وأعمال الري واللاندسكيب",
+      "description": "افضل شركة لاندسكيب في مصر، تنسيق وصيانة الحدائق المنزلية والفلل والملاعب، تصميم وتنفيذ شبكات الري، توريد وتركيب النجيل الصناعي والطبيعي، ت/ 01010806137.",
+      "snippet_highlighted_words": ["افضل شركة لاندسكيب في مصر"],
+      "extensions": [
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 1
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAWlBMVEVHcExUfDk1kTU0kTU7lDUxjzU5kjUzkDVEmDYSQCgMQCYGQCQIQCQJQCU+lzYyajIMQSYJQCUIQCUPQSYJQCUzkDUKQCUMQCY4kjUJPyUOQCc2kTU2kTUJQCTPVgdKAAAAHnRSTlMAA5y6O/9h6BIbZP/ouCYJW57bT8jUjUhOdC13ivtdZHr2AAABMUlEQVR4AYXTBYKDQBAEwMalQxbX4//fPJhZNFbxZDQA7hx853r4yg+CEN9EQRDEuEgSHNxg4V1/TfnIUhv0DIQPYfKiZIGKqzrHwgtEg0VVc9Wio6qlgOqBgipFQlXYArbEQNXBoaoQB7vnnjcCj7U+aTAFuz9AviQBZCSz6gE0wS4CsqElWcJ26wyMtvdsD5PYyaTbPMu/vJj6bY9SZ4R91yLUVMcOkXIxO9h6FPgLVno4Anf7dmW4yDSgAVwNaHVJoeNO+oNjXwvJUmYmqUNO0FlCmSyBVa0fjA3odU2SA3YFmcKTTKnUYJTDd8iYwT8CerQscVEwgbsESAsPkAEv8hZodIbIYBjwlucCU2O+XB0+8MQX47AY8Vmh//pHCcW1RHXoSopHdQKezYJn+OUf1uYYQOngd6UAAAAASUVORK5CYII=",
+      "rank": 7,
+      "global_rank": 11
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESkgIBxCJF1zaD_j2CgzQMSZ3pGWQBFMsBhW3_HAUFzOxJy6O8_5u8EIxCcrB4ZCKmrJA493oMrHNgXdPa4y1K5S_U6elgr2X_A5Kn9hih0I691IIUFyLaXGMv5qgeFSBob9UJRSf_lCjF9uCnEmF0fX9ahUyp9oRludCnQHBDn3mzavPjhn5-fI9fYiNcgiORRnk3Eb_4Pj2HcGAiSlLqqqrMxMW3tD_v1Xbkk85kx16LHy4C5E9Mx70m8Pbbjvbg3xdIk0shEDy2_kfXpjw_r_TiQOrmTubaOWJ2TDJTKn5ZLQsFjmpsgSPqXEQOHlFcrF16CPF_-0Gd_7fGCVCtW15IAlgk10V06cI7H5dIqQUqI5QJ&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "العزيزية للبرجولات",
+      "display_link": "https://elazezya.com › شركات-تركيب-لاند-سكيب-طبي...",
+      "title": "شركات تركيب لاند سكيب طبيعي وصناعي في مصر ومميزاتها",
+      "description": "شركات لاند سكيب طبيعي وصناعي… تعتبر الشركة العزيزيه في مصر من أفضل الشركات التي تعمل. في هذا المجال الخاص بنباتات الزينة وهو عبارة عن “نجيل ...",
+      "snippet_highlighted_words": [
+        "تعتبر الشركة العزيزيه في مصر من أفضل الشركات التي تعمل"
+      ],
+      "extensions": [
+        {
+          "inline": true,
+          "type": "text",
+          "text": "٢١/٠٧/٢٠٢٠",
+          "rank": 1
+        },
+        {
+          "type": "missing",
+          "text": "allintitle:",
+          "rank": 2
+        }
+      ],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAMFBMVEVHcEzvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhbvrhZezcBGAAAAD3RSTlMA7cFBg9IHE+E1lWxTI6/YupD+AAAAn0lEQVQoka3SSw7EIAgAUFFpUTvl/rcdKrXRUWZVNyQ+PpLo3Dsn7LYljx/TTvRWafDoN+eWHAhRLNNCE1Q7JWWuA0IpyYC0TcYE1eDqGofOe47XRXhCP4+ZZcEsIdVwWBarlTJY7O1gVgVmktQf43sjVeRQraj5NlQU5JFLa3pbGM1tqsRxtkcXdZ0urWlamioZpmqZqmWif8z4XMb5Aj2ZCPPsbYWDAAAAAElFTkSuQmCC",
+      "rank": 8,
+      "global_rank": 12
+    },
+    {
+      "link": "https://www.google.com/goto?url=CAESzwEBxCJF17ERbqNDt-CqkcxG-RO2xRV_e3rag3WxcPpHWe8RJeZSORIKzAwSxsqRvi8WkdwWZ95lF7bZvlb4WsMGUYEpOGtQWeT0l-SXujf0C-CYpYybRgtv4PrwNsm2hKu64ZN0K6J0rKnTpY_9YSnp2IXiF67GvEDyg2wsf1kY1PXR5N0VtCMNjOr2xkQe4oqCaEpJ9Mk132SyK48uWiHVZf6lovS5uZqda0MqzoGW_l-T9ay131tagAhqlVDzzxtABVuv8cq3qOuqil9QBMw&gsessionid=BmztJL33W9gZsusxYdGpchYrdUR9Nie2DB850qaCkDOoEM4mG27FdA",
+      "source": "turkan-eg",
+      "display_link": "https://turkan-eg.com › شركات-اللاند-سكيب-في-مصر",
+      "title": "شركات اللاند سكيب في مصر-01025020916- توركان اكبر ...",
+      "description": "خدمات شركات اللاند سكيب في مصر · الهاتف : 01025020916 · البريد الإلكتروني: [REDACTED_EMAIL]. · مقر الشركة : ١٠ شارع السفارات – بلوك ١- حى السفارات- مدينة نصر.",
+      "snippet_highlighted_words": ["الهاتف : 01025020916"],
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAbFBMVEVHcEwAVyaR1zoAVyYveimHyzgAWSeBxTcAVCYAWSeFyTiBxDcAXCeJzTmCxjcAWCcBXCeBxTcAXCc1eyqBxTdvtjQBWCcAWyeBxDeDxzea4DsAXCcAXihQny9RoS9RoS9RoS9RoS9RoS9RoS9B+us5AAAAJHRSTlMAGB1fBEk0jyShOafaYHqIacjsD/0JSv/fFRB6xiocNkhWYn0van3QAAABPUlEQVR4AXSPBWLDMAwAL+QYQ3YV/P8754y3umcUSxSoeEVN0/KCrm4UL2h7bSigwOLwlNANwQ7jRBFj3dwu2LIxpmCagQKPupEUVxwFbNAmjKYLthAYhriwVrPtCsP3fb2KZ+ufI+vBObuYJjg37E+Bbts6vzJv8/AU6lJKnffkZ/41zHHs+/7YsjZ4E1Jme2TNcR9krKjOKKdMKupR0TQtIBAnKg+c6IvmgoVqBFq1AtV/oz65Ocfpt9GbBvD+vlHSLrcxfkWKARb8HTqKXEIFi0ZNKI+5YG25DHoCtdxGpklApMIskyiUZMiPVuRx3kfN560OqThgEABiqfzr3hjsP2ML/LmL33g8aqpzXgbsBVm3G6Bb3hA0J+1vl/0FbWoNuSW3ZjoHo5q2L5ivQTbLXmqXF8MenRorx0X/s2QZLv8anMUAAAAASUVORK5CYII=",
+      "rank": 9,
+      "global_rank": 13
+    }
+  ],
+  "pagination": {
+    "pages": [
+      {
+        "page": 2,
+        "start": 10,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=10&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAE"
+      },
+      {
+        "page": 3,
+        "start": 20,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=20&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAG"
+      },
+      {
+        "page": 4,
+        "start": 30,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=30&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAI"
+      },
+      {
+        "page": 5,
+        "start": 40,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=40&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAK"
+      },
+      {
+        "page": 6,
+        "start": 50,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=50&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAM"
+      },
+      {
+        "page": 7,
+        "start": 60,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=60&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAO"
+      },
+      {
+        "page": 8,
+        "start": 70,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=70&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAQ"
+      },
+      {
+        "page": 9,
+        "start": 80,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=80&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAS"
+      },
+      {
+        "page": 10,
+        "start": 90,
+        "link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=90&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAU"
+      }
+    ],
+    "current_page": 1,
+    "next_page": 2,
+    "next_page_start": 10,
+    "next_page_link": "https://www.google.com/search?q=allintitle:%D8%B4%D8%B1%D9%83%D8%A7%D8%AA+%D9%84%D8%A7%D9%86%D8%AF+%D8%B3%D9%83%D9%8A%D8%A8&sca_esv=41f3c645c28669e7&hl=ar&gl=eg&sxsrf=AKL5yDhNnPIL7i2BOAmW_azT3qe6j11w1A:1796656264231&ei=iMwWa53NDYXgp84Ps8HR0Ag&start=10&sa=N&sstk=AYl2yk-RfxFz8snx324PTbibU97WTTg0bYqXzN5r0daLco10LbpuD4_X9w2YnONu5WEqUq6NgwSBCpghCUXPvGsJCEN-TQnWgAZbFA&ved=2ahUKEwidsaaTysGYAxUF8MkDHbNgFIoQ8tMDegQILBAE"
+  },
+  "people_also_ask": [
+    {
+      "question": "ما هي أسماء شركات لاند سكيب في مصر؟",
+      "question_type": "ai_overview",
+      "rank": 1,
+      "global_rank": 5
+    },
+    {
+      "question": "ما هي أفضل شركة لاند سكيب في مصر؟",
+      "question_type": "ai_overview",
+      "rank": 2,
+      "global_rank": 6
+    },
+    {
+      "question": "ما هي أسعار اللاند سكيب في مصر؟",
+      "question_type": "ai_overview",
+      "rank": 3,
+      "global_rank": 7
+    },
+    {
+      "question": "ما هي شركة لاند سكيب؟",
+      "question_type": "ai_overview",
+      "rank": 4,
+      "global_rank": 8
+    }
+  ]
+}

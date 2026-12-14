@@ -22,6 +22,7 @@ import {
   locationCodeSchema,
   projectIdSchema,
 } from "@/server/mcp/schemas";
+import { resolveMangoolsCacheScope } from "./mangools-cache-scope";
 
 const SUGGESTION_COLUMNS: McpTableColumn<unknown>[] = [
   { header: "keyword", value: (row) => readPath(row, "keyword") },
@@ -66,16 +67,42 @@ export const getDomainKeywordSuggestionsTool = {
     );
     assertLabsLocationCode(locationCode);
     assertLanguageForLocation(locationCode, languageCode);
-    const keywords = await DomainService.getSuggestedKeywords(
-      {
+    const scope = await resolveMangoolsCacheScope(
+      context.auth.organizationId,
+      args.projectId,
+    );
+    const { MangoolsCacheService } =
+      await import("@/server/lib/mangools/cache");
+    const mangoolsCompKw =
+      await MangoolsCacheService.getCompetitorKeywordsResult({
         domain: args.domain,
         locationCode,
-        languageCode,
-        organizationId: context.auth.organizationId,
-        projectId: args.projectId,
-      },
-      context.billing,
-    );
+        languageCode: "ar",
+        ...scope,
+      });
+
+    let keywords: unknown[] = [];
+    try {
+      keywords = await DomainService.getSuggestedKeywords(
+        {
+          domain: args.domain,
+          locationCode,
+          languageCode,
+          organizationId: context.auth.organizationId,
+          projectId: args.projectId,
+        },
+        context.billing,
+      );
+    } catch (err) {
+      if (!mangoolsCompKw.data) {
+        throw err;
+      }
+    }
+
+    if (keywords.length === 0 && mangoolsCompKw.data) {
+      keywords = mangoolsCompKw.data.keywords.slice(0, 25);
+    }
+
     const text =
       keywords.length === 0
         ? `No ranked keywords found for ${args.domain}.`

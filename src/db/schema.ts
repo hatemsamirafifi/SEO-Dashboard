@@ -21,6 +21,10 @@ import * as sqliteReddit from "./reddit-attribution.schema";
 import * as sqliteTelemetry from "./telemetry.schema";
 import * as sqliteSerp from "./serp.schema";
 import * as sqliteAiSearch from "./ai-search.schema";
+import * as sqliteSeoAction from "./seo-action.schema";
+import * as sqliteMangools from "./mangools.schema";
+import * as sqliteSerper from "./serper.schema";
+import * as sqliteKgr from "./kgr.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgAudit from "./pg/audit.schema";
 import * as pgSam from "./pg/sam.schema";
@@ -43,6 +47,10 @@ import * as pgReddit from "./pg/reddit-attribution.schema";
 import * as pgTelemetry from "./pg/telemetry.schema";
 import * as pgSerp from "./pg/serp.schema";
 import * as pgAiSearch from "./pg/ai-search.schema";
+import * as pgSeoAction from "./pg/seo-action.schema";
+import * as pgMangools from "./pg/mangools.schema";
+import * as pgSerper from "./pg/serper.schema";
+import * as pgKgr from "./pg/kgr.schema";
 
 // Canonical schema barrel. Repositories import their tables from here and the
 // provider-aware `db` from "@/db", so each repository is written ONCE for both
@@ -75,7 +83,11 @@ type AppSchema = typeof sqliteApp &
   typeof sqliteReddit &
   typeof sqliteTelemetry &
   typeof sqliteSerp &
-  typeof sqliteAiSearch;
+  typeof sqliteAiSearch &
+  typeof sqliteSeoAction &
+  typeof sqliteMangools &
+  typeof sqliteSerper &
+  typeof sqliteKgr;
 
 const runtimeSchema =
   getDatabaseProvider() === "postgres"
@@ -102,6 +114,10 @@ const runtimeSchema =
         ...pgTelemetry,
         ...pgSerp,
         ...pgAiSearch,
+        ...pgSeoAction,
+        ...pgMangools,
+        ...pgSerper,
+        ...pgKgr,
       }
     : {
         ...sqliteApp,
@@ -126,6 +142,10 @@ const runtimeSchema =
         ...sqliteTelemetry,
         ...sqliteSerp,
         ...sqliteAiSearch,
+        ...sqliteSeoAction,
+        ...sqliteMangools,
+        ...sqliteSerper,
+        ...sqliteKgr,
       };
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by schema-parity.test.ts
@@ -228,6 +248,23 @@ export const {
   serpOrganicSnapshots,
   aiSearchRuns,
   aiSearchCitations,
+  seoActionPlans,
+  seoActionItems,
+  seoActionEvidence,
+  seoActionEvents,
+  mangoolsAccountRateSlots,
+  mangoolsQuotaReservations,
+  mangoolsUsageEvents,
+  mangoolsConfirmationTokens,
+  serperAccountRateSlots,
+  serperQuotaReservations,
+  serperUsageEvents,
+  serperConfirmationTokens,
+  kgrAllintitleObservations,
+  kgrBrightdataAccountRateSlots,
+  kgrBrightdataQuotaReservations,
+  kgrBrightdataUsageEvents,
+  kgrBrightdataConfirmationTokens,
 } = schema;
 
 export const rankTrackingSnapshots = rankSnapshots;

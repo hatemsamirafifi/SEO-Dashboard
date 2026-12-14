@@ -1,4 +1,7 @@
-import type { RateLimiterCoordinator } from "./rateLimiter";
+import type {
+  RateLimiterCoordinator,
+  SeRankingAccountPlanClass,
+} from "./rateLimiter";
 
 export type SeRankingConfig = {
   apiKey: string;
@@ -6,15 +9,60 @@ export type SeRankingConfig = {
   timeoutMs?: number;
   maxRetries?: number;
   rps?: number;
+  planClass?: SeRankingAccountPlanClass;
+  minPostCompletionMs?: number;
   rateLimiter?: RateLimiterCoordinator;
 };
 
+/**
+ * Normalized SE Ranking subscription status. Missing, blank, or unrecognized
+ * upstream status strings normalize (fail-closed) to `"unknown"` — they are
+ * NEVER defaulted to `"active"`.
+ */
+export type SeRankingSubscriptionStatus =
+  | "active"
+  | "inactive"
+  | "expired"
+  | "disabled"
+  | "unknown";
+
+/**
+ * Which upstream field supplied the resolved expiration date. SE Ranking
+ * misspells the trial expiration field as `expiraton_date` (observed live in
+ * the Phase 4A snapshot), so both spellings are captured as evidence and the
+ * canonical `expiration_date` always wins.
+ */
+export type SeRankingExpirationDateSource =
+  | "expiration_date"
+  | "expiraton_date"
+  | "both_matching"
+  | "both_conflicting"
+  | "missing";
+
+export type SeRankingSubscriptionExpirationEvidence = {
+  expiration_date: string | null;
+  expiraton_date: string | null;
+  source: SeRankingExpirationDateSource;
+  conflict: boolean;
+};
+
 export type SeRankingSubscription = {
-  status: "active" | "inactive" | "expired" | "disabled" | (string & {});
+  status: SeRankingSubscriptionStatus;
+  rawStatus?: string | null;
   start_date?: string;
   expiration_date?: string;
-  units_limit: number;
-  units_left: number;
+  expirationEvidence?: SeRankingSubscriptionExpirationEvidence;
+  units_limit: number | null;
+  units_left: number | null;
+  /** Nominal (unparsed) balance — NOT necessarily spendable. */
+  nominalUnitsLeft?: number | null;
+  nominalUnitsLimit?: number | null;
+  /**
+   * Spendable balance: equals `units_left` only on `"active"` subscriptions.
+   * Nominal unused credits on `"expired"` / `"disabled"` / `"inactive"`
+   * subscriptions are never spendable (Phase 4A observed live).
+   */
+  spendableUnitsLeft?: number | null;
 };
 
 export type SeRankingHistoryTrendItem = {
@@ -24,6 +72,8 @@ export type SeRankingHistoryTrendItem = {
 
 export type SeRankingKeywordExportItem = {
   keyword: string;
+  is_data_found?: boolean;
+  providerIntents?: string[];
   volume: number | null;
   cpc: number | null;
   competition: number | null;
@@ -149,4 +199,32 @@ export type SeRankingAuthorityHistoryItem = {
   date: string;
   inlink_rank?: number | null;
   trust_score?: number | null;
+};
+
+export type SeRankingBacklinksAuthorityRequest = {
+  target: string[];
+};
+
+export type SeRankingBacklinksAuthorityPage = {
+  url: string;
+  inlink_rank: number | null;
+  domain_inlink_rank: number | null;
+};
+
+export type SeRankingBacklinksAuthorityResponse = {
+  pages: SeRankingBacklinksAuthorityPage[];
+};
+
+export type SeRankingBacklinksRefdomainsCountRequest = {
+  target: string[];
+  mode: "domain" | "host" | "url";
+};
+
+export type SeRankingBacklinksRefdomainsCountItem = {
+  target: string;
+  refdomains: number | null;
+};
+
+export type SeRankingBacklinksRefdomainsCountResponse = {
+  metrics: SeRankingBacklinksRefdomainsCountItem[];
 };

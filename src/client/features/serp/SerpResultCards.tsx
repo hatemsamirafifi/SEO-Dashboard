@@ -11,6 +11,8 @@ import {
   stringField,
   type SerpFeatureBlock,
 } from "@/server/features/serp/featurePresentation";
+import { OpenPageRankSerpRowBadge } from "@/client/features/keywords/components/OpenPageRankSerpPanel";
+import type { OpenPageRankDomainMetric } from "@/server/lib/openpagerank/types";
 
 export type SerpResultCardMetrics = {
   status: "available" | "partial" | "unavailable" | "failed";
@@ -34,6 +36,7 @@ export type SerpResultCardRow = {
   /** Frozen family keys (see SERP_FEATURE_KEYS) — chips only, never ranks. */
   featureRefs: string[];
   metrics: SerpResultCardMetrics | null;
+  oprMetric?: OpenPageRankDomainMetric | null;
 };
 
 function chipLabel(ref: string): string | null {
@@ -154,6 +157,9 @@ function ResultCard({
               ) : null}
               {expanded ? <MetricsBody metrics={row.metrics} /> : null}
             </div>
+          ) : null}
+          {row.oprMetric ? (
+            <OpenPageRankSerpRowBadge metric={row.oprMetric} />
           ) : null}
         </div>
       </div>

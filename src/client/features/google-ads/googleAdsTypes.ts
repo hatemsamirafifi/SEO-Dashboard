@@ -13,6 +13,7 @@ import type {
 } from "@/server/features/google-ads/services/googleAdsAnalyticsMath";
 import type { GoogleAdsDiscoveredCustomer } from "@/server/features/google-ads/services/googleAdsDiscovery";
 import type { GoogleAdsSyncState } from "@/server/features/google-ads/services/GoogleAdsAnalyticsService";
+import type { GoogleAdsPlannerReadiness } from "@/shared/google-ads";
 
 /** Client-side structural types for the Google Ads server-function envelopes
  *  and the shared discovery shapes (types only: the server modules themselves
@@ -85,6 +86,7 @@ export type GoogleAdsConnectionStatus = {
   grantAccountId: string | null;
   connectedAt: string | null;
   connectedByEmail: string | null;
+  plannerReadiness: GoogleAdsPlannerReadiness;
 };
 
 export type GoogleAdsSyncStatusResult =

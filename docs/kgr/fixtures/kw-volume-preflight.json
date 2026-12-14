@@ -1,0 +1,445 @@
+{
+  "generatedAt": "2026-12-07T00:33:51.121Z",
+  "readOnly": true,
+  "networkRequests": 0,
+  "sources": [
+    "local D1: keyword_metrics, saved_keywords, rank_tracking_keywords, serp_organic_snapshots",
+    "local provider ledgers: mangools_*, se_ranking_*",
+    "local R2: dataforseo-cache/*, site-audit/*, intelligence-runs/*",
+    "local KV namespace inventory"
+  ],
+  "note": "mangools_* and se_ranking_* tables are quota/binding ledgers, not keyword-volume caches. Mangools and SE Ranking results are persisted into keyword_metrics. R2 cache keys are represented by family plus a short digest; organization/account identifiers in raw keys are not reproduced.",
+  "tableInventory": [
+    {
+      "name": "se_ranking_account_bindings",
+      "rows": 2,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "se_ranking_project_bindings",
+      "rows": 1,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "se_ranking_engine_bindings",
+      "rows": 2,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "se_ranking_keyword_mappings",
+      "rows": 8,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "se_ranking_recheck_dispatch",
+      "rows": 2,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "mangools_account_rate_slots",
+      "rows": 6,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "mangools_quota_reservations",
+      "rows": 11,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "mangools_usage_events",
+      "rows": 15,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    },
+    {
+      "name": "mangools_confirmation_tokens",
+      "rows": 14,
+      "kind": "provider ledger / binding (not a keyword-volume cache)"
+    }
+  ],
+  "r2": {
+    "scannedObjects": 406,
+    "unreadableObjects": 0,
+    "observations": [
+      {
+        "cacheFamily": "dataforseo-cache/seo:keyword_metrics",
+        "keyDigest": "90f985682e0b",
+        "uploadedAt": "2026-09-27T19:39:43.934Z",
+        "sizeBytes": 96418,
+        "originalKeyword": "شركة إنشاء ملاعب صناعية",
+        "matchType": "normalized_variant",
+        "foundKeyword": "شركة انشاء ملاعب صناعية",
+        "foundLocationCode": null,
+        "searchVolume": null,
+        "marketMatches": null
+      },
+      {
+        "cacheFamily": "dataforseo-cache/seo:keyword_ideas",
+        "keyDigest": "9d56d5a3fca4",
+        "uploadedAt": "2026-10-23T21:53:04.183Z",
+        "sizeBytes": 29079,
+        "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+        "matchType": "normalized_variant",
+        "foundKeyword": "تكلفة انشاء ملعب كرة قدم في السعودية",
+        "foundLocationCode": 2818,
+        "searchVolume": 10,
+        "marketMatches": false
+      },
+      {
+        "cacheFamily": "dataforseo-cache/seo:keyword_ideas",
+        "keyDigest": "73158a2551e9",
+        "uploadedAt": "2026-10-23T22:00:55.189Z",
+        "sizeBytes": 19890,
+        "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+        "matchType": "normalized_variant",
+        "foundKeyword": "تكلفة انشاء ملعب كرة قدم في السعودية",
+        "foundLocationCode": 2818,
+        "searchVolume": 10,
+        "marketMatches": false
+      },
+      {
+        "cacheFamily": "dataforseo-cache/mangools:kd",
+        "keyDigest": "8faee350de20",
+        "uploadedAt": "2026-11-25T00:44:50.283Z",
+        "sizeBytes": 6490,
+        "originalKeyword": "إنشاء ملاعب صناعية",
+        "matchType": "exact",
+        "foundKeyword": "إنشاء ملاعب صناعية",
+        "foundLocationCode": 2818,
+        "searchVolume": null,
+        "marketMatches": true
+      },
+      {
+        "cacheFamily": "dataforseo-cache/serper:autocomplete",
+        "keyDigest": "a1a7575b7eaf",
+        "uploadedAt": "2026-11-27T17:39:05.371Z",
+        "sizeBytes": 651,
+        "originalKeyword": "إنشاء ملاعب صناعية",
+        "matchType": "exact",
+        "foundKeyword": "إنشاء ملاعب صناعية",
+        "foundLocationCode": 2818,
+        "searchVolume": null,
+        "marketMatches": true
+      },
+      {
+        "cacheFamily": "dataforseo-cache/serper:autocomplete",
+        "keyDigest": "a1a7575b7eaf",
+        "uploadedAt": "2026-11-27T17:39:05.371Z",
+        "sizeBytes": 651,
+        "originalKeyword": "شركة إنشاء ملاعب صناعية",
+        "matchType": "normalized_variant",
+        "foundKeyword": "شركة انشاء ملاعب صناعية",
+        "foundLocationCode": null,
+        "searchVolume": null,
+        "marketMatches": null
+      },
+      {
+        "cacheFamily": "dataforseo-cache/serper:autocomplete",
+        "keyDigest": "e8aa7bea747d",
+        "uploadedAt": "2026-11-27T17:39:05.481Z",
+        "sizeBytes": 334,
+        "originalKeyword": "إنشاء ملاعب صناعية",
+        "matchType": "exact",
+        "foundKeyword": "إنشاء ملاعب صناعية",
+        "foundLocationCode": 2818,
+        "searchVolume": null,
+        "marketMatches": true
+      },
+      {
+        "cacheFamily": "dataforseo-cache/mangools:kd",
+        "keyDigest": "28ae4f98372d",
+        "uploadedAt": "2026-11-28T23:55:16.027Z",
+        "sizeBytes": 6705,
+        "originalKeyword": "شركة إنشاء ملاعب صناعية",
+        "matchType": "normalized_variant",
+        "foundKeyword": "شركة انشاء ملاعب صناعية",
+        "foundLocationCode": 2818,
+        "searchVolume": null,
+        "marketMatches": true
+      }
+    ]
+  },
+  "kv": {
+    "tables": ["_mf_entries"],
+    "keywordVolumeCache": false
+  },
+  "summary": {
+    "targets": 6,
+    "exactVolumeMatches": 0,
+    "variantOnly": 1,
+    "variantWrongMarket": 1,
+    "absent": 4,
+    "r2ObjectsScanned": 406,
+    "r2ObjectsUnreadable": 0,
+    "r2KeywordObservations": 8
+  },
+  "targets": [
+    {
+      "originalKeyword": "إنشاء ملاعب صناعية",
+      "country": "EG",
+      "language": "ar",
+      "locationCode": 2818,
+      "projectId": "367587e1-0c77-4d58-a2f8-7d7a171adfcb",
+      "projectName": "SMS",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "ABSENT",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "MISSING_DENOMINATOR"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [],
+      "r2Matches": [
+        {
+          "cacheFamily": "dataforseo-cache/mangools:kd",
+          "keyDigest": "8faee350de20",
+          "uploadedAt": "2026-11-25T00:44:50.283Z",
+          "sizeBytes": 6490,
+          "originalKeyword": "إنشاء ملاعب صناعية",
+          "matchType": "exact",
+          "foundKeyword": "إنشاء ملاعب صناعية",
+          "foundLocationCode": 2818,
+          "searchVolume": null,
+          "marketMatches": true
+        },
+        {
+          "cacheFamily": "dataforseo-cache/serper:autocomplete",
+          "keyDigest": "a1a7575b7eaf",
+          "uploadedAt": "2026-11-27T17:39:05.371Z",
+          "sizeBytes": 651,
+          "originalKeyword": "إنشاء ملاعب صناعية",
+          "matchType": "exact",
+          "foundKeyword": "إنشاء ملاعب صناعية",
+          "foundLocationCode": 2818,
+          "searchVolume": null,
+          "marketMatches": true
+        },
+        {
+          "cacheFamily": "dataforseo-cache/serper:autocomplete",
+          "keyDigest": "e8aa7bea747d",
+          "uploadedAt": "2026-11-27T17:39:05.481Z",
+          "sizeBytes": 334,
+          "originalKeyword": "إنشاء ملاعب صناعية",
+          "matchType": "exact",
+          "foundKeyword": "إنشاء ملاعب صناعية",
+          "foundLocationCode": 2818,
+          "searchVolume": null,
+          "marketMatches": true
+        }
+      ]
+    },
+    {
+      "originalKeyword": "شركة إنشاء ملاعب صناعية",
+      "country": "EG",
+      "language": "ar",
+      "locationCode": 2818,
+      "projectId": "367587e1-0c77-4d58-a2f8-7d7a171adfcb",
+      "projectName": "SMS",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "VARIANT_ONLY",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "MISSING_DENOMINATOR"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [
+        {
+          "table": "rank_tracking_keywords",
+          "keyword": "شركة انشاء ملاعب صناعية",
+          "searchVolume": null,
+          "timestamp": "2026-09-27T19:39:43.965Z"
+        }
+      ],
+      "r2Matches": [
+        {
+          "cacheFamily": "dataforseo-cache/seo:keyword_metrics",
+          "keyDigest": "90f985682e0b",
+          "uploadedAt": "2026-09-27T19:39:43.934Z",
+          "sizeBytes": 96418,
+          "originalKeyword": "شركة إنشاء ملاعب صناعية",
+          "matchType": "normalized_variant",
+          "foundKeyword": "شركة انشاء ملاعب صناعية",
+          "foundLocationCode": null,
+          "searchVolume": null,
+          "marketMatches": null
+        },
+        {
+          "cacheFamily": "dataforseo-cache/serper:autocomplete",
+          "keyDigest": "a1a7575b7eaf",
+          "uploadedAt": "2026-11-27T17:39:05.371Z",
+          "sizeBytes": 651,
+          "originalKeyword": "شركة إنشاء ملاعب صناعية",
+          "matchType": "normalized_variant",
+          "foundKeyword": "شركة انشاء ملاعب صناعية",
+          "foundLocationCode": null,
+          "searchVolume": null,
+          "marketMatches": null
+        },
+        {
+          "cacheFamily": "dataforseo-cache/mangools:kd",
+          "keyDigest": "28ae4f98372d",
+          "uploadedAt": "2026-11-28T23:55:16.027Z",
+          "sizeBytes": 6705,
+          "originalKeyword": "شركة إنشاء ملاعب صناعية",
+          "matchType": "normalized_variant",
+          "foundKeyword": "شركة انشاء ملاعب صناعية",
+          "foundLocationCode": 2818,
+          "searchVolume": null,
+          "marketMatches": true
+        }
+      ]
+    },
+    {
+      "originalKeyword": "تكلفة إنشاء ملعب خماسي",
+      "country": "EG",
+      "language": "ar",
+      "locationCode": 2818,
+      "projectId": "367587e1-0c77-4d58-a2f8-7d7a171adfcb",
+      "projectName": "SMS",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "ABSENT",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "MISSING_DENOMINATOR"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [],
+      "r2Matches": []
+    },
+    {
+      "originalKeyword": "شركة إنشاء ملاعب عشب صناعي في الرياض",
+      "country": "SA",
+      "language": "ar",
+      "locationCode": 2682,
+      "projectId": "9012b88a-029b-47c3-82d3-3c076ffe13e0",
+      "projectName": "Hattrick Ksa",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "ABSENT",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "MISSING_DENOMINATOR"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [],
+      "r2Matches": []
+    },
+    {
+      "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+      "country": "SA",
+      "language": "ar",
+      "locationCode": 2682,
+      "projectId": "9012b88a-029b-47c3-82d3-3c076ffe13e0",
+      "projectName": "Hattrick Ksa",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "VARIANT_ONLY_WRONG_MARKET",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "ONLY_WRONG_MARKET_VOLUME"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [],
+      "r2Matches": [
+        {
+          "cacheFamily": "dataforseo-cache/seo:keyword_ideas",
+          "keyDigest": "9d56d5a3fca4",
+          "uploadedAt": "2026-10-23T21:53:04.183Z",
+          "sizeBytes": 29079,
+          "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+          "matchType": "normalized_variant",
+          "foundKeyword": "تكلفة انشاء ملعب كرة قدم في السعودية",
+          "foundLocationCode": 2818,
+          "searchVolume": 10,
+          "marketMatches": false
+        },
+        {
+          "cacheFamily": "dataforseo-cache/seo:keyword_ideas",
+          "keyDigest": "73158a2551e9",
+          "uploadedAt": "2026-10-23T22:00:55.189Z",
+          "sizeBytes": 19890,
+          "originalKeyword": "تكلفة إنشاء ملعب كرة قدم في السعودية",
+          "matchType": "normalized_variant",
+          "foundKeyword": "تكلفة انشاء ملعب كرة قدم في السعودية",
+          "foundLocationCode": 2818,
+          "searchVolume": 10,
+          "marketMatches": false
+        }
+      ]
+    },
+    {
+      "originalKeyword": "تركيب عشب صناعي للملاعب في جدة",
+      "country": "SA",
+      "language": "ar",
+      "locationCode": 2682,
+      "projectId": "9012b88a-029b-47c3-82d3-3c076ffe13e0",
+      "projectName": "Hattrick Ksa",
+      "searchVolume": null,
+      "volumeSource": null,
+      "volumeTimestamp": null,
+      "volumeMatch": null,
+      "cacheFreshness": "MISSING",
+      "volumeStatus": "ABSENT",
+      "kgrEligibility": {
+        "status": "NOT_ELIGIBLE",
+        "reasons": ["MISSING_ALLINTITLE_COUNT", "MISSING_DENOMINATOR"],
+        "note": "No verified allintitle count was obtained in Phase KGR-1; eligibility is therefore false for every pilot keyword."
+      },
+      "exactMatches": {
+        "keywordMetrics": null,
+        "savedKeyword": false,
+        "rankTracking": null,
+        "serpSnapshot": null
+      },
+      "variantMatches": [],
+      "r2Matches": []
+    }
+  ]
+}

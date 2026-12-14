@@ -13,6 +13,17 @@ import {
   type SerpSearchInput,
 } from "./types";
 import { boundedRetryAfterMs } from "./retryPolicy";
+import {
+  buildSerperAccountHash,
+  commitSerperReservation,
+  enforceSerperRateSpacing,
+  hasVerifiedSerperNonChargeEvidence,
+  markSerperReservationUncertain,
+  releaseSerperReservation,
+  reserveSerperCredits,
+  SerperQuotaError,
+} from "@/server/lib/serper/credits";
+import type { SerperCreditSettings } from "@/server/lib/serper/types";
 
 const PAGE_SIZE = 10;
 
@@ -34,6 +45,11 @@ type HttpProviderOptions = {
   id: "serper" | "zenserp";
   apiKey: string;
   fetchFn?: typeof fetch;
+  organizationId?: string;
+  projectId?: string | null;
+  creditSettings?: Partial<SerperCreditSettings>;
+  enforceSharedBudget?: boolean;
+  rateSpacingMs?: number;
 };
 
 function errorCode(
@@ -360,6 +376,71 @@ function result(input: {
   };
 }
 
+async function reserveSerperSearchCreditIfEnabled(input: {
+  options: HttpProviderOptions;
+  keyword: string;
+  pageNumber: number;
+  calls: SerpProviderCall[];
+  startedAt: number;
+  requestedDepth: number;
+}) {
+  if (
+    input.options.id !== "serper" ||
+    input.options.enforceSharedBudget === false
+  ) {
+    return null;
+  }
+  const accountHash = buildSerperAccountHash(input.options.apiKey);
+  try {
+    const reservation = await reserveSerperCredits({
+      organizationId: input.options.organizationId ?? "default",
+      accountHash,
+      projectId: input.options.projectId ?? null,
+      operationType: "google_search",
+      units: 1,
+      requestFingerprint: `serp:${input.keyword}:${input.pageNumber}`,
+      creditSettings: input.options.creditSettings,
+    });
+    await enforceSerperRateSpacing(
+      accountHash,
+      "search",
+      input.options.rateSpacingMs,
+    );
+    return reservation;
+  } catch (err) {
+    if (err instanceof SerperQuotaError) {
+      throw failure({
+        id: input.options.id,
+        priorCalls: input.calls,
+        startedAt: input.startedAt,
+        status: 429,
+        code: "QUOTA_EXHAUSTED",
+        deterministic: true,
+        requestedDepth: input.requestedDepth,
+        pageNumber: input.pageNumber,
+      });
+    }
+    throw err;
+  }
+}
+
+async function settleSerperFailedReservation(
+  reservation: Awaited<ReturnType<typeof reserveSerperCredits>> | null,
+  status: number,
+  body: string,
+  code: string,
+) {
+  if (!reservation) return;
+  if (hasVerifiedSerperNonChargeEvidence({ status, body, code })) {
+    await releaseSerperReservation(reservation.id, code);
+    return;
+  }
+  await markSerperReservationUncertain({
+    reservation,
+    reason: `HTTP ${status} ${code}`,
+  });
+}
+
 export function createHttpSerpProvider(
   options: HttpProviderOptions,
 ): SerpProvider {
@@ -384,11 +465,26 @@ export function createHttpSerpProvider(
       for (let pageNumber = 1; pageNumber <= requestedDepth; pageNumber++) {
         await assertNotCancelled(input);
         const startedAt = Date.now();
+        const reservationObj = await reserveSerperSearchCreditIfEnabled({
+          options,
+          keyword: input.keyword,
+          pageNumber,
+          calls,
+          startedAt,
+          requestedDepth,
+        });
         let response: Response;
         try {
           const [url, init] = requestForPage(options, input, pageNumber);
           response = await fetchFn(url, init);
         } catch (error) {
+          if (reservationObj) {
+            await markSerperReservationUncertain({
+              reservation: reservationObj,
+              reason:
+                error instanceof Error ? error.message : "NETWORK_OR_TIMEOUT",
+            });
+          }
           if (
             input.signal?.aborted ||
             (error instanceof Error && error.name === "AbortError")
@@ -410,6 +506,12 @@ export function createHttpSerpProvider(
         const body = await response.text();
         if (!response.ok) {
           const classified = errorCode(response.status, body);
+          await settleSerperFailedReservation(
+            reservationObj,
+            response.status,
+            body,
+            classified.code,
+          );
           throw failure({
             id: options.id,
             priorCalls: calls,
@@ -432,6 +534,12 @@ export function createHttpSerpProvider(
         try {
           json = JSON.parse(body);
         } catch {
+          if (reservationObj) {
+            await markSerperReservationUncertain({
+              reservation: reservationObj,
+              reason: "MALFORMED_JSON",
+            });
+          }
           throw failure({
             id: options.id,
             priorCalls: calls,
@@ -445,6 +553,12 @@ export function createHttpSerpProvider(
         }
         const parsed = responseSchema.safeParse(json);
         if (!parsed.success) {
+          if (reservationObj) {
+            await markSerperReservationUncertain({
+              reservation: reservationObj,
+              reason: "INVALID_PROVIDER_RESPONSE",
+            });
+          }
           throw failure({
             id: options.id,
             priorCalls: calls,
@@ -454,6 +568,17 @@ export function createHttpSerpProvider(
             deterministic: false,
             requestedDepth,
             pageNumber,
+          });
+        }
+        if (reservationObj) {
+          const creditsField =
+            typeof (json as Record<string, unknown>)?.credits === "number"
+              ? ((json as Record<string, unknown>).credits as number)
+              : null;
+          await commitSerperReservation({
+            reservation: reservationObj,
+            summary: `Serper Search "${input.keyword}" page ${pageNumber}`,
+            providerReportedCredits: creditsField,
           });
         }
 
