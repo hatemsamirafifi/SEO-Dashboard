@@ -37,6 +37,19 @@ const RANK_HISTORY_TOOLS = [
 
 const CONCEPT_ONLY_TOOLS = ["get_product_info"] as const;
 
+const LOCAL_EVIDENCE_TOOLS = [
+  "analyze_seo_project",
+  "list_saved_keywords",
+  "get_kgr_cached_intelligence",
+  "get_mangools_cached_intelligence",
+  "get_serper_cached_keywords",
+  "get_rank_tracker",
+  "get_google_ads_overview",
+  "get_audit_status",
+  "get_audit_issues",
+  "get_audit_pages",
+] as const;
+
 // Heavy workflow/audit/live tools excluded during focused keyword/cached
 // analyses unless explicitly requested.
 const FOCUSED_EXCLUDED_TOOLS = new Set([
@@ -140,6 +153,12 @@ function explicitlyRequestsCachedOnly(text: string): boolean {
   return !asksFreshExternal;
 }
 
+export function samRequestsOnlyStoredEvidence(text: string): boolean {
+  return /\b(?:cached|saved|stored)\b[^.!?\n]{0,64}\b(?:data|evidence) only\b|\b(?:no|without) (?:any )?(?:external|live|paid) (?:seo |data )?provider calls\b|(?:البيانات|الأدلة)\s+(?:المحفوظة|المخزنة)\s+فقط/iu.test(
+    text.normalize("NFKC"),
+  );
+}
+
 /**
  * Select the subset of registered MCP tool names to expose on the current
  * generation step, or `undefined` to allow all non-excluded tools when
@@ -157,6 +176,7 @@ export function selectSamActiveTools(input: {
 
   const allSet = new Set(input.allToolNames);
   const text = input.request.normalize("NFKC").trim();
+  const localEvidenceOnly = samRequestsOnlyStoredEvidence(text);
 
   if (looksLikePureExplanation(text)) {
     return filterPresent(CONCEPT_ONLY_TOOLS, allSet);
@@ -168,10 +188,15 @@ export function selectSamActiveTools(input: {
       /\b(?:mangools|kd|difficulty|compar|saved|opportunit)\b|مقارن|قارن|المحفوظة|صعوبة|أفضل|فرص/iu.test(
         text,
       );
+    if (localEvidenceOnly) allSet.delete("set_context");
     return filterPresent(
       wantsComparisonOrSaved ? KGR_COMPARISON_TOOLS : KGR_MINIMAL_TOOLS,
       allSet,
     );
+  }
+
+  if (localEvidenceOnly) {
+    return filterPresent(LOCAL_EVIDENCE_TOOLS, allSet);
   }
 
   const mentionsRanks =

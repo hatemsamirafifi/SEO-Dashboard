@@ -138,6 +138,23 @@ type AdaptMcpToolOptions = {
   postProcess?: (output: unknown) => unknown;
 };
 
+// SAM-2F tool-origin telemetry: a non-enumerable-in-Object.keys marker binding
+// an adapted tool to the OpenSEO MCP registry definition it was built from.
+// The agent reads it off the runtime ToolSet registration to classify request
+// schemas by origin at the generation seam — without loading the external MCP
+// registry at generation time. Object spread (the agent's execute wrapping)
+// copies own enumerable properties, symbols included, so the marker survives.
+const SAM_MCP_BACKED_TOOL = Symbol("samMcpBackedTool");
+
+/** Whether a ToolSet entry was adapted from an OpenSEO MCP registry tool. */
+export function isSamMcpBackedTool(candidate: unknown): boolean {
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    SAM_MCP_BACKED_TOOL in candidate
+  );
+}
+
 function adaptMcpTool<Shape extends ZodRawShape>(
   def: McpToolDefinition<Shape>,
   ctx: AdaptMcpToolContext,
@@ -147,31 +164,34 @@ function adaptMcpTool<Shape extends ZodRawShape>(
   const { projectId: _projectIdSchema, ...modelShape } = def.config.inputSchema;
   const bindsProject = "projectId" in def.config.inputSchema;
 
-  return tool({
-    description: opts?.description ?? def.config.description,
-    inputSchema: z.object(bindsProject ? modelShape : def.config.inputSchema),
-    execute: async (args) => {
-      // Reconstruct the handler's validated arg shape by injecting the session
-      // projectId that we stripped from the model-facing schema above.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projectId re-added to rebuild the tool's Shape; the handler re-validates project access
-      const fullArgs = (bindsProject
-        ? { ...args, projectId }
-        : args) as unknown as z.infer<z.ZodObject<Shape>>;
-      // Tool calls run inside Think's inference loop, outside any ambient
-      // request scope, so each execution scopes its own Postgres client
-      // (no-op in D1 mode) — same rule as the DO's other DB-touching seams.
-      // Duplicate-call protection, the single bounded retry, and the curated
-      // failure signals live in the shared guarded runner (samToolRecovery).
-      return executeAdaptedTool({
-        toolName: def.name,
-        fullArgs,
-        ctx,
-        run: () => withPgClient(() => def.handler(fullArgs, extra)),
-        postProcess: opts?.postProcess,
-        cacheable: !FRESH_READ_TOOLS.has(def.name),
-      });
-    },
-  });
+  return Object.assign(
+    tool({
+      description: opts?.description ?? def.config.description,
+      inputSchema: z.object(bindsProject ? modelShape : def.config.inputSchema),
+      execute: async (args) => {
+        // Reconstruct the handler's validated arg shape by injecting the session
+        // projectId that we stripped from the model-facing schema above.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projectId re-added to rebuild the tool's Shape; the handler re-validates project access
+        const fullArgs = (bindsProject
+          ? { ...args, projectId }
+          : args) as unknown as z.infer<z.ZodObject<Shape>>;
+        // Tool calls run inside Think's inference loop, outside any ambient
+        // request scope, so each execution scopes its own Postgres client
+        // (no-op in D1 mode) — same rule as the DO's other DB-touching seams.
+        // Duplicate-call protection, the single bounded retry, and the curated
+        // failure signals live in the shared guarded runner (samToolRecovery).
+        return executeAdaptedTool({
+          toolName: def.name,
+          fullArgs,
+          ctx,
+          run: () => withPgClient(() => def.handler(fullArgs, extra)),
+          postProcess: opts?.postProcess,
+          cacheable: !FRESH_READ_TOOLS.has(def.name),
+        });
+      },
+    }),
+    { [SAM_MCP_BACKED_TOOL]: true as const },
+  );
 }
 
 // Free (credit-less) site-reading tools, mirroring the onboarding agent's
@@ -373,7 +393,7 @@ export function buildSamMcpTools(
       // ~150k tokens. The postProcess bounds only the agent's copy — the MCP
       // route and the saved-keywords UI keep the full contract.
       description:
-        "Lists keywords saved to a project with cached metrics (search volume, difficulty, CPC, competition, intent, tags, KGR scalars). Uses no credits — reads OpenSEO's database. Filter with `search` (text) and `tags` (tag names, match ANY); `limit` 50/100/250. Agent output is compacted: per-keyword monthlySearches trend arrays are omitted and long lists are truncated — re-call with the search/tags filters to pull specific slices.",
+        "List saved project keywords with cached volume, difficulty, CPC, intent, tags, and KGR. Uses no credits. For complete coverage, start at page 1 with a fixed limit of 50 and follow nextPage through the last page. Use search or tags (match any) only for a requested segment. Agent results omit monthly trends and disclose rows clipped within each page.",
       postProcess: boundAgentSavedKeywordsOutput,
     }),
     research_keywords: adapt(researchKeywordsTool, {

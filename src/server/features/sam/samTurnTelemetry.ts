@@ -6,7 +6,33 @@
 // prompt text or secret material.
 
 import type { SamToolTraceEvent } from "@/shared/samToolTraceTypes";
-import type { SamTask } from "./samGenerationPolicy";
+import type { SamGenerationLifecycleSnapshot } from "./samGenerationLifecycle";
+import type { SamGenerationStage, SamTask } from "./samGenerationPolicy";
+
+export type SamGenerationTrace = {
+  event: "generation_request" | "generation_finish";
+  metadata: {
+    task: SamTask;
+    stage: SamGenerationStage;
+    effort?: string;
+    target: number;
+    requested: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    reasoningTokens?: number;
+    finishReason?: string;
+    recoveryAttempts: number;
+    durationMs?: number;
+    /** UTF-8 prompt bytes measured locally. */
+    contextSizeBefore?: number;
+    contextSizeAfter?: number;
+    deduplicatedContentSize?: number;
+    /** Schemas on the actual provider request, after SDK tool filtering. */
+    toolsTotal?: number;
+    toolsInternal?: number;
+    toolsMcp?: number;
+  };
+};
 
 function numericField(
   meta: Record<string, unknown> | undefined,
@@ -72,6 +98,8 @@ export function buildSamTerminalTelemetry(input: {
   recoveryAttempts: number;
   completionStatus: string;
   events: readonly SamToolTraceEvent[];
+  generationId?: string;
+  lifecycle?: SamGenerationLifecycleSnapshot;
 }): Record<string, unknown> {
   const finishes = input.events.filter(
     (event) =>
@@ -113,7 +141,7 @@ export function buildSamTerminalTelemetry(input: {
     ),
   );
 
-  return {
+  const telemetry: Record<string, unknown> = {
     // Keep existing keys consumed by current trace/stream tests & UI.
     status: input.completionStatus,
     modelSteps: input.modelSteps,
@@ -139,4 +167,11 @@ export function buildSamTerminalTelemetry(input: {
     recovery_attempts: input.recoveryAttempts,
     completion_status: input.completionStatus,
   };
+  if (input.generationId !== undefined || input.lifecycle !== undefined) {
+    telemetry.generation_id = input.generationId ?? null;
+    telemetry.lifecycle = input.lifecycle ?? null;
+    telemetry.terminal_emitted_at =
+      input.lifecycle?.timestamps.terminalEventEmittedAt ?? null;
+  }
+  return telemetry;
 }

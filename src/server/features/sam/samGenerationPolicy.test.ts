@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   classifySamTask,
   samBroadKeywordReport,
+  samBoundedCachedComparison,
+  samExhaustiveSavedKeywordRequest,
   samGenerationCapability,
   samGenerationDecision,
   samGenerationLimits,
@@ -14,7 +16,79 @@ const extremeOverrides = (key: string) =>
     AI_AGENT_GLM53_MAX_OUTPUT_TOKENS: "99999",
   })[key];
 
+function withEvidence(toolResults: { toolName: string; output: unknown }[]) {
+  return { stepNumber: 1, steps: [{ toolCalls: toolResults, toolResults }] };
+}
+
 describe("SAM generation policy", () => {
+  it("recognizes bounded cached comparisons while preserving explicitly exhaustive requests", () => {
+    expect(
+      samBoundedCachedComparison(
+        "حلل الكلمات المفتاحية المحفوظة وبيانات KGR وMangools المخزنة وحدد أهم ٣ فرص",
+      ),
+    ).toBe(true);
+    expect(
+      samBoundedCachedComparison(
+        "Use cached KGR and Mangools to find the top 3 opportunities across every saved keyword",
+      ),
+    ).toBe(false);
+  });
+
+  it("distinguishes all saved keywords from a saved keyword sample", () => {
+    expect(
+      samExhaustiveSavedKeywordRequest("Analyze every saved keyword."),
+    ).toBe(true);
+    expect(
+      samExhaustiveSavedKeywordRequest("حلّل جميع الكلمات المفتاحية المحفوظة"),
+    ).toBe(true);
+    expect(
+      samExhaustiveSavedKeywordRequest("Analyze the top three saved keywords."),
+    ).toBe(false);
+  });
+
+  it("synthesizes a bounded comparison once each source has supplied evidence", () => {
+    const limits = { maxSteps: 10, maxToolCalls: 10 };
+    const saved = {
+      toolName: "list_saved_keywords",
+      output: { data: { rows: [{ keyword: "garden" }] } },
+    };
+    const kgr = {
+      toolName: "get_kgr_cached_intelligence",
+      output: { data: { items: [{ keyword: "garden" }] } },
+    };
+    const mangools = {
+      toolName: "get_mangools_cached_intelligence",
+      output: { data: { items: [{ keyword: "garden" }] } },
+    };
+    const complete = withEvidence([saved, kgr, mangools]);
+    expect(
+      samGenerationStep(complete, limits, "focused", 60_000, {
+        boundedCachedComparison: true,
+      }).stage,
+    ).toBe("synthesize");
+    expect(samGenerationStep(complete, limits, "focused", 60_000).stage).toBe(
+      "analyze",
+    );
+    expect(
+      samGenerationStep(withEvidence([saved, kgr]), limits, "focused", 60_000, {
+        boundedCachedComparison: true,
+      }).stage,
+    ).toBe("analyze");
+    expect(
+      samGenerationStep(
+        withEvidence([
+          saved,
+          kgr,
+          { ...mangools, output: { data: { items: [] } } },
+        ]),
+        limits,
+        "focused",
+        60_000,
+        { boundedCachedComparison: true },
+      ).stage,
+    ).toBe("analyze");
+  });
+
   it.each([
     [
       "Give me a brief summary of current keyword rankings in Rank Tracker.",
@@ -202,7 +276,7 @@ describe("SAM generation policy", () => {
         limits,
         "comprehensive",
         60_000,
-        true,
+        { broadKeywordReport: true },
       ).stage,
     ).toBe("synthesize");
     expect(
@@ -211,7 +285,7 @@ describe("SAM generation policy", () => {
         limits,
         "comprehensive",
         60_000,
-        false,
+        {},
       ).stage,
     ).toBe("analyze");
     steps[0].toolResults[0].output.sourceAvailability[1].status = "unavailable";
@@ -221,7 +295,7 @@ describe("SAM generation policy", () => {
         limits,
         "comprehensive",
         60_000,
-        true,
+        { broadKeywordReport: true },
       ).stage,
     ).toBe("analyze");
   });

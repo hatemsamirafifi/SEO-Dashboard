@@ -36,6 +36,13 @@ import { sanitizeTranscript } from "@/server/features/sam/samTranscript";
 import { createToolExecutionTracker } from "@/server/features/sam/samToolExecution";
 import { createPollCoordinator } from "@/server/features/sam/samLongRunningTools";
 import {
+  classifyToolLoadError,
+  loadSamToolsModule,
+  SamToolLoadError,
+  validateSamToolRegistry,
+  type SamToolLoadErrorClass,
+} from "@/server/features/sam/samToolLoader";
+import {
   createToolRecoveryState,
   type ToolRecoveryState,
 } from "@/server/features/sam/samToolRecovery";
@@ -54,14 +61,24 @@ import { guardSamInferenceResult } from "@/server/features/sam/samStreamErrorGua
 import { requireSamCompletion } from "@/server/features/sam/samStreamCompletion";
 import { createSamGeneration } from "@/server/features/sam/samGenerationModel";
 import {
+  createSamGenerationLifecycle,
+  verifyAssistantPersistence,
+  type SamAuthoritativeTerminalState,
+} from "@/server/features/sam/samGenerationLifecycle";
+import {
   classifySamTask,
   SAM_FALLBACK_OUTPUT,
   samBroadKeywordReport,
+  samBoundedCachedComparison,
+  samExhaustiveSavedKeywordRequest,
   samGenerationLimits,
   samGenerationStep,
   type SamTask,
 } from "@/server/features/sam/samGenerationPolicy";
-import { selectSamActiveTools } from "@/server/features/sam/samToolSelection";
+import {
+  samRequestsOnlyStoredEvidence,
+  selectSamActiveTools,
+} from "@/server/features/sam/samToolSelection";
 import { buildSamTerminalTelemetry } from "@/server/features/sam/samTurnTelemetry";
 import {
   DEFAULT_MAX_STEPS,
@@ -94,6 +111,24 @@ const MEMORY_BLOCK = "memory";
 const RESEARCH_LOG_BLOCK = "research_log";
 
 const PUBLIC_ORIGIN_KEY = "sam-public-origin";
+
+function resolveToolLoadErrorClass(error: unknown): SamToolLoadErrorClass {
+  let current: unknown = error;
+  let deepest: unknown = error;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (current instanceof SamToolLoadError) return current.errorClass;
+    deepest = current;
+    if (
+      typeof current !== "object" ||
+      current === null ||
+      !("cause" in current)
+    ) {
+      break;
+    }
+    current = current.cause;
+  }
+  return classifyToolLoadError(deepest);
+}
 
 type SamContext = {
   row: NonNullable<
@@ -144,6 +179,9 @@ export class SamChatAgent extends Think {
   private turnLimits: { maxSteps: number; maxToolCalls: number } | null = null;
   private turnReplyInArabic = false;
   private generation: ReturnType<typeof createSamGeneration> | null = null;
+  private turnLifecycle: ReturnType<
+    typeof createSamGenerationLifecycle
+  > | null = null;
   private turnTask: SamTask = "standard";
   private broadKeywordReport = false;
   private turnUserPrompt = "";
@@ -306,16 +344,18 @@ export class SamChatAgent extends Think {
   // The read-only identity block. Runs through the context-block pipeline like
   // the writable blocks, so it re-renders (fresh project row, intake mode
   // on/off) whenever the prompt is refreshed.
-  private buildSoulPrompt(): Promise<string> {
+  private buildSoulPrompt(evidenceOnly = false): Promise<string> {
     return withPgClient(async () => {
       const ctx = await this.loadSamContext();
       if (!ctx) {
         return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
       }
-      const memory = await SamProjectMemoryRepository.getBlock(
-        ctx.project.id,
-        MEMORY_BLOCK,
-      );
+      const memory = evidenceOnly
+        ? null
+        : await SamProjectMemoryRepository.getBlock(
+            ctx.project.id,
+            MEMORY_BLOCK,
+          );
       return buildSamSystemPrompt(
         {
           projectId: ctx.project.id,
@@ -324,7 +364,7 @@ export class SamChatAgent extends Think {
           locationCode: ctx.project.locationCode,
           languageCode: ctx.project.languageCode,
         },
-        { memoryIsEmpty: !memory?.trim() },
+        { memoryIsEmpty: !evidenceOnly && !memory?.trim() },
       );
     });
   }
@@ -376,6 +416,7 @@ export class SamChatAgent extends Think {
     this.turnLimits = null;
     this.turnPhase = "context";
     this.generation = null;
+    this.turnLifecycle = null;
     this.executedToolCalls = 0;
     this.modelSteps = 0;
     this.modelToolCalls = 0;
@@ -390,6 +431,9 @@ export class SamChatAgent extends Think {
     this.turnTask = classifySamTask(latestText ?? "");
     this.broadKeywordReport = samBroadKeywordReport(latestText ?? "");
     this.turnUserPrompt = latestText ?? "";
+    const evidenceOnly =
+      samExhaustiveSavedKeywordRequest(this.turnUserPrompt) &&
+      samRequestsOnlyStoredEvidence(this.turnUserPrompt);
     this.turnToolNames = [];
     this.turnStartedAt = Date.now();
     this.turnReplyInArabic =
@@ -449,8 +493,10 @@ export class SamChatAgent extends Think {
 
       // Debug Trace: a fresh event scope per user turn. The AI identity is
       // set right after the effective config resolves below (before any tool
-      // can run).
-      this.traceBus.startTurn();
+      // can run). The generation lifecycle shares the same turn id as its
+      // generationId.
+      const turnId = this.traceBus.startTurn();
+      this.turnLifecycle = createSamGenerationLifecycle(turnId);
 
       // Effective settings (Phase S): provider-aware resolution across
       // project row → organization row → environment, INCLUDING stored
@@ -465,6 +511,7 @@ export class SamChatAgent extends Think {
       });
       this.turnProviderId = effective.provider;
       this.turnModelId = effective.model ?? this.turnModelId;
+      this.turnLifecycle?.markProjectContextReady();
 
       // Debug Trace: the effective AI identity (never hardcoded — exactly
       // what this turn's model calls will use). Data providers are tracked
@@ -496,17 +543,41 @@ export class SamChatAgent extends Think {
       // 400ms CPU limit. Load the toolset per turn instead, when a turn
       // actually needs it.
       this.turnPhase = "tool-import";
-      const { buildSamMcpTools } =
-        await import("@/server/features/sam/samChatTools");
+      const {
+        module: toolsModule,
+        durationMs: toolLoadDurationMs,
+        attempts: toolLoadAttempts,
+        fromCache: toolLoadFromCache,
+      } = await loadSamToolsModule();
       this.turnPhase = "tool-build";
-      const tools = buildSamMcpTools(
-        authContext,
-        { id: ctx.project.id, domain: ctx.project.domain },
-        this.toolTracker,
-        { poll, pollCoordinator: this.auditPolls, recovery: this.turnRecovery },
+      const tools = validateSamToolRegistry(
+        toolsModule.buildSamMcpTools(
+          authContext,
+          { id: ctx.project.id, domain: ctx.project.domain },
+          this.toolTracker,
+          {
+            poll,
+            pollCoordinator: this.auditPolls,
+            recovery: this.turnRecovery,
+          },
+        ),
       );
+      this.turnLifecycle?.markToolRegistryReady({
+        durationMs: toolLoadDurationMs,
+        attempts: toolLoadAttempts,
+        fromCache: toolLoadFromCache,
+      });
+      const { isSamMcpBackedTool } = toolsModule;
       this.turnPhase = "tool-trace";
       this.turnToolNames = Object.keys(tools);
+      // SAM-2F schema-count telemetry: MCP provenance from the actual runtime
+      // registration — only the tools adapted from the OpenSEO MCP registry
+      // carry the marker. Everything else the model can see this turn
+      // (SAM-internal tools, Think's conditional set_context) is internal.
+      const turnMcpToolNames = new Set(
+        this.turnToolNames.filter((name) => isSamMcpBackedTool(tools[name])),
+      );
+      const lifecycle = this.turnLifecycle;
       for (const name of this.turnToolNames) {
         const tool = tools[name];
         const execute = tool.execute;
@@ -514,16 +585,34 @@ export class SamChatAgent extends Think {
           tools[name] = {
             ...tool,
             execute: async (args, options): Promise<unknown> => {
-              const res = await runWithSamTraceBus(this.traceBus, (): unknown =>
-                execute(args, options),
-              );
-              return sanitizeOutboundAiValue(res);
+              const invocationIndex = lifecycle?.startToolInvocation(name);
+              try {
+                const res = await runWithSamTraceBus(
+                  this.traceBus,
+                  (): unknown => execute(args, options),
+                );
+                if (invocationIndex !== undefined) {
+                  lifecycle?.completeToolInvocation(invocationIndex, "ok");
+                }
+                return sanitizeOutboundAiValue(res);
+              } catch (error) {
+                if (invocationIndex !== undefined) {
+                  lifecycle?.completeToolInvocation(invocationIndex, "error");
+                }
+                throw error;
+              }
             },
           };
         }
       }
+      const basePrompt = evidenceOnly
+        ? await this.buildSoulPrompt(true)
+        : turnContext.system;
       const turn: TurnConfig = {
-        system: `${turnContext.system}\n\n${samReplyLanguageInstruction(replyLanguage)}`,
+        system: `${basePrompt}\n\n${samReplyLanguageInstruction(replyLanguage)}`,
+        ...(evidenceOnly && latestUser && !turnContext.continuation
+          ? { messages: [latestUser] }
+          : {}),
         tools,
         // SAM is meant to run complex multi-step work in one turn (site-read
         // intake plus a full research chain, multi-competitor sweeps), so give
@@ -562,6 +651,9 @@ export class SamChatAgent extends Think {
         model: this.turnModelId,
         task: this.turnTask,
         limits: generationLimits,
+        mcpToolNames: turnMcpToolNames,
+        onTiming: (event, ts) =>
+          this.turnLifecycle?.recordModelTiming(event, ts),
         trace: (event) => {
           this.traceBus.push(sanitizeTraceMetadata(event));
           this.traceFlush.request();
@@ -585,7 +677,12 @@ export class SamChatAgent extends Think {
       this.turnLimits,
       this.turnTask,
       this.generation.remainingOutput(),
-      this.broadKeywordReport,
+      {
+        broadKeywordReport: this.broadKeywordReport,
+        boundedCachedComparison: samBoundedCachedComparison(
+          this.turnUserPrompt,
+        ),
+      },
     );
     const activeTools = reserved
       ? undefined
@@ -628,30 +725,50 @@ export class SamChatAgent extends Think {
   }
 
   async onChatResponse(result: ChatResponseResult): Promise<void> {
+    const lifecycle = this.turnLifecycle;
+    lifecycle?.markBackendGenerationCompleted();
+    const persistenceStatus = verifyAssistantPersistence({
+      status: result.status,
+      message: result.message,
+      persistedMessages: this.messages,
+    });
+    lifecycle?.markPersistenceCompleted(persistenceStatus);
+    const requestedState: SamAuthoritativeTerminalState =
+      result.status === "aborted"
+        ? "aborted"
+        : result.status === "error" || persistenceStatus === "failed"
+          ? "failed"
+          : "completed";
+    const finalized = lifecycle?.finalize(requestedState);
     if (this.generation) {
-      const completionStatus =
-        result.status === "completed" &&
-        !result.message.parts.some(
-          (part) => part.type === "text" && part.text.trim(),
-        )
-          ? "paused"
-          : result.status;
-      this.traceBus.push(
-        sanitizeTraceMetadata({
-          event: "generation_terminal",
-          metadata: buildSamTerminalTelemetry({
-            taskType: this.turnTask,
-            model: this.turnModelId,
-            provider: this.turnProviderId,
-            totalElapsedMs: Date.now() - this.turnStartedAt,
-            modelSteps: this.modelSteps,
-            toolCalls: this.modelToolCalls,
-            recoveryAttempts: this.generation.recoveryAttempts(),
-            completionStatus,
-            events: this.traceBus.snapshot()?.events ?? [],
-          }),
-        }),
+      const noText = !result.message.parts.some(
+        (part) => part.type === "text" && part.text.trim(),
       );
+      let completionStatus =
+        requestedState === "completed" && noText ? "paused" : result.status;
+      if (finalized?.terminalState === "failed") {
+        completionStatus = "failed";
+      }
+      if (!finalized || finalized.accepted) {
+        this.traceBus.push(
+          sanitizeTraceMetadata({
+            event: "generation_terminal",
+            metadata: buildSamTerminalTelemetry({
+              taskType: this.turnTask,
+              model: this.turnModelId,
+              provider: this.turnProviderId,
+              totalElapsedMs: Date.now() - this.turnStartedAt,
+              modelSteps: this.modelSteps,
+              toolCalls: this.modelToolCalls,
+              recoveryAttempts: this.generation.recoveryAttempts(),
+              completionStatus,
+              events: this.traceBus.snapshot()?.events ?? [],
+              generationId: this.traceBus.currentTurnId() ?? undefined,
+              lifecycle: finalized?.snapshot,
+            }),
+          }),
+        );
+      }
     }
     // Debug Trace: synchronous final flush — the last tool events (fallback/completion)
     // land with zero delay.
@@ -746,23 +863,31 @@ export class SamChatAgent extends Think {
     const source = stack.match(
       /(?:\/app\/)?src\/[a-z0-9/_$.-]+\.tsx?:\d+(?::\d+)?/i,
     )?.[0];
+    const toolLoadPhase =
+      this.turnPhase === "tool-import" || this.turnPhase === "tool-build";
+    const toolLoadErrorClass = toolLoadPhase
+      ? resolveToolLoadErrorClass(error)
+      : undefined;
     const resourceLimit =
       /memory|time limit|resources|quota|exceeded|cpu time/i.test(detail);
-    const cause = /no usable credential|not configured.*api.?key/i.test(detail)
-      ? "missing-credential"
-      : /module|import/i.test(detail)
-        ? "module-loading"
-        : /base url/i.test(detail)
-          ? "base-url"
-          : /timeout/i.test(detail)
-            ? "timeout"
-            : undefined;
+    const cause = toolLoadPhase
+      ? "tool-load"
+      : /no usable credential|not configured.*api.?key/i.test(detail)
+        ? "missing-credential"
+        : /module|import/i.test(detail)
+          ? "module-loading"
+          : /base url/i.test(detail)
+            ? "base-url"
+            : /timeout/i.test(detail)
+              ? "timeout"
+              : undefined;
     console.error(
       JSON.stringify({
         type: "sam-turn-error",
         stage: ctx?.stage,
         phase: this.turnPhase,
         cause,
+        toolLoadErrorClass,
         source,
         resourceLimit,
         errorKind:
@@ -776,12 +901,36 @@ export class SamChatAgent extends Think {
         model: normalized.model,
       }),
     );
-    const message =
-      this.turnPhase === "tool-import"
-        ? this.turnReplyInArabic
-          ? "تعذّر تحميل أدوات سام. أعد المحاولة بعد لحظة."
-          : "SAM could not load the SEO tools. Wait a moment and try again."
-        : normalized.message;
+    const errorCode = toolLoadErrorClass ?? normalized.code;
+    const finalized = this.turnLifecycle?.finalize("failed");
+    const activeTurn = this.traceBus.currentTurnId() !== null;
+    const terminalRecorded = this.traceBus
+      .snapshot()
+      ?.events.some((event) => event.event === "generation_terminal");
+    if (activeTurn && !terminalRecorded && (!finalized || finalized.accepted)) {
+      this.traceBus.push(
+        sanitizeTraceMetadata({
+          event: "generation_terminal",
+          errorCode,
+          metadata: {
+            status: "failed",
+            completion_status: "failed",
+            failurePhase: this.turnPhase,
+            errorCode,
+            generation_id: this.traceBus.currentTurnId() ?? undefined,
+            lifecycle: finalized?.snapshot,
+            terminal_emitted_at:
+              finalized?.snapshot.timestamps.terminalEventEmittedAt ?? null,
+          },
+        }),
+      );
+      this.traceFlush.flushNow();
+    }
+    const message = toolLoadPhase
+      ? this.turnReplyInArabic
+        ? "تعذّر تحميل أدوات سام. أعد المحاولة بعد لحظة."
+        : "SAM could not load the SEO tools. Wait a moment and try again."
+      : normalized.message;
     if (ctx?.messagesPersisted) {
       void this.addMessages([
         {

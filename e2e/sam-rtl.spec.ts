@@ -408,14 +408,14 @@ test("SAM keeps an RTL continuation and its generation status visible", async ({
         timestamp: index,
         sequence: index,
       }));
-      socket.send(
-        JSON.stringify({
-          type: "sam_trace",
-          turnId: "turn",
-          ai: { provider: "Ollama Cloud", model: "glm-5.3" },
-          events,
-        }),
-      );
+      const terminal = JSON.stringify({
+        type: "sam_trace",
+        turnId: "turn",
+        ai: { provider: "Ollama Cloud", model: "glm-5.3" },
+        events,
+      });
+      socket.send(terminal);
+      socket.send(terminal);
     });
   });
   await page.goto("/");
@@ -437,6 +437,11 @@ test("SAM keeps an RTL continuation and its generation status visible", async ({
   await page.getByText("Generation", { exact: true }).click();
   await expect(page.getByText("analyze / high → recover / low")).toBeVisible();
   await expect(page.getByText("Complete", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => performance.getEntriesByName("sam:terminal-received").length,
+    ),
+  ).toBe(1);
   await page.reload();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(grid).toHaveCSS("direction", "rtl");
