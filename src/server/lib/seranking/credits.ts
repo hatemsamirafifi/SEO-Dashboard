@@ -1,13 +1,8 @@
-import {
-  lookupBillingAccountAliasSync,
-  resolveSeRankingBillingAccountIdentity,
-} from "./account-identity";
+import { resolveSeRankingBillingAccountIdentity } from "./account-identity";
 import { SeRankingCreditExhaustedError } from "./errors";
-import type { SeRankingSubscription } from "./types";
-import {
-  resetBillingReconciliationFallback,
-  type BillingReconciliationStorage,
-  type SeRankingBillingReconciliationOutcome,
+import type {
+  BillingReconciliationStorage,
+  SeRankingBillingReconciliationOutcome,
 } from "./billing-reconciliation";
 import {
   commitDurableReservation,
@@ -16,7 +11,6 @@ import {
   reconcileDurableReservation,
   releaseDurableReservation,
   reserveDurableCreditLedgerUnits,
-  resetDurableCreditLedgerFallback,
   type DurableCreditLedgerReservationHandle,
 } from "./durable-credit-ledger";
 import {
@@ -34,6 +28,16 @@ import {
   resolveEffectiveCreditExposure,
   verifySubscriptionSufficiency,
 } from "./credits-durable";
+import {
+  accountSpendMap,
+  getMonthKey,
+  invalidateSeRankingAccountEntitlementCache,
+  pendingByAccount,
+  protectiveBlockByAccount,
+  subscriptionByAccount,
+  toAccountSpendKey,
+  triggerSeRankingAccountProtectiveBlock,
+} from "./credits-state";
 import { consumeScopedLiveAuthorizationGrant } from "./scoped-live-authorization";
 
 export {
@@ -55,71 +59,16 @@ export {
   type SeRankingReservationState,
 } from "./credits-pricing";
 
-type OrgPeriodSpend = {
-  monthKey: string;
-  spentUnits: number;
-};
-
-const accountSpendMap = new Map<string, OrgPeriodSpend>();
-
-const subscriptionByAccount = new Map<
-  string,
-  {
-    data: SeRankingSubscription;
-    fetchedAt: number;
-  }
->();
-const pendingByAccount = new Map<string, number>();
-const protectiveBlockByAccount = new Map<string, string>();
-
-function toAccountSpendKey(
-  organizationId: string,
-  accountKey?: string,
-): string {
-  const trimmed = accountKey?.trim();
-  const canonical = trimmed
-    ? (lookupBillingAccountAliasSync(trimmed) ?? trimmed)
-    : "__unscoped__";
-  return `${organizationId}::${canonical}`;
-}
-
-export function invalidateSeRankingAccountEntitlementCache(
-  accountKey?: string,
-): void {
-  const normalized = accountKey?.trim();
-  if (normalized) {
-    subscriptionByAccount.delete(normalized);
-    const aliased = lookupBillingAccountAliasSync(normalized);
-    if (aliased) subscriptionByAccount.delete(aliased);
-    return;
-  }
-  subscriptionByAccount.clear();
-}
-
-export function resetCreditGuardState(): void {
-  accountSpendMap.clear();
-  subscriptionByAccount.clear();
-  pendingByAccount.clear();
-  protectiveBlockByAccount.clear();
-  // Clear the process-local durable fallbacks too so hermetic tests never
-  // leak state across cases. Tests that pass an EXPLICIT disposable storage
-  // keep it untouched: they can simulate a process restart by calling this
-  // while their storage survives.
-  resetBillingReconciliationFallback();
-  resetDurableCreditLedgerFallback();
-}
-
-export function triggerSeRankingAccountProtectiveBlock(
-  organizationId: string,
-  accountKey: string | undefined,
-  reason: string,
-): void {
-  protectiveBlockByAccount.set(
-    toAccountSpendKey(organizationId, accountKey),
-    reason,
-  );
-  invalidateSeRankingAccountEntitlementCache(accountKey);
-}
+export {
+  clearSeRankingAccountProtectiveBlock,
+  getOrganizationSeRankingSpend,
+  getSeRankingAccountPending,
+  getSeRankingAccountProtectiveBlock,
+  getSeRankingAccountSpend,
+  invalidateSeRankingAccountEntitlementCache,
+  resetCreditGuardState,
+  triggerSeRankingAccountProtectiveBlock,
+} from "./credits-state";
 
 /**
  * Activate BOTH the in-memory protective block and the durable
@@ -147,67 +96,6 @@ export async function recordAndAssertProtectiveBlock(input: {
       input.reason,
     );
   });
-}
-
-export function getSeRankingAccountProtectiveBlock(
-  organizationId: string,
-  accountKey?: string,
-): string | null {
-  return (
-    protectiveBlockByAccount.get(
-      toAccountSpendKey(organizationId, accountKey),
-    ) ?? null
-  );
-}
-
-export function clearSeRankingAccountProtectiveBlock(
-  organizationId: string,
-  accountKey?: string,
-): void {
-  protectiveBlockByAccount.delete(
-    toAccountSpendKey(organizationId, accountKey),
-  );
-}
-
-export function getSeRankingAccountPending(accountKey: string): number {
-  const normalized = accountKey.trim();
-  if (!normalized) return 0;
-  const canonical = lookupBillingAccountAliasSync(normalized) ?? normalized;
-  return pendingByAccount.get(canonical) ?? 0;
-}
-
-export function getSeRankingAccountSpend(
-  organizationId: string,
-  accountKey: string,
-): number {
-  const currentMonthKey = getMonthKey();
-  const record = accountSpendMap.get(
-    toAccountSpendKey(organizationId, accountKey),
-  );
-  if (!record || record.monthKey !== currentMonthKey) return 0;
-  return record.spentUnits;
-}
-
-export function getOrganizationSeRankingSpend(
-  organizationId: string,
-  accountKey?: string,
-): number {
-  if (accountKey !== undefined) {
-    return getSeRankingAccountSpend(organizationId, accountKey);
-  }
-  const currentMonthKey = getMonthKey();
-  const orgPrefix = `${organizationId}::`;
-  let total = 0;
-  for (const [key, record] of accountSpendMap.entries()) {
-    if (key.startsWith(orgPrefix) && record.monthKey === currentMonthKey) {
-      total += record.spentUnits;
-    }
-  }
-  return total;
-}
-
-function getMonthKey(now = new Date()): string {
-  return now.toISOString().slice(0, 7);
 }
 
 export async function reserveSeRankingCredits(
