@@ -1,0 +1,3591 @@
+{
+  "studyId": "market-level-kd-validation-v1",
+  "sampleDesign": "Option C temporal holdout (N=240, T0/T+30d/T+90d)",
+  "methodology": {
+    "analytical": "Fisher-z transformation with Bonett-Wright Spearman variance SE_z(rho) = sqrt((1 + rho^2/2) / (N_eff - 3)), two-sided alpha=0.05 (Z=1.959964) and Holm alpha=0.025 (Z=2.241403)",
+    "monteCarlo": "Deterministic Mulberry32+Box-Muller Gaussian-copula pair-clustered ranks, exact sample Spearman rho_hat, Bonett-Wright cluster-adjusted LB_95",
+    "seed": 20261220,
+    "replicationsPerScenario": 20000,
+    "liveNetworkCalls": 0,
+    "genuineHoldoutDataInspected": false
+  },
+  "acceptanceRule": {
+    "observedSpearmanMin": 0.5,
+    "lowerBound95MinExclusive": 0.3,
+    "nullReferenceRho": 0.2,
+    "thresholdsRelaxed": false
+  },
+  "criticalFindings": {
+    "bindingConstraintInExpectedCase": "rho_hat_ge_0.50",
+    "criticalRhoForLb95Gt030ExpectedCase": 0.4274,
+    "cellsWhereLb95BindsInGrid": 0,
+    "totalGridCells": 125,
+    "priorNote1Correction": "Prior reports/native-kd/owner-approval-checkpoint/external-validity-statistical-review.md §3 Note 1 erroneously stated 'The lower-bound condition is the binding one.' At N=240, 10% exclusion, deff=1.10 (N_eff=196.36), LB_95 > 0.30 holds once rho_hat > 0.4274. Therefore rho_hat >= 0.50 is strictly the binding constraint for the PASS rule across all tested scenarios (0%–30% exclusion, deff 1.00–1.35).",
+    "powerVsJointPassGapAtTrueRho050": {
+      "hypothesisPowerAlpha05": 0.9963,
+      "probObsGe050": 0.5,
+      "probLb95Gt030": 0.8875,
+      "jointPassProb": 0.5
+    },
+    "monteCarloMaxAbsDiffJointPass": 0.0111,
+    "monteCarloMaxAbsDiffPower": 0.0047,
+    "protocolFreezeImpact": "STOPPED_PENDING_OWNER_CONFIRMATION: Owner must explicitly confirm acceptance of ~50% joint pass probability at true rho=0.50 (or amend thresholds explicitly) AND supply an explicit --owner-approval-ref before freezing the protocol."
+  },
+  "expectedCaseAnalytical": [
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8534,
+      "powerVsNullHolm025": 0.7816,
+      "probRhoHatGe050": 0.0463,
+      "probLb95Gt030": 0.3288,
+      "jointPassProb": 0.0463,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9678,
+      "powerVsNullHolm025": 0.9429,
+      "probRhoHatGe050": 0.196,
+      "probLb95Gt030": 0.6444,
+      "jointPassProb": 0.196,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9963,
+      "powerVsNullHolm025": 0.992,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8875,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9998,
+      "powerVsNullHolm025": 0.9995,
+      "probRhoHatGe050": 0.8147,
+      "probLb95Gt030": 0.9819,
+      "jointPassProb": 0.8147,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9672,
+      "probLb95Gt030": 0.9988,
+      "jointPassProb": 0.9672,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    }
+  ],
+  "deffSensitivityAtExcl10": [
+    {
+      "deff": 1,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1,
+        "nEff": 216,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4216,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9981,
+        "powerVsNullHolm025": 0.9958,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.9148,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3858,
+          0.5991
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1,
+        "nEff": 216,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4216,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9999,
+        "powerVsNullHolm025": 0.9998,
+        "probRhoHatGe050": 0.8263,
+        "probLb95Gt030": 0.9891,
+        "jointPassProb": 0.8263,
+        "ciAtObserved050": [
+          0.3858,
+          0.5991
+        ]
+      }
+    },
+    {
+      "deff": 1.1,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9963,
+        "powerVsNullHolm025": 0.992,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8875,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9998,
+        "powerVsNullHolm025": 0.9995,
+        "probRhoHatGe050": 0.8147,
+        "probLb95Gt030": 0.9819,
+        "jointPassProb": 0.8147,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      }
+    },
+    {
+      "deff": 1.15,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.15,
+        "nEff": 187.83,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4303,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.995,
+        "powerVsNullHolm025": 0.9895,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8733,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3769,
+          0.6058
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.15,
+        "nEff": 187.83,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4303,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9997,
+        "powerVsNullHolm025": 0.9992,
+        "probRhoHatGe050": 0.8093,
+        "probLb95Gt030": 0.9775,
+        "jointPassProb": 0.8093,
+        "ciAtObserved050": [
+          0.3769,
+          0.6058
+        ]
+      }
+    },
+    {
+      "deff": 1.25,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.25,
+        "nEff": 172.8,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4357,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9916,
+        "powerVsNullHolm025": 0.9831,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8443,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3712,
+          0.6099
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.25,
+        "nEff": 172.8,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4357,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9993,
+        "powerVsNullHolm025": 0.9983,
+        "probRhoHatGe050": 0.7992,
+        "probLb95Gt030": 0.9671,
+        "jointPassProb": 0.7992,
+        "ciAtObserved050": [
+          0.3712,
+          0.6099
+        ]
+      }
+    },
+    {
+      "deff": 1.35,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.35,
+        "nEff": 160,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4409,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9871,
+        "powerVsNullHolm025": 0.975,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8152,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3657,
+          0.6139
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.35,
+        "nEff": 160,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4409,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9987,
+        "powerVsNullHolm025": 0.997,
+        "probRhoHatGe050": 0.7901,
+        "probLb95Gt030": 0.9548,
+        "jointPassProb": 0.7901,
+        "ciAtObserved050": [
+          0.3657,
+          0.6139
+        ]
+      }
+    }
+  ],
+  "exclusionSensitivityAtDeff110": [
+    {
+      "exclusionRate": 0,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0,
+        "nUsable": 240,
+        "deff": 1.1,
+        "nEff": 218.18,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.421,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9983,
+        "powerVsNullHolm025": 0.9961,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.9175,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3864,
+          0.5986
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0,
+        "nUsable": 240,
+        "deff": 1.1,
+        "nEff": 218.18,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.421,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9999,
+        "powerVsNullHolm025": 0.9998,
+        "probRhoHatGe050": 0.8275,
+        "probLb95Gt030": 0.9897,
+        "jointPassProb": 0.8275,
+        "ciAtObserved050": [
+          0.3864,
+          0.5986
+        ]
+      }
+    },
+    {
+      "exclusionRate": 0.1,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9963,
+        "powerVsNullHolm025": 0.992,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8875,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9998,
+        "powerVsNullHolm025": 0.9995,
+        "probRhoHatGe050": 0.8147,
+        "probLb95Gt030": 0.9819,
+        "jointPassProb": 0.8147,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      }
+    },
+    {
+      "exclusionRate": 0.2,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.2,
+        "nUsable": 192,
+        "deff": 1.1,
+        "nEff": 174.55,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.435,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9921,
+        "powerVsNullHolm025": 0.984,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8479,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3719,
+          0.6094
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.2,
+        "nUsable": 192,
+        "deff": 1.1,
+        "nEff": 174.55,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.435,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9994,
+        "powerVsNullHolm025": 0.9985,
+        "probRhoHatGe050": 0.8004,
+        "probLb95Gt030": 0.9685,
+        "jointPassProb": 0.8004,
+        "ciAtObserved050": [
+          0.3719,
+          0.6094
+        ]
+      }
+    },
+    {
+      "exclusionRate": 0.25,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.1,
+        "nEff": 163.64,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4394,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9885,
+        "powerVsNullHolm025": 0.9776,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8239,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3673,
+          0.6128
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.1,
+        "nEff": 163.64,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4394,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9989,
+        "powerVsNullHolm025": 0.9974,
+        "probRhoHatGe050": 0.7927,
+        "probLb95Gt030": 0.9587,
+        "jointPassProb": 0.7927,
+        "ciAtObserved050": [
+          0.3673,
+          0.6128
+        ]
+      }
+    },
+    {
+      "exclusionRate": 0.3,
+      "rho050": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.1,
+        "nEff": 152.73,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4442,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9835,
+        "powerVsNullHolm025": 0.9688,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.7966,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3622,
+          0.6164
+        ]
+      },
+      "rho055": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.1,
+        "nEff": 152.73,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4442,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9981,
+        "powerVsNullHolm025": 0.9957,
+        "probRhoHatGe050": 0.7846,
+        "probLb95Gt030": 0.946,
+        "jointPassProb": 0.7846,
+        "ciAtObserved050": [
+          0.3622,
+          0.6164
+        ]
+      }
+    }
+  ],
+  "monteCarloComparison": [
+    {
+      "label": "expected_rho040",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.4,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.8534,
+        "powerVsNullHolm025": 0.7816,
+        "probRhoHatGe050": 0.0463,
+        "probLb95Gt030": 0.3288,
+        "jointPassProb": 0.0463,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.4,
+        "reps": 20000,
+        "seed": 20261321,
+        "meanObservedRho": 0.3978,
+        "powerVsNullAlpha05": 0.8562,
+        "powerVsNullHolm025": 0.782,
+        "probRhoHatGe050": 0.0444,
+        "probLb95Gt030": 0.3244,
+        "jointPassProb": 0.0444
+      },
+      "diffJointPassProb": -0.0019,
+      "diffPowerAlpha05": 0.0028,
+      "diffProbObsGe050": -0.0019,
+      "diffProbLb95Gt030": -0.0044
+    },
+    {
+      "label": "expected_rho045",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.45,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9678,
+        "powerVsNullHolm025": 0.9429,
+        "probRhoHatGe050": 0.196,
+        "probLb95Gt030": 0.6444,
+        "jointPassProb": 0.196,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.45,
+        "reps": 20000,
+        "seed": 20261322,
+        "meanObservedRho": 0.4483,
+        "powerVsNullAlpha05": 0.9714,
+        "powerVsNullHolm025": 0.9498,
+        "probRhoHatGe050": 0.1907,
+        "probLb95Gt030": 0.6474,
+        "jointPassProb": 0.1907
+      },
+      "diffJointPassProb": -0.0053,
+      "diffPowerAlpha05": 0.0036,
+      "diffProbObsGe050": -0.0053,
+      "diffProbLb95Gt030": 0.003
+    },
+    {
+      "label": "expected_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9963,
+        "powerVsNullHolm025": 0.992,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8875,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261323,
+        "meanObservedRho": 0.4981,
+        "powerVsNullAlpha05": 0.9972,
+        "powerVsNullHolm025": 0.994,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8915,
+        "jointPassProb": 0.5
+      },
+      "diffJointPassProb": 0,
+      "diffPowerAlpha05": 0.0009,
+      "diffProbObsGe050": 0,
+      "diffProbLb95Gt030": 0.004
+    },
+    {
+      "label": "expected_rho055",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9998,
+        "powerVsNullHolm025": 0.9995,
+        "probRhoHatGe050": 0.8147,
+        "probLb95Gt030": 0.9819,
+        "jointPassProb": 0.8147,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.55,
+        "reps": 20000,
+        "seed": 20261324,
+        "meanObservedRho": 0.548,
+        "powerVsNullAlpha05": 0.9999,
+        "powerVsNullHolm025": 0.9998,
+        "probRhoHatGe050": 0.8258,
+        "probLb95Gt030": 0.9856,
+        "jointPassProb": 0.8258
+      },
+      "diffJointPassProb": 0.0111,
+      "diffPowerAlpha05": 0.0001,
+      "diffProbObsGe050": 0.0111,
+      "diffProbLb95Gt030": 0.0037
+    },
+    {
+      "label": "expected_rho060",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.6,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 1,
+        "powerVsNullHolm025": 1,
+        "probRhoHatGe050": 0.9672,
+        "probLb95Gt030": 0.9988,
+        "jointPassProb": 0.9672,
+        "ciAtObserved050": [
+          0.3798,
+          0.6036
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "trueRho": 0.6,
+        "reps": 20000,
+        "seed": 20261325,
+        "meanObservedRho": 0.5978,
+        "powerVsNullAlpha05": 1,
+        "powerVsNullHolm025": 1,
+        "probRhoHatGe050": 0.9723,
+        "probLb95Gt030": 0.9994,
+        "jointPassProb": 0.9723
+      },
+      "diffJointPassProb": 0.0051,
+      "diffPowerAlpha05": 0,
+      "diffProbObsGe050": 0.0051,
+      "diffProbLb95Gt030": 0.0006
+    },
+    {
+      "label": "ideal_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0,
+        "nUsable": 240,
+        "deff": 1,
+        "nEff": 240,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4155,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9992,
+        "powerVsNullHolm025": 0.9981,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.94,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3921,
+          0.5943
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0,
+        "nUsable": 240,
+        "deff": 1,
+        "nEff": 240,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261421,
+        "meanObservedRho": 0.4983,
+        "powerVsNullAlpha05": 0.9996,
+        "powerVsNullHolm025": 0.9988,
+        "probRhoHatGe050": 0.4974,
+        "probLb95Gt030": 0.9463,
+        "jointPassProb": 0.4974
+      },
+      "diffJointPassProb": -0.0026,
+      "diffPowerAlpha05": 0.0004,
+      "diffProbObsGe050": -0.0026,
+      "diffProbLb95Gt030": 0.0063
+    },
+    {
+      "label": "conservative_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.2,
+        "nUsable": 192,
+        "deff": 1.1,
+        "nEff": 174.55,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.435,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9921,
+        "powerVsNullHolm025": 0.984,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8479,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3719,
+          0.6094
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.2,
+        "nUsable": 192,
+        "deff": 1.1,
+        "nEff": 174.55,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261521,
+        "meanObservedRho": 0.4984,
+        "powerVsNullAlpha05": 0.9945,
+        "powerVsNullHolm025": 0.9876,
+        "probRhoHatGe050": 0.5041,
+        "probLb95Gt030": 0.854,
+        "jointPassProb": 0.5041
+      },
+      "diffJointPassProb": 0.0041,
+      "diffPowerAlpha05": 0.0024,
+      "diffProbObsGe050": 0.0041,
+      "diffProbLb95Gt030": 0.0061
+    },
+    {
+      "label": "severe_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.15,
+        "nEff": 156.52,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4424,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9855,
+        "powerVsNullHolm025": 0.9722,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8065,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.364,
+          0.6151
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.15,
+        "nEff": 156.52,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261621,
+        "meanObservedRho": 0.4972,
+        "powerVsNullAlpha05": 0.9882,
+        "powerVsNullHolm025": 0.9759,
+        "probRhoHatGe050": 0.4957,
+        "probLb95Gt030": 0.8181,
+        "jointPassProb": 0.4957
+      },
+      "diffJointPassProb": -0.0043,
+      "diffPowerAlpha05": 0.0027,
+      "diffProbObsGe050": -0.0043,
+      "diffProbLb95Gt030": 0.0116
+    },
+    {
+      "label": "severe_rho055",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.15,
+        "nEff": 156.52,
+        "trueRho": 0.55,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4424,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9984,
+        "powerVsNullHolm025": 0.9964,
+        "probRhoHatGe050": 0.7875,
+        "probLb95Gt030": 0.9508,
+        "jointPassProb": 0.7875,
+        "ciAtObserved050": [
+          0.364,
+          0.6151
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.25,
+        "nUsable": 180,
+        "deff": 1.15,
+        "nEff": 156.52,
+        "trueRho": 0.55,
+        "reps": 20000,
+        "seed": 20261622,
+        "meanObservedRho": 0.5474,
+        "powerVsNullAlpha05": 0.9994,
+        "powerVsNullHolm025": 0.9981,
+        "probRhoHatGe050": 0.7965,
+        "probLb95Gt030": 0.9559,
+        "jointPassProb": 0.7965
+      },
+      "diffJointPassProb": 0.009,
+      "diffPowerAlpha05": 0.001,
+      "diffProbObsGe050": 0.009,
+      "diffProbLb95Gt030": 0.0051
+    },
+    {
+      "label": "stress_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.25,
+        "nEff": 134.4,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4535,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9699,
+        "powerVsNullHolm025": 0.9464,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.7425,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3522,
+          0.6235
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.25,
+        "nEff": 134.4,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261721,
+        "meanObservedRho": 0.4968,
+        "powerVsNullAlpha05": 0.9746,
+        "powerVsNullHolm025": 0.9534,
+        "probRhoHatGe050": 0.4994,
+        "probLb95Gt030": 0.7499,
+        "jointPassProb": 0.4994
+      },
+      "diffJointPassProb": -0.0006,
+      "diffPowerAlpha05": 0.0047,
+      "diffProbObsGe050": -0.0006,
+      "diffProbLb95Gt030": 0.0074
+    },
+    {
+      "label": "stress_rho060",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.25,
+        "nEff": 134.4,
+        "trueRho": 0.6,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4535,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9996,
+        "powerVsNullHolm025": 0.999,
+        "probRhoHatGe050": 0.9355,
+        "probLb95Gt030": 0.9844,
+        "jointPassProb": 0.9355,
+        "ciAtObserved050": [
+          0.3522,
+          0.6235
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.3,
+        "nUsable": 168,
+        "deff": 1.25,
+        "nEff": 134.4,
+        "trueRho": 0.6,
+        "reps": 20000,
+        "seed": 20261722,
+        "meanObservedRho": 0.5965,
+        "powerVsNullAlpha05": 0.9998,
+        "powerVsNullHolm025": 0.9993,
+        "probRhoHatGe050": 0.9445,
+        "probLb95Gt030": 0.9877,
+        "jointPassProb": 0.9445
+      },
+      "diffJointPassProb": 0.009,
+      "diffPowerAlpha05": 0.0002,
+      "diffProbObsGe050": 0.009,
+      "diffProbLb95Gt030": 0.0033
+    },
+    {
+      "label": "extreme_cluster_rho050",
+      "analytical": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.35,
+        "nEff": 160,
+        "trueRho": 0.5,
+        "nullRho": 0.2,
+        "criticalRhoForLbGt030": 0.4409,
+        "bindingConstraint": "rho_hat_ge_0.50",
+        "powerVsNullAlpha05": 0.9871,
+        "powerVsNullHolm025": 0.975,
+        "probRhoHatGe050": 0.5,
+        "probLb95Gt030": 0.8152,
+        "jointPassProb": 0.5,
+        "ciAtObserved050": [
+          0.3657,
+          0.6139
+        ]
+      },
+      "monteCarlo": {
+        "nRaw": 240,
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.35,
+        "nEff": 160,
+        "trueRho": 0.5,
+        "reps": 20000,
+        "seed": 20261821,
+        "meanObservedRho": 0.4981,
+        "powerVsNullAlpha05": 0.9909,
+        "powerVsNullHolm025": 0.9812,
+        "probRhoHatGe050": 0.4988,
+        "probLb95Gt030": 0.8256,
+        "jointPassProb": 0.4988
+      },
+      "diffJointPassProb": -0.0012,
+      "diffPowerAlpha05": 0.0038,
+      "diffProbObsGe050": -0.0012,
+      "diffProbLb95Gt030": 0.0104
+    }
+  ],
+  "lbEverBindsExamples": [],
+  "analyticalGrid": [
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1,
+      "nEff": 240,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4155,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9143,
+      "powerVsNullHolm025": 0.8631,
+      "probRhoHatGe050": 0.0313,
+      "probLb95Gt030": 0.3917,
+      "jointPassProb": 0.0313,
+      "ciAtObserved050": [
+        0.3921,
+        0.5943
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1,
+      "nEff": 240,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4155,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9878,
+      "powerVsNullHolm025": 0.9761,
+      "probRhoHatGe050": 0.1716,
+      "probLb95Gt030": 0.7335,
+      "jointPassProb": 0.1716,
+      "ciAtObserved050": [
+        0.3921,
+        0.5943
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1,
+      "nEff": 240,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4155,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9992,
+      "powerVsNullHolm025": 0.9981,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.94,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3921,
+        0.5943
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1,
+      "nEff": 240,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4155,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.8392,
+      "probLb95Gt030": 0.9943,
+      "jointPassProb": 0.8392,
+      "ciAtObserved050": [
+        0.3921,
+        0.5943
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1,
+      "nEff": 240,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4155,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9793,
+      "probLb95Gt030": 0.9998,
+      "jointPassProb": 0.9793,
+      "ciAtObserved050": [
+        0.3921,
+        0.5943
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.1,
+      "nEff": 218.18,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.421,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8875,
+      "powerVsNullHolm025": 0.8264,
+      "probRhoHatGe050": 0.0381,
+      "probLb95Gt030": 0.3606,
+      "jointPassProb": 0.0381,
+      "ciAtObserved050": [
+        0.3864,
+        0.5986
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.1,
+      "nEff": 218.18,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.421,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9801,
+      "powerVsNullHolm025": 0.9628,
+      "probRhoHatGe050": 0.1832,
+      "probLb95Gt030": 0.6915,
+      "jointPassProb": 0.1832,
+      "ciAtObserved050": [
+        0.3864,
+        0.5986
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.1,
+      "nEff": 218.18,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.421,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9983,
+      "powerVsNullHolm025": 0.9961,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.9175,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3864,
+        0.5986
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.1,
+      "nEff": 218.18,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.421,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9998,
+      "probRhoHatGe050": 0.8275,
+      "probLb95Gt030": 0.9897,
+      "jointPassProb": 0.8275,
+      "ciAtObserved050": [
+        0.3864,
+        0.5986
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.1,
+      "nEff": 218.18,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.421,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.974,
+      "probLb95Gt030": 0.9995,
+      "jointPassProb": 0.974,
+      "ciAtObserved050": [
+        0.3864,
+        0.5986
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.15,
+      "nEff": 208.7,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4237,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8737,
+      "powerVsNullHolm025": 0.808,
+      "probRhoHatGe050": 0.0414,
+      "probLb95Gt030": 0.3469,
+      "jointPassProb": 0.0414,
+      "ciAtObserved050": [
+        0.3837,
+        0.6007
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.15,
+      "nEff": 208.7,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4237,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9754,
+      "powerVsNullHolm025": 0.9551,
+      "probRhoHatGe050": 0.1886,
+      "probLb95Gt030": 0.6716,
+      "jointPassProb": 0.1886,
+      "ciAtObserved050": [
+        0.3837,
+        0.6007
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.15,
+      "nEff": 208.7,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4237,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9976,
+      "powerVsNullHolm025": 0.9946,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.9055,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3837,
+        0.6007
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.15,
+      "nEff": 208.7,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4237,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9997,
+      "probRhoHatGe050": 0.8221,
+      "probLb95Gt030": 0.9868,
+      "jointPassProb": 0.8221,
+      "ciAtObserved050": [
+        0.3837,
+        0.6007
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.15,
+      "nEff": 208.7,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4237,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9712,
+      "probLb95Gt030": 0.9993,
+      "jointPassProb": 0.9712,
+      "ciAtObserved050": [
+        0.3837,
+        0.6007
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.25,
+      "nEff": 192,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8456,
+      "powerVsNullHolm025": 0.7716,
+      "probRhoHatGe050": 0.0482,
+      "probLb95Gt030": 0.3224,
+      "jointPassProb": 0.0482,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.25,
+      "nEff": 192,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9647,
+      "powerVsNullHolm025": 0.9378,
+      "probRhoHatGe050": 0.1987,
+      "probLb95Gt030": 0.6343,
+      "jointPassProb": 0.1987,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.25,
+      "nEff": 192,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9957,
+      "powerVsNullHolm025": 0.9908,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8804,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.25,
+      "nEff": 192,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9997,
+      "powerVsNullHolm025": 0.9993,
+      "probRhoHatGe050": 0.8119,
+      "probLb95Gt030": 0.9797,
+      "jointPassProb": 0.8119,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.25,
+      "nEff": 192,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9657,
+      "probLb95Gt030": 0.9985,
+      "jointPassProb": 0.9657,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.35,
+      "nEff": 177.78,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4338,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8174,
+      "powerVsNullHolm025": 0.7363,
+      "probRhoHatGe050": 0.055,
+      "probLb95Gt030": 0.3012,
+      "jointPassProb": 0.055,
+      "ciAtObserved050": [
+        0.3731,
+        0.6085
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.35,
+      "nEff": 177.78,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4338,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9521,
+      "powerVsNullHolm025": 0.9185,
+      "probRhoHatGe050": 0.2079,
+      "probLb95Gt030": 0.6,
+      "jointPassProb": 0.2079,
+      "ciAtObserved050": [
+        0.3731,
+        0.6085
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.35,
+      "nEff": 177.78,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4338,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9929,
+      "powerVsNullHolm025": 0.9856,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8545,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3731,
+        0.6085
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.35,
+      "nEff": 177.78,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4338,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9995,
+      "powerVsNullHolm025": 0.9987,
+      "probRhoHatGe050": 0.8026,
+      "probLb95Gt030": 0.9709,
+      "jointPassProb": 0.8026,
+      "ciAtObserved050": [
+        0.3731,
+        0.6085
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0,
+      "nUsable": 240,
+      "deff": 1.35,
+      "nEff": 177.78,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4338,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.96,
+      "probLb95Gt030": 0.9973,
+      "jointPassProb": 0.96,
+      "ciAtObserved050": [
+        0.3731,
+        0.6085
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1,
+      "nEff": 216,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4216,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8845,
+      "powerVsNullHolm025": 0.8223,
+      "probRhoHatGe050": 0.0388,
+      "probLb95Gt030": 0.3575,
+      "jointPassProb": 0.0388,
+      "ciAtObserved050": [
+        0.3858,
+        0.5991
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1,
+      "nEff": 216,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4216,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9791,
+      "powerVsNullHolm025": 0.9612,
+      "probRhoHatGe050": 0.1845,
+      "probLb95Gt030": 0.687,
+      "jointPassProb": 0.1845,
+      "ciAtObserved050": [
+        0.3858,
+        0.5991
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1,
+      "nEff": 216,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4216,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9981,
+      "powerVsNullHolm025": 0.9958,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.9148,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3858,
+        0.5991
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1,
+      "nEff": 216,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4216,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9998,
+      "probRhoHatGe050": 0.8263,
+      "probLb95Gt030": 0.9891,
+      "jointPassProb": 0.8263,
+      "ciAtObserved050": [
+        0.3858,
+        0.5991
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1,
+      "nEff": 216,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4216,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9734,
+      "probLb95Gt030": 0.9995,
+      "jointPassProb": 0.9734,
+      "ciAtObserved050": [
+        0.3858,
+        0.5991
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8534,
+      "powerVsNullHolm025": 0.7816,
+      "probRhoHatGe050": 0.0463,
+      "probLb95Gt030": 0.3288,
+      "jointPassProb": 0.0463,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9678,
+      "powerVsNullHolm025": 0.9429,
+      "probRhoHatGe050": 0.196,
+      "probLb95Gt030": 0.6444,
+      "jointPassProb": 0.196,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9963,
+      "powerVsNullHolm025": 0.992,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8875,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9998,
+      "powerVsNullHolm025": 0.9995,
+      "probRhoHatGe050": 0.8147,
+      "probLb95Gt030": 0.9819,
+      "jointPassProb": 0.8147,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.1,
+      "nEff": 196.36,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4274,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9672,
+      "probLb95Gt030": 0.9988,
+      "jointPassProb": 0.9672,
+      "ciAtObserved050": [
+        0.3798,
+        0.6036
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.15,
+      "nEff": 187.83,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4303,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8378,
+      "powerVsNullHolm025": 0.7617,
+      "probRhoHatGe050": 0.0501,
+      "probLb95Gt030": 0.3162,
+      "jointPassProb": 0.0501,
+      "ciAtObserved050": [
+        0.3769,
+        0.6058
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.15,
+      "nEff": 187.83,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4303,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9614,
+      "powerVsNullHolm025": 0.9326,
+      "probRhoHatGe050": 0.2013,
+      "probLb95Gt030": 0.6245,
+      "jointPassProb": 0.2013,
+      "ciAtObserved050": [
+        0.3769,
+        0.6058
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.15,
+      "nEff": 187.83,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4303,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.995,
+      "powerVsNullHolm025": 0.9895,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8733,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3769,
+        0.6058
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.15,
+      "nEff": 187.83,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4303,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9997,
+      "powerVsNullHolm025": 0.9992,
+      "probRhoHatGe050": 0.8093,
+      "probLb95Gt030": 0.9775,
+      "jointPassProb": 0.8093,
+      "ciAtObserved050": [
+        0.3769,
+        0.6058
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.15,
+      "nEff": 187.83,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4303,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9641,
+      "probLb95Gt030": 0.9982,
+      "jointPassProb": 0.9641,
+      "ciAtObserved050": [
+        0.3769,
+        0.6058
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.25,
+      "nEff": 172.8,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4357,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8066,
+      "powerVsNullHolm025": 0.723,
+      "probRhoHatGe050": 0.0576,
+      "probLb95Gt030": 0.2938,
+      "jointPassProb": 0.0576,
+      "ciAtObserved050": [
+        0.3712,
+        0.6099
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.25,
+      "nEff": 172.8,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4357,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9468,
+      "powerVsNullHolm025": 0.9105,
+      "probRhoHatGe050": 0.2112,
+      "probLb95Gt030": 0.5874,
+      "jointPassProb": 0.2112,
+      "ciAtObserved050": [
+        0.3712,
+        0.6099
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.25,
+      "nEff": 172.8,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4357,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9916,
+      "powerVsNullHolm025": 0.9831,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8443,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3712,
+        0.6099
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.25,
+      "nEff": 172.8,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4357,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9993,
+      "powerVsNullHolm025": 0.9983,
+      "probRhoHatGe050": 0.7992,
+      "probLb95Gt030": 0.9671,
+      "jointPassProb": 0.7992,
+      "ciAtObserved050": [
+        0.3712,
+        0.6099
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.25,
+      "nEff": 172.8,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4357,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.9578,
+      "probLb95Gt030": 0.9967,
+      "jointPassProb": 0.9578,
+      "ciAtObserved050": [
+        0.3712,
+        0.6099
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.35,
+      "nEff": 160,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4409,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.776,
+      "powerVsNullHolm025": 0.6863,
+      "probRhoHatGe050": 0.0649,
+      "probLb95Gt030": 0.2744,
+      "jointPassProb": 0.0649,
+      "ciAtObserved050": [
+        0.3657,
+        0.6139
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.35,
+      "nEff": 160,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4409,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9306,
+      "powerVsNullHolm025": 0.8868,
+      "probRhoHatGe050": 0.2202,
+      "probLb95Gt030": 0.5538,
+      "jointPassProb": 0.2202,
+      "ciAtObserved050": [
+        0.3657,
+        0.6139
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.35,
+      "nEff": 160,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4409,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9871,
+      "powerVsNullHolm025": 0.975,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8152,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3657,
+        0.6139
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.35,
+      "nEff": 160,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4409,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9987,
+      "powerVsNullHolm025": 0.997,
+      "probRhoHatGe050": 0.7901,
+      "probLb95Gt030": 0.9548,
+      "jointPassProb": 0.7901,
+      "ciAtObserved050": [
+        0.3657,
+        0.6139
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.1,
+      "nUsable": 216,
+      "deff": 1.35,
+      "nEff": 160,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4409,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9998,
+      "probRhoHatGe050": 0.9515,
+      "probLb95Gt030": 0.9944,
+      "jointPassProb": 0.9515,
+      "ciAtObserved050": [
+        0.3657,
+        0.6139
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1,
+      "nEff": 192,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8456,
+      "powerVsNullHolm025": 0.7716,
+      "probRhoHatGe050": 0.0482,
+      "probLb95Gt030": 0.3224,
+      "jointPassProb": 0.0482,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1,
+      "nEff": 192,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9647,
+      "powerVsNullHolm025": 0.9378,
+      "probRhoHatGe050": 0.1987,
+      "probLb95Gt030": 0.6343,
+      "jointPassProb": 0.1987,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1,
+      "nEff": 192,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9957,
+      "powerVsNullHolm025": 0.9908,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8804,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1,
+      "nEff": 192,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9997,
+      "powerVsNullHolm025": 0.9993,
+      "probRhoHatGe050": 0.8119,
+      "probLb95Gt030": 0.9797,
+      "jointPassProb": 0.8119,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1,
+      "nEff": 192,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4289,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9657,
+      "probLb95Gt030": 0.9985,
+      "jointPassProb": 0.9657,
+      "ciAtObserved050": [
+        0.3783,
+        0.6047
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.1,
+      "nEff": 174.55,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.435,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8104,
+      "powerVsNullHolm025": 0.7277,
+      "probRhoHatGe050": 0.0566,
+      "probLb95Gt030": 0.2964,
+      "jointPassProb": 0.0566,
+      "ciAtObserved050": [
+        0.3719,
+        0.6094
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.1,
+      "nEff": 174.55,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.435,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9488,
+      "powerVsNullHolm025": 0.9134,
+      "probRhoHatGe050": 0.21,
+      "probLb95Gt030": 0.5919,
+      "jointPassProb": 0.21,
+      "ciAtObserved050": [
+        0.3719,
+        0.6094
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.1,
+      "nEff": 174.55,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.435,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9921,
+      "powerVsNullHolm025": 0.984,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8479,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3719,
+        0.6094
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.1,
+      "nEff": 174.55,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.435,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9994,
+      "powerVsNullHolm025": 0.9985,
+      "probRhoHatGe050": 0.8004,
+      "probLb95Gt030": 0.9685,
+      "jointPassProb": 0.8004,
+      "ciAtObserved050": [
+        0.3719,
+        0.6094
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.1,
+      "nEff": 174.55,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.435,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.9586,
+      "probLb95Gt030": 0.9969,
+      "jointPassProb": 0.9586,
+      "ciAtObserved050": [
+        0.3719,
+        0.6094
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.15,
+      "nEff": 166.96,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7931,
+      "powerVsNullHolm025": 0.7067,
+      "probRhoHatGe050": 0.0608,
+      "probLb95Gt030": 0.285,
+      "jointPassProb": 0.0608,
+      "ciAtObserved050": [
+        0.3687,
+        0.6117
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.15,
+      "nEff": 166.96,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9399,
+      "powerVsNullHolm025": 0.9003,
+      "probRhoHatGe050": 0.2153,
+      "probLb95Gt030": 0.5723,
+      "jointPassProb": 0.2153,
+      "ciAtObserved050": [
+        0.3687,
+        0.6117
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.15,
+      "nEff": 166.96,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9898,
+      "powerVsNullHolm025": 0.9798,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8315,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3687,
+        0.6117
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.15,
+      "nEff": 166.96,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9991,
+      "powerVsNullHolm025": 0.9978,
+      "probRhoHatGe050": 0.7951,
+      "probLb95Gt030": 0.9619,
+      "jointPassProb": 0.7951,
+      "ciAtObserved050": [
+        0.3687,
+        0.6117
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.15,
+      "nEff": 166.96,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.955,
+      "probLb95Gt030": 0.9958,
+      "jointPassProb": 0.955,
+      "ciAtObserved050": [
+        0.3687,
+        0.6117
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.25,
+      "nEff": 153.6,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7593,
+      "powerVsNullHolm025": 0.6666,
+      "probRhoHatGe050": 0.0689,
+      "probLb95Gt030": 0.2647,
+      "jointPassProb": 0.0689,
+      "ciAtObserved050": [
+        0.3626,
+        0.6161
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.25,
+      "nEff": 153.6,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9209,
+      "powerVsNullHolm025": 0.8729,
+      "probRhoHatGe050": 0.225,
+      "probLb95Gt030": 0.5363,
+      "jointPassProb": 0.225,
+      "ciAtObserved050": [
+        0.3626,
+        0.6161
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.25,
+      "nEff": 153.6,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.984,
+      "powerVsNullHolm025": 0.9696,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7989,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3626,
+        0.6161
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.25,
+      "nEff": 153.6,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9982,
+      "powerVsNullHolm025": 0.9959,
+      "probRhoHatGe050": 0.7852,
+      "probLb95Gt030": 0.9472,
+      "jointPassProb": 0.7852,
+      "ciAtObserved050": [
+        0.3626,
+        0.6161
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.25,
+      "nEff": 153.6,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4438,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9997,
+      "probRhoHatGe050": 0.9479,
+      "probLb95Gt030": 0.9927,
+      "jointPassProb": 0.9479,
+      "ciAtObserved050": [
+        0.3626,
+        0.6161
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.35,
+      "nEff": 142.22,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4493,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7269,
+      "powerVsNullHolm025": 0.6293,
+      "probRhoHatGe050": 0.0768,
+      "probLb95Gt030": 0.2473,
+      "jointPassProb": 0.0768,
+      "ciAtObserved050": [
+        0.3567,
+        0.6203
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.35,
+      "nEff": 142.22,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4493,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9004,
+      "powerVsNullHolm025": 0.8445,
+      "probRhoHatGe050": 0.2338,
+      "probLb95Gt030": 0.504,
+      "jointPassProb": 0.2338,
+      "ciAtObserved050": [
+        0.3567,
+        0.6203
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.35,
+      "nEff": 142.22,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4493,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9767,
+      "powerVsNullHolm025": 0.9574,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7669,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3567,
+        0.6203
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.35,
+      "nEff": 142.22,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4493,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9968,
+      "powerVsNullHolm025": 0.9931,
+      "probRhoHatGe050": 0.7763,
+      "probLb95Gt030": 0.9305,
+      "jointPassProb": 0.7763,
+      "ciAtObserved050": [
+        0.3567,
+        0.6203
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.2,
+      "nUsable": 192,
+      "deff": 1.35,
+      "nEff": 142.22,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4493,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9998,
+      "powerVsNullHolm025": 0.9994,
+      "probRhoHatGe050": 0.9409,
+      "probLb95Gt030": 0.9885,
+      "jointPassProb": 0.9409,
+      "ciAtObserved050": [
+        0.3567,
+        0.6203
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1,
+      "nEff": 180,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.433,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8221,
+      "powerVsNullHolm025": 0.7421,
+      "probRhoHatGe050": 0.0538,
+      "probLb95Gt030": 0.3046,
+      "jointPassProb": 0.0538,
+      "ciAtObserved050": [
+        0.374,
+        0.6079
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1,
+      "nEff": 180,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.433,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9543,
+      "powerVsNullHolm025": 0.9218,
+      "probRhoHatGe050": 0.2064,
+      "probLb95Gt030": 0.6055,
+      "jointPassProb": 0.2064,
+      "ciAtObserved050": [
+        0.374,
+        0.6079
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1,
+      "nEff": 180,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.433,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9934,
+      "powerVsNullHolm025": 0.9865,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8588,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.374,
+        0.6079
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1,
+      "nEff": 180,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.433,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9995,
+      "powerVsNullHolm025": 0.9988,
+      "probRhoHatGe050": 0.8041,
+      "probLb95Gt030": 0.9725,
+      "jointPassProb": 0.8041,
+      "ciAtObserved050": [
+        0.374,
+        0.6079
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1,
+      "nEff": 180,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.433,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 1,
+      "probRhoHatGe050": 0.9609,
+      "probLb95Gt030": 0.9975,
+      "jointPassProb": 0.9609,
+      "ciAtObserved050": [
+        0.374,
+        0.6079
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.1,
+      "nEff": 163.64,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4394,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7851,
+      "powerVsNullHolm025": 0.6971,
+      "probRhoHatGe050": 0.0627,
+      "probLb95Gt030": 0.2799,
+      "jointPassProb": 0.0627,
+      "ciAtObserved050": [
+        0.3673,
+        0.6128
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.1,
+      "nEff": 163.64,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4394,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9356,
+      "powerVsNullHolm025": 0.894,
+      "probRhoHatGe050": 0.2176,
+      "probLb95Gt030": 0.5636,
+      "jointPassProb": 0.2176,
+      "ciAtObserved050": [
+        0.3673,
+        0.6128
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.1,
+      "nEff": 163.64,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4394,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9885,
+      "powerVsNullHolm025": 0.9776,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8239,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3673,
+        0.6128
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.1,
+      "nEff": 163.64,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4394,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9989,
+      "powerVsNullHolm025": 0.9974,
+      "probRhoHatGe050": 0.7927,
+      "probLb95Gt030": 0.9587,
+      "jointPassProb": 0.7927,
+      "ciAtObserved050": [
+        0.3673,
+        0.6128
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.1,
+      "nEff": 163.64,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4394,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.9534,
+      "probLb95Gt030": 0.9952,
+      "jointPassProb": 0.9534,
+      "ciAtObserved050": [
+        0.3673,
+        0.6128
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.15,
+      "nEff": 156.52,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4424,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7671,
+      "powerVsNullHolm025": 0.6757,
+      "probRhoHatGe050": 0.067,
+      "probLb95Gt030": 0.2691,
+      "jointPassProb": 0.067,
+      "ciAtObserved050": [
+        0.364,
+        0.6151
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.15,
+      "nEff": 156.52,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4424,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9255,
+      "powerVsNullHolm025": 0.8794,
+      "probRhoHatGe050": 0.2228,
+      "probLb95Gt030": 0.5444,
+      "jointPassProb": 0.2228,
+      "ciAtObserved050": [
+        0.364,
+        0.6151
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.15,
+      "nEff": 156.52,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4424,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9855,
+      "powerVsNullHolm025": 0.9722,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8065,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.364,
+        0.6151
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.15,
+      "nEff": 156.52,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4424,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9984,
+      "powerVsNullHolm025": 0.9964,
+      "probRhoHatGe050": 0.7875,
+      "probLb95Gt030": 0.9508,
+      "jointPassProb": 0.7875,
+      "ciAtObserved050": [
+        0.364,
+        0.6151
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.15,
+      "nEff": 156.52,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4424,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9998,
+      "probRhoHatGe050": 0.9496,
+      "probLb95Gt030": 0.9935,
+      "jointPassProb": 0.9496,
+      "ciAtObserved050": [
+        0.364,
+        0.6151
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.25,
+      "nEff": 144,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4484,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7322,
+      "powerVsNullHolm025": 0.6353,
+      "probRhoHatGe050": 0.0755,
+      "probLb95Gt030": 0.25,
+      "jointPassProb": 0.0755,
+      "ciAtObserved050": [
+        0.3577,
+        0.6196
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.25,
+      "nEff": 144,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4484,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9039,
+      "powerVsNullHolm025": 0.8493,
+      "probRhoHatGe050": 0.2324,
+      "probLb95Gt030": 0.5091,
+      "jointPassProb": 0.2324,
+      "ciAtObserved050": [
+        0.3577,
+        0.6196
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.25,
+      "nEff": 144,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4484,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.978,
+      "powerVsNullHolm025": 0.9596,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7721,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3577,
+        0.6196
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.25,
+      "nEff": 144,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4484,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9971,
+      "powerVsNullHolm025": 0.9936,
+      "probRhoHatGe050": 0.7777,
+      "probLb95Gt030": 0.9334,
+      "jointPassProb": 0.7777,
+      "ciAtObserved050": [
+        0.3577,
+        0.6196
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.25,
+      "nEff": 144,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4484,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9998,
+      "powerVsNullHolm025": 0.9995,
+      "probRhoHatGe050": 0.9421,
+      "probLb95Gt030": 0.9893,
+      "jointPassProb": 0.9421,
+      "ciAtObserved050": [
+        0.3577,
+        0.6196
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.35,
+      "nEff": 133.33,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4541,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.6992,
+      "powerVsNullHolm025": 0.5982,
+      "probRhoHatGe050": 0.0837,
+      "probLb95Gt030": 0.2336,
+      "jointPassProb": 0.0837,
+      "ciAtObserved050": [
+        0.3516,
+        0.6239
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.35,
+      "nEff": 133.33,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4541,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8812,
+      "powerVsNullHolm025": 0.8187,
+      "probRhoHatGe050": 0.2411,
+      "probLb95Gt030": 0.4777,
+      "jointPassProb": 0.2411,
+      "ciAtObserved050": [
+        0.3516,
+        0.6239
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.35,
+      "nEff": 133.33,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4541,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9688,
+      "powerVsNullHolm025": 0.9448,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.739,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3516,
+        0.6239
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.35,
+      "nEff": 133.33,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4541,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.995,
+      "powerVsNullHolm025": 0.9896,
+      "probRhoHatGe050": 0.7688,
+      "probLb95Gt030": 0.9143,
+      "jointPassProb": 0.7688,
+      "ciAtObserved050": [
+        0.3516,
+        0.6239
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.25,
+      "nUsable": 180,
+      "deff": 1.35,
+      "nEff": 133.33,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4541,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9996,
+      "powerVsNullHolm025": 0.9989,
+      "probRhoHatGe050": 0.9347,
+      "probLb95Gt030": 0.9837,
+      "jointPassProb": 0.9347,
+      "ciAtObserved050": [
+        0.3516,
+        0.6239
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1,
+      "nEff": 168,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4376,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7956,
+      "powerVsNullHolm025": 0.7096,
+      "probRhoHatGe050": 0.0602,
+      "probLb95Gt030": 0.2865,
+      "jointPassProb": 0.0602,
+      "ciAtObserved050": [
+        0.3692,
+        0.6114
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1,
+      "nEff": 168,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4376,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9412,
+      "powerVsNullHolm025": 0.9022,
+      "probRhoHatGe050": 0.2145,
+      "probLb95Gt030": 0.575,
+      "jointPassProb": 0.2145,
+      "ciAtObserved050": [
+        0.3692,
+        0.6114
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1,
+      "nEff": 168,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4376,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9901,
+      "powerVsNullHolm025": 0.9804,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.8339,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3692,
+        0.6114
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1,
+      "nEff": 168,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4376,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9991,
+      "powerVsNullHolm025": 0.9979,
+      "probRhoHatGe050": 0.7959,
+      "probLb95Gt030": 0.9629,
+      "jointPassProb": 0.7959,
+      "ciAtObserved050": [
+        0.3692,
+        0.6114
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1,
+      "nEff": 168,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4376,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 1,
+      "powerVsNullHolm025": 0.9999,
+      "probRhoHatGe050": 0.9555,
+      "probLb95Gt030": 0.9959,
+      "jointPassProb": 0.9555,
+      "ciAtObserved050": [
+        0.3692,
+        0.6114
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.1,
+      "nEff": 152.73,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4442,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7569,
+      "powerVsNullHolm025": 0.6638,
+      "probRhoHatGe050": 0.0695,
+      "probLb95Gt030": 0.2634,
+      "jointPassProb": 0.0695,
+      "ciAtObserved050": [
+        0.3622,
+        0.6164
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.1,
+      "nEff": 152.73,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4442,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9195,
+      "powerVsNullHolm025": 0.8709,
+      "probRhoHatGe050": 0.2256,
+      "probLb95Gt030": 0.5339,
+      "jointPassProb": 0.2256,
+      "ciAtObserved050": [
+        0.3622,
+        0.6164
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.1,
+      "nEff": 152.73,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4442,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9835,
+      "powerVsNullHolm025": 0.9688,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7966,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3622,
+        0.6164
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.1,
+      "nEff": 152.73,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4442,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9981,
+      "powerVsNullHolm025": 0.9957,
+      "probRhoHatGe050": 0.7846,
+      "probLb95Gt030": 0.946,
+      "jointPassProb": 0.7846,
+      "ciAtObserved050": [
+        0.3622,
+        0.6164
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.1,
+      "nEff": 152.73,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4442,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9999,
+      "powerVsNullHolm025": 0.9997,
+      "probRhoHatGe050": 0.9474,
+      "probLb95Gt030": 0.9925,
+      "jointPassProb": 0.9474,
+      "ciAtObserved050": [
+        0.3622,
+        0.6164
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.15,
+      "nEff": 146.09,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4473,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7383,
+      "powerVsNullHolm025": 0.6423,
+      "probRhoHatGe050": 0.074,
+      "probLb95Gt030": 0.2532,
+      "jointPassProb": 0.074,
+      "ciAtObserved050": [
+        0.3588,
+        0.6188
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.15,
+      "nEff": 146.09,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4473,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9079,
+      "powerVsNullHolm025": 0.8547,
+      "probRhoHatGe050": 0.2307,
+      "probLb95Gt030": 0.5151,
+      "jointPassProb": 0.2307,
+      "ciAtObserved050": [
+        0.3588,
+        0.6188
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.15,
+      "nEff": 146.09,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4473,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9794,
+      "powerVsNullHolm025": 0.962,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7782,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3588,
+        0.6188
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.15,
+      "nEff": 146.09,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4473,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9974,
+      "powerVsNullHolm025": 0.9942,
+      "probRhoHatGe050": 0.7794,
+      "probLb95Gt030": 0.9367,
+      "jointPassProb": 0.7794,
+      "ciAtObserved050": [
+        0.3588,
+        0.6188
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.15,
+      "nEff": 146.09,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4473,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9998,
+      "powerVsNullHolm025": 0.9995,
+      "probRhoHatGe050": 0.9434,
+      "probLb95Gt030": 0.9902,
+      "jointPassProb": 0.9434,
+      "ciAtObserved050": [
+        0.3588,
+        0.6188
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.25,
+      "nEff": 134.4,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4535,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.7027,
+      "powerVsNullHolm025": 0.602,
+      "probRhoHatGe050": 0.0829,
+      "probLb95Gt030": 0.2352,
+      "jointPassProb": 0.0829,
+      "ciAtObserved050": [
+        0.3522,
+        0.6235
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.25,
+      "nEff": 134.4,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4535,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8837,
+      "powerVsNullHolm025": 0.822,
+      "probRhoHatGe050": 0.2402,
+      "probLb95Gt030": 0.4809,
+      "jointPassProb": 0.2402,
+      "ciAtObserved050": [
+        0.3522,
+        0.6235
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.25,
+      "nEff": 134.4,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4535,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9699,
+      "powerVsNullHolm025": 0.9464,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7425,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3522,
+        0.6235
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.25,
+      "nEff": 134.4,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4535,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9953,
+      "powerVsNullHolm025": 0.9901,
+      "probRhoHatGe050": 0.7697,
+      "probLb95Gt030": 0.9164,
+      "jointPassProb": 0.7697,
+      "ciAtObserved050": [
+        0.3522,
+        0.6235
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.25,
+      "nEff": 134.4,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4535,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9996,
+      "powerVsNullHolm025": 0.999,
+      "probRhoHatGe050": 0.9355,
+      "probLb95Gt030": 0.9844,
+      "jointPassProb": 0.9355,
+      "ciAtObserved050": [
+        0.3522,
+        0.6235
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.35,
+      "nEff": 124.44,
+      "trueRho": 0.4,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4594,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.6693,
+      "powerVsNullHolm025": 0.5653,
+      "probRhoHatGe050": 0.0913,
+      "probLb95Gt030": 0.2198,
+      "jointPassProb": 0.0913,
+      "ciAtObserved050": [
+        0.3458,
+        0.6279
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.35,
+      "nEff": 124.44,
+      "trueRho": 0.45,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4594,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.8588,
+      "powerVsNullHolm025": 0.7893,
+      "probRhoHatGe050": 0.2487,
+      "probLb95Gt030": 0.4506,
+      "jointPassProb": 0.2487,
+      "ciAtObserved050": [
+        0.3458,
+        0.6279
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.35,
+      "nEff": 124.44,
+      "trueRho": 0.5,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4594,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9586,
+      "powerVsNullHolm025": 0.9288,
+      "probRhoHatGe050": 0.5,
+      "probLb95Gt030": 0.7083,
+      "jointPassProb": 0.5,
+      "ciAtObserved050": [
+        0.3458,
+        0.6279
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.35,
+      "nEff": 124.44,
+      "trueRho": 0.55,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4594,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9923,
+      "powerVsNullHolm025": 0.9846,
+      "probRhoHatGe050": 0.761,
+      "probLb95Gt030": 0.8946,
+      "jointPassProb": 0.761,
+      "ciAtObserved050": [
+        0.3458,
+        0.6279
+      ]
+    },
+    {
+      "nRaw": 240,
+      "exclusionRate": 0.3,
+      "nUsable": 168,
+      "deff": 1.35,
+      "nEff": 124.44,
+      "trueRho": 0.6,
+      "nullRho": 0.2,
+      "criticalRhoForLbGt030": 0.4594,
+      "bindingConstraint": "rho_hat_ge_0.50",
+      "powerVsNullAlpha05": 0.9992,
+      "powerVsNullHolm025": 0.9981,
+      "probRhoHatGe050": 0.9278,
+      "probLb95Gt030": 0.977,
+      "jointPassProb": 0.9278,
+      "ciAtObserved050": [
+        0.3458,
+        0.6279
+      ]
+    }
+  ]
+}

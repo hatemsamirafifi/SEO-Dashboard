@@ -1,0 +1,214 @@
+{
+  "checkpointId": "market-level-kd-research-checkpoint-v1",
+  "createdAtUtc": "2026-12-20T21:35:00Z",
+  "branch": "feat/keyword-intelligence-and-providers",
+  "productScope": "general_market_level_keyword_difficulty_only",
+  "personalizedKdInScope": false,
+  "candidateCommitSha": "42173652b32a22a07e2be8eeb3f219647e55158a",
+  "candidateTreeSha": "945114d39a4ac4ecae432790f1711ddbb3d8dfa6",
+  "preexistingUpstreamCommits": [
+    {
+      "sha": "0218a14450bc179bd08f226293fd693dc88325f2",
+      "tree": "3794c1b57e950ec31135436a6e9571e288aef37b",
+      "subject": "fix(build): resolve Vite plugin TypeScript compatibility"
+    },
+    {
+      "sha": "fb20b58089dcf7738da5ab46932699d66d4fa841",
+      "tree": "8dc73984ff6c8c483cc4b670f35a687614e9e1c3",
+      "subject": "test(se-ranking): make billing expiration fixtures deterministic"
+    }
+  ],
+  "commitSequence": [
+    {
+      "order": 1,
+      "sha": "84831f5686f8666697ce6f92a55f55a5c553b89e",
+      "tree": "d2d90a91f4e460b35d77bc1cd12895880c3e43eb",
+      "files": 3,
+      "subject": "feat(kd): add market-level KD contract, cache policy, and runtime isolation"
+    },
+    {
+      "order": 2,
+      "sha": "6a914f058d95fa0ddf45a1c1061c9952b47c3168",
+      "tree": "d3d1ed8800e747b428601e8d6c5038958f11af28",
+      "files": 11,
+      "subject": "feat(kd): add offline market-level dataset, human-review, and calibration tooling"
+    },
+    {
+      "order": 3,
+      "sha": "dfee0c336f670042fabbb0a524a491e5cb58a957",
+      "tree": "5d37f27fa150b1e9a6de5a45cbf5fcc24fa40a99",
+      "files": 4,
+      "subject": "feat(kd): enforce approved ADR-NKD-001 candidate-specific Engine C activation gates"
+    },
+    {
+      "order": 4,
+      "sha": "74ac14ae70ff87cfd9ee76dd23530943e572efcc",
+      "tree": "89a3fe395f5a8aa27051558652c55323c2001bfc",
+      "files": 12,
+      "subject": "feat(kd): add offline 18-command market-level KD study CLI"
+    },
+    {
+      "order": 5,
+      "sha": "38e2038fcf8bd297c431813325cb22818d658709",
+      "tree": "4642ac969e776eacb3fd645756278edc458aaf33",
+      "files": 3,
+      "subject": "feat(kd): wire market-level evidence context into native KD service and repository"
+    },
+    {
+      "order": 6,
+      "sha": "edec10713a960950deb5f943e3047d4957f06236",
+      "tree": "97d971414d0f688b844ebf02b508e1ddd4728c5a",
+      "files": 6,
+      "subject": "feat(kd): integrate market-level SERP candidate evaluator, exports, and isolation tests"
+    },
+    {
+      "order": 7,
+      "sha": "42173652b32a22a07e2be8eeb3f219647e55158a",
+      "tree": "945114d39a4ac4ecae432790f1711ddbb3d8dfa6",
+      "files": 4,
+      "subject": "chore(kd): record byte-identical frozen Stage A human-evaluation artifacts"
+    }
+  ],
+  "candidateModel": {
+    "id": "native_serp_competition_v1",
+    "authorityMode": "serp_only",
+    "oprIndependent": true,
+    "projectIndependent": true,
+    "adrId": "ADR-NKD-001",
+    "adrStatus": "approved_enforced",
+    "contractVersion": "adr_nkd_001_approved_v1",
+    "weights": {
+      "titleRelevance01": 0.28,
+      "intentAlignment01": 0.2,
+      "pageStructuralStrength01": 0.22,
+      "domainDiversity01": 0.12,
+      "rootVsDeepFormatConvergence01": 0.08,
+      "serpCompositionPressure01": 0.1
+    },
+    "weightsSha256": "1cb0cc7a85890ea5405409e57a7a0e72e762e780773e45f15481d4bf393842d2",
+    "sourceHashes": {
+      "stage-a-candidate-scoring.ts": "1957f29b63eb003790ee2e021a7f4b7799811d4cecb1cd29243991e69964a6c0",
+      "stage-a-market-level-serp.ts": "8d41f20adab8e2114f0ea3da91ef9dc03f4a48ddae063f9e3d8b5ca9967328a7",
+      "stage-a-native-kd-schemas.ts": "f575c61c4a6468832143b38d0fa5db5010451f519f1e16603ca3998564a4ca18",
+      "kd-engines.ts": "540c28dee4873b9773f9a5e3bcbcfa77fe0a29962d7ecf8b14eed15af675171c",
+      "market-level-activation-gates.ts": "772bc2930ba228c36165d7ffeadd968158adeb0dbb143552de6b5892c7435f8a"
+    }
+  },
+  "versions": {
+    "contractVersion": "market_level_kd_contract_v1",
+    "cacheVersion": "market_kd_cache_v2",
+    "evidenceSchemaVersion": "market_kd_evidence_v2",
+    "humanReviewProtocolVersion": "market-level-human-review-v1",
+    "datasetToolingModuleSet": "market-level-dataset-tooling-v1 (no separate version constant)",
+    "studyCliSubcommandCount": 18
+  },
+  "studyCliScriptHashes": {
+    "scripts/market-level-kd-study-acquisition.ts": "3c0b6eb12f9411a8fc10cce3bcce4a92e264c0f53e46a84244d3571597ce4bdd",
+    "scripts/market-level-kd-study-claim-checks.ts": "ca6604464f37379551f4d9d52443ce4e70685c7ca479f381771f3ef2cfbe79dc",
+    "scripts/market-level-kd-study-cli.ts": "dbeb6c6d67cb7d32fcf783702f0bfd064a3997a455a9e6f15ffea32228a1cef0",
+    "scripts/market-level-kd-study-commands.ts": "69dc1c8e9ce7e7d4903db514d583fda2029e8a4c5e1b776e599b8ca0de975e63",
+    "scripts/market-level-kd-study-dataset-helpers.ts": "6ff57cbd0b70edd5e0e4010336984caef186d8f62ff78b8e5d271cf3fe39b457",
+    "scripts/market-level-kd-study-draft-helpers.ts": "1b2a8136a0ce667cfadb78205837bd953897fec27e5581e2fb94ead678d6ccfb",
+    "scripts/market-level-kd-study-eval-commands.ts": "77ce884c6b690c7f0acb8cf32ac9aeb55d954e3776274c1c8ac2ada236affed0",
+    "scripts/market-level-kd-study-intake-commands.ts": "e5d19df8a7837e4bfb9c11f3a73b3051deffd0d8676f8605979797281e372c35",
+    "scripts/market-level-kd-study-protocol-validation.ts": "c5aa66fa53dbf55e0b20c0fcf2417292d6e51d5e163aeaeca624b301e9f33526",
+    "scripts/market-level-kd-study-review-commands.ts": "5a8645df55262bce2847dc3fcf7f27bb347ddc89fde6570d420bef95223051ae",
+    "scripts/market-level-kd-study-shared.ts": "ec08b47bfe2d0e719f0e54c652df5385d6ef7458870c4e9b027b4235ebad7876"
+  },
+  "protocolAndManifest": {
+    "studyId": "market-level-kd-validation-v1",
+    "protocolStatus": "NOT_FROZEN_PENDING_ACCEPTANCE_CONFIRMATION_AND_OWNER_REF",
+    "protocolFreezeBlockedReasons": [
+      "statistical_acceptance_review_found_rho_hat_ge_0.50_binds_with_50pct_joint_pass_prob_at_true_rho_0.50_correcting_prior_note_1",
+      "explicit_owner_approval_ref_not_yet_supplied"
+    ],
+    "protocolDraftLocalPath": "reports/native-kd/owner-approval-checkpoint/final-study-protocol-for-approval.md",
+    "protocolDraftSha256": "c8c718d21f23a7dac9805083dab59f3b66b5cedd8cd11b040e23e33c500fa008",
+    "frozenProtocolSha256": null,
+    "acquisitionManifestDraftLocalPath": "reports/native-kd/owner-approval-checkpoint/corrected-acquisition-budget.json",
+    "acquisitionManifestDraftSha256": "aa85b129b12c9b6697efc9d95c51237e724c54a97df1673d76f86dd3e5ef9b55",
+    "approvedPlanningBudget": {
+      "option": "Option C (all 240 holdout keywords x 3 waves: T0, T+30d, T+90d)",
+      "serperBaseRequests": 840,
+      "serperRetryAllowance5Pct": 42,
+      "serperMaxRequests": 882,
+      "liveAcquisitionAuthorizedNow": false
+    }
+  },
+  "environment": {
+    "dependencyLockfile": "pnpm-lock.yaml",
+    "dependencyLockfileSha256": "ce4d27e14ecc67e3155edc95b052d83e0db725e1cd34a5913e2b2ff82d72718b",
+    "runtimeConfigFingerprintSha256": "d20801a78ec61b7a2d3769dccd8d7fa677caae2b6028d7fee3fc926e4c2cefae",
+    "runtimeConfigSecretsExcluded": true,
+    "packageName": "open-seo",
+    "packageVersion": "0.1.3",
+    "packageManager": "pnpm@10.30.1",
+    "tsconfigSha256": "19c3bc72bd79a8e68ec400b594ac7f38540371bf465a5581416caf9a53e752aa",
+    "vitestConfigSha256": "60c081e98008259b13509cc4042e618896b8b71a94fae365cd7411d66aeb8b2c",
+    "dockerImage": "open-seo-dev:local",
+    "dockerImageId": "sha256:866b1bec55ef8b7ed7a46c27f7ce8f654fb3bc7ad22a5169eb87d3150963ad8c",
+    "dockerNodeVersion": "v22.23.5",
+    "networkMode": "none"
+  },
+  "frozenStageALegacyArtifacts": [
+    {
+      "name": "preregistered-human-evaluation-protocol.md",
+      "sha256": "bfa90a62b07b53d54dbfdf153d743628fde54c7b51460c75966c763a400b6c44"
+    },
+    {
+      "name": "evaluate-stage-a-human-submissions.ts",
+      "sha256": "fff3e66b2af15dbb0f626c01711a8053e121a0be969234cd726a4d834b99dcac"
+    },
+    {
+      "name": "stage-a-human-evaluation-protocol.ts",
+      "sha256": "d95879be2fe686aaebe72cdc352fa087d195e627fc00d74d0d6b7892c413ff34"
+    },
+    {
+      "name": "stage-a-human-evaluation-metrics.ts",
+      "sha256": "e1d6ae39dd9a3e44f381a848c7873523c4704e0bc07918d9445ce015eced797b"
+    },
+    {
+      "name": "stage-a-human-evaluation.test.ts",
+      "sha256": "5397470a5a689832571e383c230c4d357bb14175a39f1748d88ad65c283dae35"
+    },
+    {
+      "name": "stage-a-experimental-scoring-report.json",
+      "sha256": "06e5658314e32ef9cd43336940c12988981ef15b39a41f285ad70b7b0a3d7b4a"
+    },
+    {
+      "name": "stage-a-blinded-human-review-packets.json",
+      "sha256": "151ddb41e9909aff3521fe80b28a73482c0b481cc429ce9673a96624a18607c1"
+    },
+    {
+      "name": "stage-a-blinded-review-reviewer-1.xlsx",
+      "sha256": "8ee72d8dea0f4d630eeb702e1645e69e95a505f184edc94e7af2cfae1af0debb"
+    },
+    {
+      "name": "stage-a-blinded-review-reviewer-2.xlsx",
+      "sha256": "1dd0114b22014fc31ed25942cb5c5bd19536432c36067d029e0aa92927aa019c"
+    },
+    {
+      "name": "stage-a-workbook-manifest.json",
+      "sha256": "fcf2296bb6ab0c6603bc476599608b6e9381dadd9dffa6bb0d4f192518cdf9ac"
+    },
+    {
+      "name": "stage-a-report-corrections.json",
+      "sha256": "cc2f027314255958415c17468727eb51c1fd19666704255a6ffde4e163a8c6bb"
+    }
+  ],
+  "safetyState": {
+    "engineCState": {
+      "status": "inactive_blocked",
+      "activationAllowed": false,
+      "numericKd": null,
+      "isValidatedKd": false
+    },
+    "globalSharedCachingAllowed": false,
+    "serperMaxStorageScope": "tenant_scoped",
+    "oprUsageAllowed": false,
+    "liveProviderRequestsExecuted": 0,
+    "liveAiRequestsExecuted": 0,
+    "d1MutationsExecuted": 0,
+    "schedulerStatus": "stopped"
+  }
+}
