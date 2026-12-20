@@ -48,12 +48,29 @@ describe("Three-Engine KD Separation Contract", () => {
     expect(engines.engineC.status).toBe("inactive_blocked");
     expect(engines.engineC.activationAllowed).toBe(false);
     expect(engines.engineC.numericKd).toBeNull();
+    expect(engines.engineC.isValidatedKd).toBe(false);
     expect(engines.engineC.mangoolsTrainingProhibited).toBe(true);
     expect(engines.engineC.pipelineStages).toEqual(ENGINE_C_PIPELINE_STAGES);
     expect(engines.engineC.requiredGates).toEqual({
-      independentUrlAuthoritySourceVerified: false,
+      independentUrlAuthoritySourceVerified: null,
+      authorityDataLicensingVerified: null,
+      evidenceProvenanceAndSufficiencyVerified: false,
       dataUseAndDerivedModelRightsVerified: false,
       independentValidationPassed: false,
+      externalCriterionValidityPassed: false,
+      ownerActivationAndCalibrationSignoffRecorded: false,
+    });
+    expect(engines.engineC.candidateActivationGate.adrId).toBe("ADR-NKD-001");
+    expect(engines.engineC.candidateActivationGate.adrStatus).toBe(
+      "approved_enforced",
+    );
+    expect(
+      engines.engineC.candidateActivationGate.independentUrlAuthoritySourceGate,
+    ).toEqual({
+      applicable: false,
+      requiredForCandidate: false,
+      status: "not_applicable_to_serp_only",
+      verified: null,
     });
     expect(engines.engineC.blockers.length).toBeGreaterThan(0);
     expect(engines.engineC.licensingGate).toEqual({
@@ -150,5 +167,62 @@ describe("Three-Engine KD Separation Contract", () => {
     expect(
       engines.engineC.licensingGate.technicalTtlIsNotLicensingAuthorization,
     ).toBe(true);
+  });
+
+  it("enforces mandatory authority source and licensing gates for authority-enhanced candidates and rejects spoofing", () => {
+    const resolution = resolveDirectProviderKd({
+      keyword: "كلمة اختبار",
+      locationCode: 2818,
+      languageCode: "ar",
+      device: "desktop",
+      now: fixedNow,
+    });
+
+    const serankingEngines = assembleSeparatedKdEngines(resolution, {
+      candidateId: "seranking_url_authority_v1",
+      authorityMode: "url_authority_enhanced",
+    });
+    expect(serankingEngines.engineC.status).toBe("inactive_blocked");
+    expect(serankingEngines.engineC.activationAllowed).toBe(false);
+    expect(serankingEngines.engineC.numericKd).toBeNull();
+    expect(serankingEngines.engineC.isValidatedKd).toBe(false);
+    expect(
+      serankingEngines.engineC.requiredGates
+        .independentUrlAuthoritySourceVerified,
+    ).toBe(false);
+    expect(
+      serankingEngines.engineC.requiredGates.authorityDataLicensingVerified,
+    ).toBe(false);
+    expect(serankingEngines.engineC.blockers).toEqual(
+      expect.arrayContaining([
+        "independent_url_authority_source_unverified",
+        "authority_data_licensing_unverified",
+        "engine_c_production_activation_hard_pinned_inactive",
+      ]),
+    );
+
+    const oprEngines = assembleSeparatedKdEngines(resolution, {
+      candidateId: "opr_enhanced_competition_v1",
+      authorityMode: "opr_enhanced_authorized",
+    });
+    expect(
+      oprEngines.engineC.requiredGates.independentUrlAuthoritySourceVerified,
+    ).toBe(false);
+    expect(
+      oprEngines.engineC.requiredGates.authorityDataLicensingVerified,
+    ).toBe(false);
+
+    expect(() =>
+      assembleSeparatedKdEngines(resolution, {
+        candidateId: "opr_enhanced_competition_v1",
+        authorityMode: "serp_only",
+      }),
+    ).toThrow(/cannot claim "serp_only"/i);
+    expect(() =>
+      assembleSeparatedKdEngines(resolution, {
+        candidateId: "native_serp_competition_v1",
+        authorityMode: "opr_enhanced_authorized",
+      }),
+    ).toThrow(/requires authorityMode "serp_only"/i);
   });
 });
