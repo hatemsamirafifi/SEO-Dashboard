@@ -15,6 +15,12 @@ import {
   scoreCandidateBComponents,
 } from "./stage-a-candidate-scoring";
 import {
+  evaluateMarketLevelNativeSerpV1,
+  marketLevelSerpV1InputSchema,
+  marketLevelSerpV1ItemSchema,
+  type MarketLevelSerpV1Input,
+} from "./stage-a-market-level-serp";
+import {
   BASELINE_DOMAIN_AUTHORITY_VERSION,
   BASELINE_TITLE_RELEVANCE_VERSION,
   ENGINE_C_PIN,
@@ -31,6 +37,9 @@ import {
 export {
   BASELINE_DOMAIN_AUTHORITY_VERSION,
   BASELINE_TITLE_RELEVANCE_VERSION,
+  evaluateMarketLevelNativeSerpV1,
+  marketLevelSerpV1InputSchema,
+  marketLevelSerpV1ItemSchema,
   NATIVE_KD_CANDIDATE_A_VERSION,
   NATIVE_KD_CANDIDATE_B_VERSION,
   normalizeArabicMorphologyTokens,
@@ -38,6 +47,7 @@ export {
   stageAItemSchema,
   stageANativeKdInputSchema,
   type FeatureContribution,
+  type MarketLevelSerpV1Input,
   type StageANativeKdInput,
 };
 
