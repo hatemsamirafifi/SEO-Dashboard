@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 
@@ -127,6 +127,8 @@ async function seedDelayedMeteringFixture() {
 }
 
 describe("delayed metering closure, drift accounting, and bounded policy", () => {
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     resetSeRankingBillingAccountAliases();
     resetCreditGuardState();
@@ -261,6 +263,9 @@ describe("delayed metering closure, drift accounting, and bounded policy", () =>
   });
 
   it("builds a zero-mutation dry-run closure plan and applies idempotently in isolated storage when approved", async () => {
+    // The apply path reconciles the seeded reservation using the system clock.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     const { storage } = await seedDelayedMeteringFixture();
     const spyPut = vi.spyOn(storage, "putCachedIfMatch");
 
