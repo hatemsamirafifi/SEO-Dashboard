@@ -1,5 +1,13 @@
 import type { Client } from "@libsql/client";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const database = vi.hoisted(() => ({
   client: null as Client | null,
@@ -388,7 +396,12 @@ describe("Controlled Multi-Keyword Pilot Expansion Offline Verification (6 keywo
     );
   });
 
+  afterEach(() => vi.useRealTimers());
+
   it("allocates exact 12 keyword-target pairs, imports multi-day backfill idempotently, preserves existing snapshots, and isolates manual Check All from scheduled trigger", async () => {
+    // The history query uses a rolling window over the fixed November fixtures.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-16T12:00:00.000Z"));
     const pairs = await buildScopedPendingPairs({
       projectBindingId: PROJECT_BINDING_ID,
       targets: [
@@ -720,4 +733,113 @@ describe("Controlled Multi-Keyword Pilot Expansion Offline Verification (6 keywo
     expect(otherProviderMocks.serperFetch).not.toHaveBeenCalled();
     expect(otherProviderMocks.zenserpFetch).not.toHaveBeenCalled();
   });
+
+  it("enforces exact rolling 30-day history-window boundaries deterministically", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const dates = [
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+    ] as const;
+    const sampleKw = PROPOSED_SIX_KEYWORDS[1];
+    const pairs = await buildScopedPendingPairs({
+      projectBindingId: PROJECT_BINDING_ID,
+      targets: [
+        {
+          id: DESKTOP_TARGET_ID,
+          device: "desktop",
+          countryCode: "eg",
+          locationCode: 2818,
+          cityName: null,
+          languageCode: "ar",
+          searchEngine: "google",
+        },
+      ],
+      keywords: [{ id: sampleKw.id, keyword: sampleKw.keyword }],
+    });
+
+    seRankingMocks.getCheckDates.mockResolvedValue([...dates]);
+    seRankingMocks.getPositions.mockResolvedValue([
+      {
+        id: sampleKw.remoteId,
+        name: sampleKw.keyword,
+        normalizedKeywordId: sampleKw.remoteId,
+        normalizedKeyword: sampleKw.keyword,
+        serpFeaturesList: [],
+        positions: Object.entries(sampleKw.positionsByDate).map(
+          ([date, pos]) => ({
+            date,
+            pos: pos.desktop,
+            change: 0,
+          }),
+        ),
+        landing_pages: [
+          {
+            url: `https://sports-ms.com/landing/${sampleKw.remoteId}`,
+            date: "2026-11-14",
+          },
+        ],
+        serp_features: [],
+      },
+    ]);
+
+    const runId = "run-sched-boundary";
+    await RankTrackingRepository.tryCreateRun({
+      id: runId,
+      configId: CONFIG_ID,
+      projectId: PROJECT_ID,
+      keywordsTotal: 1,
+      trigger: "scheduled",
+      isSubsetRun: false,
+    });
+    await synchronizeSeRankingDailyObservations({
+      client: {} as never,
+      remoteSiteId: 13188608,
+      runId,
+      projectId: PROJECT_ID,
+      configId: CONFIG_ID,
+      today: "2026-11-14",
+      pendingPairs: pairs,
+      previousPositions: new Map(),
+    });
+    await RankTrackingRepository.updateRun(runId, {
+      status: "completed",
+      keywordsChecked: 1,
+      completedAt: "2026-11-14 21:15:00",
+    });
+
+    const kwId = sampleKw.id;
+
+    // At 2026-12-12T12:00:00Z, cutoffDate = "2026-11-12" (inclusive): 3 rows
+    vi.setSystemTime(new Date("2026-12-12T12:00:00.000Z"));
+    const atNov12Cutoff = await getKeywordHistory(
+      CONFIG_ID,
+      kwId,
+      30,
+      DESKTOP_TARGET_ID,
+    );
+    expect(atNov12Cutoff.map((h) => h.checkedDate)).toEqual([
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+    ]);
+
+    // At 2026-12-13T12:00:00Z, cutoffDate = "2026-11-13": "2026-11-12" excluded
+    vi.setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+    const atNov13Cutoff = await getKeywordHistory(
+      CONFIG_ID,
+      kwId,
+      30,
+      DESKTOP_TARGET_ID,
+    );
+    expect(atNov13Cutoff.map((h) => h.checkedDate)).toEqual([
+      "2026-11-13",
+      "2026-11-14",
+    ]);
+  });
+});
+
+it("restores the real clock after timer-controlled tests", () => {
+  expect(vi.isFakeTimers()).toBe(false);
 });
