@@ -67,20 +67,19 @@ describe("E2E persistence isolation guard", () => {
       path.join(os.tmpdir(), "openseo-e2e-link-"),
     );
     tempDirs.push(linkBase);
+    const fixtureRepo = path.join(linkBase, "repo");
+    const activeState = path.join(fixtureRepo, ".wrangler", "state", "v3");
+    fs.mkdirSync(activeState, { recursive: true });
     const linkPath = path.join(linkBase, "linked-state");
     try {
-      fs.symlinkSync(
-        path.join(repoRoot, ".wrangler", "state", "v3"),
-        linkPath,
-        "dir",
-      );
+      fs.symlinkSync(activeState, linkPath, "dir");
     } catch {
       // Symlinks may be unavailable (e.g. restricted Windows); the other
       // rejection cases still cover the guard.
       return;
     }
 
-    expect(() => assertIsolatedE2ePersistPath(linkPath, repoRoot)).toThrow(
+    expect(() => assertIsolatedE2ePersistPath(linkPath, fixtureRepo)).toThrow(
       /overlaps/i,
     );
   });

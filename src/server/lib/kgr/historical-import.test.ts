@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Client } from "@libsql/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import type * as HistoricalImporterCli from "../../../../scripts/import-kgr-historical-observations.mjs";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 import {
@@ -17,7 +19,11 @@ import {
   KgrObservationRepository,
   type UpsertHistoricalObservationInput,
 } from "@/server/features/keywords/repositories/KgrObservationRepository";
-import * as cli from "../../../../scripts/import-kgr-historical-observations.mjs";
+
+// Load the standalone importer through Node, as the CLI does.
+const cli = createRequire(import.meta.url)(
+  "../../../../scripts/import-kgr-historical-observations.mjs",
+) as typeof HistoricalImporterCli;
 
 /**
  * Phase KGR-1B historical import: parsing, validation, market routing,
