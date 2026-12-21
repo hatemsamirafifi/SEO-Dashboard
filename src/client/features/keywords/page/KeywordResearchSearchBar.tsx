@@ -98,10 +98,10 @@ export function KeywordResearchSearchBar({ controller, projectId }: Props) {
               )}
             </controlsForm.Field>
 
-            <controlsForm.Subscribe
+            <controlsForm.Subscribe<number>
               selector={(state) => state.values.locationCode}
             >
-              {(location) => {
+              {(location: number) => {
                 const language = project
                   ? resolveMarket({ locationCode: location }, project)
                       .languageCode

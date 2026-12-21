@@ -1,5 +1,6 @@
 import { Link, rootRouteId, useMatch, useRouter } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import * as React from "react";
 import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
 import {
@@ -84,7 +85,7 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
           <Link
             to="/"
             className="btn btn-sm"
-            onClick={(e) => {
+            onClick={(e: MouseEvent<HTMLAnchorElement>) => {
               e.preventDefault();
               window.history.back();
             }}

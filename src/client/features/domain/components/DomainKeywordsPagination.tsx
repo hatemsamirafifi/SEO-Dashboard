@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { DOMAIN_KEYWORDS_PAGE_SIZES } from "@/types/schemas/domain";
 
 type Props = {
@@ -119,7 +119,7 @@ function PageLink({
       aria-label={label}
       aria-disabled={disabled}
       className={`btn btn-ghost btn-sm btn-square ${disabled ? "btn-disabled" : ""}`}
-      onClick={(event) => {
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (disabled) {
           event.preventDefault();
           return;

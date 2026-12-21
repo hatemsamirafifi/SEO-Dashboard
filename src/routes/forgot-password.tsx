@@ -64,7 +64,12 @@ function ForgotPasswordPage() {
 
   return (
     <AuthPageShell>
-      <form.Subscribe
+      <form.Subscribe<{
+        isSuccess: boolean;
+        submittedEmail: string;
+        submitError: unknown;
+        isSubmitting: boolean;
+      }>
         selector={(state) => ({
           isSuccess: state.isSubmitSuccessful && !state.errorMap.onSubmit,
           submittedEmail: state.values.email,
