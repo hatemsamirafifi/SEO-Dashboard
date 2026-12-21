@@ -1,0 +1,8 @@
+{
+  "studyId": "market-level-kd-validation-v1",
+  "protocolSha256": "ee2abc1ee60d71ef93cafd1ddc9c328c3680de1b8d6cfe9430f71c8e26ac786d",
+  "frozenProtocolSha256": "ee2abc1ee60d71ef93cafd1ddc9c328c3680de1b8d6cfe9430f71c8e26ac786d",
+  "ownerApprovalRef": "OPENSEO-NKD-MARKET-V1-OWNER-APPROVAL-001",
+  "protocolApprovalStatus": "approved_and_frozen",
+  "holdoutUnlockedForFinalEval": false
+}

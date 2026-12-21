@@ -1,0 +1,319 @@
+{
+  "manifestKind": "market_level_acquisition_manifest_draft",
+  "manifestVersion": "acquisition-manifest-v1",
+  "studyId": "market-level-kd-validation-v1",
+  "status": "OWNER_APPROVED_PROTOCOL_FROZEN_PENDING_PROVIDER_AUTH",
+  "ownerApprovalRef": "OPENSEO-NKD-MARKET-V1-OWNER-APPROVAL-001",
+  "ownerApprovalDate": "2026-12-21",
+  "ownerApprovalDisclaimer": "Owner approval reference records explicit project-owner instruction only; it does not represent a cryptographic signature, legal signature, or third-party provider authorization.",
+  "candidateVersion": "native_serp_competition_v1",
+  "candidateId": "native_serp_competition_v1",
+  "authorityMode": "serp_only",
+  "productScope": "general_market_level_organic_keyword_difficulty_only",
+  "personalizedKdOutOfScope": true,
+  "designOption": "option_c_n360_60_60_240_all_holdout_temporal_3waves",
+  "selectedAlternative": "C",
+  "linkedResearchCheckpoint": {
+    "candidateCodeCommitSha": "42173652b32a22a07e2be8eeb3f219647e55158a",
+    "candidateCodeTreeSha": "945114d39a4ac4ecae432790f1711ddbb3d8dfa6",
+    "researchDocsCommitSha": "c4291429d900fd31c4557f6678379678b2a80a05",
+    "researchDocsTreeSha": "d4d53b3a60081b2b582b9e0b86d335458fbd1342",
+    "protocolPath": "docs/native-kd/protocol-freeze-v1/market-level-kd-study-protocol-v1.md",
+    "weightsSha256": "1cb0cc7a85890ea5405409e57a7a0e72e762e780773e45f15481d4bf393842d2",
+    "candidateScoringSha256": "1957f29b63eb003790ee2e021a7f4b7799811d4cecb1cd29243991e69964a6c0",
+    "marketLevelEvaluatorSha256": "8d41f20adab8e2114f0ea3da91ef9dc03f4a48ddae063f9e3d8b5ca9967328a7",
+    "adrId": "ADR-NKD-001",
+    "adrStatus": "approved_enforced"
+  },
+  "totalKeywords": 360,
+  "partitionTargets": {
+    "development": 60,
+    "calibration": 60,
+    "holdout": 240
+  },
+  "minimumIndependentClusters": 240,
+  "maxMeanClusterSize": 1.5,
+  "clusterAssignmentRule": "cluster_atomic_no_cluster_split_across_partitions",
+  "temporalSampleSize": 240,
+  "followUpWaves": 2,
+  "totalObservationWaves": 3,
+  "temporalWaves": ["T0", "T+30d", "T+90d"],
+  "genuine90DayWallClockRequired": true,
+  "dateCompressionOrSimulationProhibited": true,
+  "temporalDesignNote": "Option C observes ALL 240 holdout keywords at T0, T+30d, and T+90d over a genuine 90-day observation window. Development (60) and calibration (60) are captured at T0 only.",
+  "cohort60HoldoutReuseAllowed": false,
+  "excludedLegacyCohorts": ["NATIVE_KD_VALIDATION_COHORT_60"],
+  "zeroFabricatedDataCount": 0,
+  "fabricatedData": {
+    "keywordStrings": 0,
+    "searchVolumes": 0,
+    "serpSnapshots": 0,
+    "humanRatings": 0,
+    "outcomes": 0
+  },
+  "samplingRules": {
+    "intakeStageStatus": "pre_intake_schema_and_quotas_locked_awaiting_authorized_sources",
+    "authorizedSourcesOnly": true,
+    "normalizationFunction": "normalizeMarketKdKeyword",
+    "duplicateAndNearDuplicateRejection": true,
+    "clusteringFunction": "assignTopicalClustersDeterministic",
+    "partitionFunction": "stratifiedSampleAndAssignPartitions",
+    "leakageCheckFunction": "detectMarketDatasetLeakage",
+    "locationCodesByMarket": {
+      "EG": 2818,
+      "SA": 2682
+    },
+    "device": "desktop",
+    "searchEngine": "google",
+    "exploratorySubgroups": ["EG-ar", "EG-en", "SA-ar", "SA-en"],
+    "externalCriterionExclusions": [
+      "navigational_queries",
+      "brand_queries",
+      "news_or_qdf_queries",
+      "unusable_or_incomplete_serps"
+    ],
+    "note": "No live keyword strings, search volumes, SERPs, ratings, or outcomes exist in this pre-acquisition manifest; populating candidate rows occurs only after written provider authorization and separate live execution approval."
+  },
+  "stratumPlan": {
+    "definition": "4 market x language cells x 90 keywords = 360; partition split per cell is 15 development / 15 calibration / 60 holdout (cells are strictly exploratory)",
+    "cells": [
+      {
+        "cell": "EG-ar",
+        "market": "EG",
+        "marketLabel": "Egypt",
+        "locationCode": 2818,
+        "language": "ar",
+        "totalKeywords": 90,
+        "development": 15,
+        "calibration": 15,
+        "holdout": 60,
+        "exploratoryOnly": true
+      },
+      {
+        "cell": "EG-en",
+        "market": "EG",
+        "marketLabel": "Egypt",
+        "locationCode": 2818,
+        "language": "en",
+        "totalKeywords": 90,
+        "development": 15,
+        "calibration": 15,
+        "holdout": 60,
+        "exploratoryOnly": true
+      },
+      {
+        "cell": "SA-ar",
+        "market": "SA",
+        "marketLabel": "Saudi Arabia",
+        "locationCode": 2682,
+        "language": "ar",
+        "totalKeywords": 90,
+        "development": 15,
+        "calibration": 15,
+        "holdout": 60,
+        "exploratoryOnly": true
+      },
+      {
+        "cell": "SA-en",
+        "market": "SA",
+        "marketLabel": "Saudi Arabia",
+        "locationCode": 2682,
+        "language": "en",
+        "totalKeywords": 90,
+        "development": 15,
+        "calibration": 15,
+        "holdout": 60,
+        "exploratoryOnly": true
+      }
+    ],
+    "industriesMinimum": 7,
+    "targetIndustryStrata": [
+      "ecommerce_retail",
+      "healthcare_clinics",
+      "real_estate_construction",
+      "home_services_landscaping",
+      "travel_hospitality",
+      "b2b_software_services",
+      "education_training",
+      "automotive_mobility",
+      "finance_insurance"
+    ],
+    "intents": ["informational", "commercial", "transactional"],
+    "competitionStrata": ["weak", "moderate", "strong"],
+    "tailTiers": ["head", "mid_tail", "long_tail"],
+    "keywordStringsRecordedBeforeLiveIntake": 0,
+    "serpSnapshotsRecordedBeforeLiveIntake": 0
+  },
+  "providerBudgets": {
+    "serper": {
+      "provider": "serper",
+      "purpose": "Option C organic SERP acquisition: 360 at T0 (+18 retry), 240 holdout at T+30d (+12 retry), 240 holdout at T+90d (+12 retry).",
+      "t0BaseRequests": 360,
+      "t0RetryAllowance": 18,
+      "followUpBasePerWave": 240,
+      "followUpRetryPerWave": 12,
+      "followUpWaves": 2,
+      "totalObservationWaves": 3,
+      "temporalWaves": ["T0", "T+30d", "T+90d"],
+      "totalTemporalBaseRequests": 480,
+      "totalBaseSerpRequests": 840,
+      "aggregateRetryAllowance": 42,
+      "perWaveRetryAllowance": 42,
+      "perWaveRetryBreakdown": {
+        "t0": 18,
+        "t30": 12,
+        "t90": 12,
+        "sum": 42
+      },
+      "retryRate": 0.05,
+      "requests": 882,
+      "totalRequests": 882,
+      "maxRequestCount": 882,
+      "expectedCreditsConsumed": 882,
+      "licenseStatus": "blocked_unresolved_contractual_rights",
+      "writtenLicensingConfirmationReceived": false,
+      "crossTenantGlobalSharingAllowed": false,
+      "maxStorageScope": "tenant_scoped"
+    },
+    "public_html_structure": {
+      "provider": "public_html_structure",
+      "purpose": "T0-only public HTML structure extraction for top-10 target URLs plus robots.txt checks; raw HTML never stored.",
+      "serpOnlyFollowUpModeRecommended": {
+        "t0": {
+          "targetUrls": 3600,
+          "robotsTxtEst": 720,
+          "robotsTxtCeiling": 1080,
+          "totalEstGets": 4320,
+          "maxCeilingGets": 4680
+        },
+        "t30": {
+          "targetUrls": 0,
+          "totalGets": 0
+        },
+        "t90": {
+          "targetUrls": 0,
+          "totalGets": 0
+        },
+        "totalEstGets": 4320,
+        "totalCeilingGets": 4680
+      },
+      "fullRecrawlSensitivityUpperBound": {
+        "totalUrlsAcrossAll3Waves": 8400,
+        "totalEstGetsAcrossAll3Waves": 10080,
+        "totalCeilingGetsAcrossAll3Waves": 10920
+      },
+      "maxTargetUrls": 3600,
+      "maxGetRequests": 4320,
+      "declaredCeilingGetRequests": 4680,
+      "rawHtmlArchived": false,
+      "licenseStatus": "public_derived_counts_only",
+      "writtenLicensingConfirmationReceived": false,
+      "crossTenantGlobalSharingAllowed": false,
+      "maxStorageScope": "tenant_scoped"
+    },
+    "excludedProviders": {
+      "open_page_rank": {
+        "provider": "open_page_rank",
+        "requests": 0,
+        "status": "prohibited_in_market_level_path"
+      },
+      "dataforseo": {
+        "provider": "dataforseo",
+        "requests": 0,
+        "status": "excluded_no_contract"
+      },
+      "seranking": {
+        "provider": "seranking",
+        "requests": 0,
+        "status": "blocked_pending_written_confirmation"
+      },
+      "mangools": {
+        "provider": "mangools",
+        "requests": 0,
+        "status": "prohibited_training_and_scoring"
+      },
+      "google_ads": {
+        "provider": "google_ads",
+        "requests": 0,
+        "status": "excluded_keyword_planner_not_used"
+      }
+    }
+  },
+  "externalCriterionValidity": {
+    "requiredBeforeAnyValidatedKdClaim": true,
+    "temporalSampleSize": 240,
+    "totalObservationWaves": 3,
+    "temporalWaves": ["T0", "T+30d", "T+90d"],
+    "primaryEndpoint": "entrenchmentIndex",
+    "passRule": {
+      "observedSpearmanMin": 0.5,
+      "lowerBound95MinExclusive": 0.3,
+      "nullReferenceRho": 0.2,
+      "directionCheckRequired": true,
+      "mustBeatBaselines": ["titleRelevance01", "domainDiversity01"],
+      "thresholdsRelaxed": false
+    },
+    "verifiedJointAcceptanceProbabilities": {
+      "source": "docs/native-kd/research-checkpoint-v1/statistical-acceptance-verification.json",
+      "expectedCaseAssumptions": {
+        "exclusionRate": 0.1,
+        "nUsable": 216,
+        "deff": 1.1,
+        "nEff": 196.36,
+        "criticalRhoForLb95Gt030": 0.4274,
+        "bindingConstraint": "rho_hat_ge_0.50"
+      },
+      "trueRho050": 0.5,
+      "trueRho055": 0.8147,
+      "trueRho060": 0.9672,
+      "hypothesisPowerVsNullAtTrueRho050": 0.9963
+    },
+    "nonCircularSources": [
+      "prospective_serp_top10_composition_stability_t0_t30_t90",
+      "public_chrome_ux_report_origin_popularity_buckets",
+      "rdap_and_wayback_incumbent_domain_age"
+    ],
+    "excludedInternalFeatures": [
+      "titleRelevance01",
+      "intentAlignment01",
+      "pageStructuralStrength01",
+      "domainDiversity01",
+      "rootVsDeepFormatConvergence01",
+      "serpCompositionPressure01"
+    ],
+    "excludedAuthoritySources": ["open_page_rank", "mangools"]
+  },
+  "humanReviewPlan": {
+    "reviewerCount": 3,
+    "adjudicatorCount": 1,
+    "totalPrimaryRatings": 1080,
+    "expectedDisagreementRate": {
+      "low": 0.15,
+      "high": 0.25
+    },
+    "expectedAdjudicationCases": {
+      "low": 54,
+      "high": 90
+    },
+    "blindingEnforced": true,
+    "attestationRequired": "human_only_no_ai_assistance_no_external_kd_reference"
+  },
+  "preAcquisitionGates": {
+    "ownerProtocolApprovalRef": "OPENSEO-NKD-MARKET-V1-OWNER-APPROVAL-001",
+    "ownerAcquisitionBudgetCeilingApprovalRef": "OPENSEO-NKD-MARKET-V1-OWNER-APPROVAL-001",
+    "externalCriterionValiditySignoff": true,
+    "serperWrittenAuthorization": false,
+    "publicHtmlCollectionAndRetentionClearance": false,
+    "liveExecutionAuthorization": false,
+    "ownerActivationAndCalibrationSignoff": false
+  },
+  "engineCState": {
+    "status": "inactive_blocked",
+    "activationAllowed": false,
+    "numericKd": null,
+    "isValidatedKd": false
+  },
+  "liveNetworkCalls": 0,
+  "executedRequests": 0,
+  "dryRun": true
+}
