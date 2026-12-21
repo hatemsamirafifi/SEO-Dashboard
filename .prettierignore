@@ -17,3 +17,14 @@ drizzle-pg/
 planning/
 worker-configuration.d.ts
 web/
+
+# immutable market-level KD research checkpoint & frozen protocol artifacts
+# (hash-pinned in docs/native-kd/protocol-freeze-v1/protocol-lock-v1.json and
+# docs/native-kd/protocol-freeze-v1/protocol-freeze-checkpoint-addendum.json;
+# approved RC-01 formatting-scope policy — preserve exact byte identity)
+docs/native-kd/protocol-freeze-v1/market-level-kd-study-protocol-v1.md
+docs/native-kd/research-checkpoint-v1/ADR-NKD-001-approved.md
+docs/native-kd/research-checkpoint-v1/serper-authorization-request-ready-to-send.md
+docs/native-kd/research-checkpoint-v1/statistical-acceptance-verification.json
+docs/native-kd/research-checkpoint-v1/statistical-acceptance-verification.md
+docs/native-kd/research-checkpoint-v1/study-execution-boundary-runbook.md
