@@ -750,7 +750,6 @@ describe("Controlled Multi-Keyword Pilot Expansion Offline Verification (6 keywo
           id: DESKTOP_TARGET_ID,
           device: "desktop",
           countryCode: "eg",
-          locationCode: 2818,
           cityName: null,
           languageCode: "ar",
           searchEngine: "google",
