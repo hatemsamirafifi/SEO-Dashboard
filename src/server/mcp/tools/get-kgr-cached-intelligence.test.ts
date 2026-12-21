@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 vi.mock("@/server/mcp/project-auth", () => ({
@@ -70,9 +70,17 @@ describe("get_kgr_cached_intelligence MCP / SAM tool", () => {
     },
   };
 
+  const FIXED_NOW = new Date("2026-12-10T00:00:00.000Z");
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
     mocks.metricRows = [];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("declares strictly read-only metadata", () => {
@@ -510,4 +518,91 @@ describe("get_kgr_cached_intelligence MCP / SAM tool", () => {
     expect(gardenLandscape?.kgr).toBeCloseTo(345 / 70);
     expect(gardenLandscape?.roundedKgr).toBe("4.93");
   });
+
+  it("classifies volume freshness boundaries deterministically without altering production thresholds", async () => {
+    const baseObservation = {
+      id: "obs_freshness",
+      projectId: "proj_1",
+      keyword: "لاندسكيب",
+      outboundQuery: "allintitle:لاندسكيب",
+      countryCode: "eg",
+      locationCode: 2818,
+      languageCode: "ar",
+      searchEngine: "google",
+      device: "desktop",
+      allintitleCount: 75,
+      provider: "brightdata",
+      observedAt: "2026-12-06T00:00:00.000Z",
+      expiresAt: "2027-03-01T00:00:00.000Z",
+      confidence: "medium",
+      validationStatus: "AVAILABLE",
+      providerAccountHash: "acc_hash",
+      querySemanticsVersion: "v1-unquoted-allintitle",
+      isStale: false,
+      lastAttemptStatus: "AVAILABLE",
+      lastAttemptAt: "2026-12-06T00:00:00.000Z",
+      lastErrorReason: null,
+      createdAt: "2026-12-06T00:00:00.000Z",
+      updatedAt: "2026-12-06T00:00:00.000Z",
+    };
+
+    const cases: Array<{
+      nowIso: string;
+      fetchedAt: string | null;
+      expected: "fresh" | "aging" | "stale" | "unknown";
+    }> = [
+      // Exact 14-day fresh boundary
+      {
+        nowIso: "2026-12-19T00:00:00.000Z",
+        fetchedAt: "2026-12-05T00:00:00.000Z",
+        expected: "fresh",
+      },
+      // Just past 14-day boundary -> aging
+      {
+        nowIso: "2026-12-19T00:00:00.001Z",
+        fetchedAt: "2026-12-05T00:00:00.000Z",
+        expected: "aging",
+      },
+      // Exact 45-day aging boundary
+      {
+        nowIso: "2027-01-19T00:00:00.000Z",
+        fetchedAt: "2026-12-05T00:00:00.000Z",
+        expected: "aging",
+      },
+      // Just past 45-day boundary -> stale
+      {
+        nowIso: "2027-01-19T00:00:00.001Z",
+        fetchedAt: "2026-12-05T00:00:00.000Z",
+        expected: "stale",
+      },
+      // Missing timestamp -> "unknown" on top-level item.volumeFreshness
+      {
+        nowIso: "2026-12-10T00:00:00.000Z",
+        fetchedAt: null,
+        expected: "unknown",
+      },
+    ];
+
+    for (const tc of cases) {
+      vi.setSystemTime(new Date(tc.nowIso));
+      mocks.listObservationsForProject.mockResolvedValue([baseObservation]);
+      mocks.metricRows = [
+        {
+          keyword: "لاندسكيب",
+          searchVolume: 160,
+          keywordDifficulty: 30,
+          fetchedAt: tc.fetchedAt,
+        },
+      ];
+      const res = (await getKgrCachedIntelligenceTool.handler(
+        { projectId: "proj_1", goldenOnly: false, limit: 50 },
+        ctx as never,
+      )) as unknown as { structuredContent: KgrToolStructured };
+      expect(res.structuredContent.items[0]?.volumeFreshness).toBe(tc.expected);
+    }
+  });
+});
+
+it("restores real timers after KGR cached intelligence clock tests", () => {
+  expect(vi.isFakeTimers()).toBe(false);
 });

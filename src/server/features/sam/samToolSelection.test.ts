@@ -168,4 +168,21 @@ describe("selectSamActiveTools", () => {
     expect(selected).toContain("get_backlinks_overview");
     expect(selected).not.toContain("whoami");
   });
+
+  it("restricts local-only rank and Search Console analysis to stored project evidence", () => {
+    const selected = selectSamActiveTools({
+      request:
+        "Use cached project data only to compare rankings and Search Console history. No external SEO provider calls.",
+      task: "standard",
+      stage: "gather",
+      allToolNames: ALL_SAM_TOOLS,
+    });
+    expect(selected).toContain("analyze_seo_project");
+    expect(selected).toContain("get_rank_tracker");
+    expect(selected).not.toContain("get_ranked_keywords");
+    expect(selected).not.toContain("get_open_page_rank_intelligence");
+    expect(selected).not.toContain("get_search_console_performance");
+    expect(selected).not.toContain("save_keywords");
+    expect(selected).not.toContain("set_context");
+  });
 });

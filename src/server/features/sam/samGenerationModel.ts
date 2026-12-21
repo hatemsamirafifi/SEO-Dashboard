@@ -22,34 +22,15 @@ import {
 } from "./samGenerationPolicy";
 import { buildSynthesisPrompt } from "./samContextDigest";
 import { optimizeSamPromptContext } from "./samContextOptimizer";
+import type { SamGenerationTrace } from "./samTurnTelemetry";
+
+export type { SamGenerationTrace } from "./samTurnTelemetry";
 
 type StreamHook = NonNullable<LanguageModelMiddleware["wrapStream"]>;
 type StreamInput = Parameters<StreamHook>[0];
 type StreamResult = Awaited<ReturnType<StreamHook>>;
 type Part = StreamResult["stream"] extends ReadableStream<infer T> ? T : never;
 type Finish = Extract<Part, { type: "finish" }>;
-
-export type SamGenerationTrace = {
-  event: "generation_request" | "generation_finish";
-  metadata: {
-    task: SamTask;
-    stage: SamGenerationStage;
-    effort?: string;
-    target: number;
-    requested: number;
-    inputTokens?: number;
-    outputTokens?: number;
-    reasoningTokens?: number;
-    finishReason?: string;
-    recoveryAttempts: number;
-    durationMs?: number;
-    /** Phase SAM-2 context optimizer: prompt bytes before/after dedup and
-     *  compaction, and the bytes the optimizer removed for this call. */
-    contextSizeBefore?: number;
-    contextSizeAfter?: number;
-    deduplicatedContentSize?: number;
-  };
-};
 
 function budgetRejected(error: unknown): boolean {
   if (
@@ -114,15 +95,30 @@ async function* readParts(
   }
 }
 
+type ModelTiming =
+  | "model_dispatch"
+  | "provider_response"
+  | "first_text"
+  | "last_text"
+  | "synthesis_start";
+
 export function createSamGeneration(input: {
+  onTiming?: (event: ModelTiming, timestamp: number) => void;
   provider: string;
   model: string | null;
   task: SamTask;
   limits: ReturnType<typeof samGenerationLimits>;
+  /** SAM-2F: names of this turn's MCP-backed tools, taken from the actual
+   *  runtime tool registration (the markers samChatTools puts on its
+   *  MCP-registry adapters). Never the full external MCP registry. Omitted
+   *  ⇒ nothing in a request is classified as MCP. */
+  mcpToolNames?: ReadonlySet<string>;
   trace: (trace: SamGenerationTrace) => void;
   billRecovery: (metadata: Finish["providerMetadata"]) => void;
 }) {
   const { limits, task } = input;
+  const { onTiming } = input;
+  let receivedText = false;
   const capability = samGenerationCapability(
     input.provider,
     input.model,
@@ -234,6 +230,10 @@ export function createSamGeneration(input: {
         if (!isFinal) return open(decisionFor("synthesize"));
         throw new Error(SAM_BUDGET_EXHAUSTED);
       }
+      const toolsTotal = options.tools?.length ?? 0;
+      const toolsMcp =
+        options.tools?.filter(({ name }) => input.mcpToolNames?.has(name))
+          .length ?? 0;
       const metadata: SamGenerationTrace["metadata"] = {
         ...decision,
         requested,
@@ -241,6 +241,9 @@ export function createSamGeneration(input: {
         contextSizeBefore: metrics.contextSizeBefore,
         contextSizeAfter: metrics.contextSizeAfter,
         deduplicatedContentSize: metrics.deduplicatedContentSize,
+        toolsTotal,
+        toolsInternal: toolsTotal - toolsMcp,
+        toolsMcp,
       };
       input.trace({ event: "generation_request", metadata });
       signal.throwIfAborted();
@@ -279,12 +282,11 @@ export function createSamGeneration(input: {
           },
           "samGenerationModel.open",
         );
-        return {
-          result: await model.doStream(sanitizedOptions),
-          metadata,
-          estimatedInput,
-          startedAt,
-        };
+        if (isFinal) onTiming?.("synthesis_start", Date.now());
+        onTiming?.("model_dispatch", Date.now());
+        const result = await model.doStream(sanitizedOptions);
+        onTiming?.("provider_response", Date.now());
+        return { result, metadata, estimatedInput, startedAt };
       } catch (error) {
         if (!budgetRejected(error)) throw error;
         inputUsed -= estimatedInput;
@@ -353,8 +355,12 @@ export function createSamGeneration(input: {
         let toolsStarted = false;
         let errored = false;
         for await (const chunk of readParts(attempt.result.stream)) {
-          if (chunk.type === "text-delta" && chunk.delta.trim())
-            visibleText = true;
+          if (chunk.type === "text-delta" && chunk.delta) {
+            if (!receivedText) onTiming?.("first_text", Date.now());
+            receivedText = true;
+            onTiming?.("last_text", Date.now());
+            visibleText ||= Boolean(chunk.delta.trim());
+          }
           if (
             chunk.type === "tool-input-start" ||
             chunk.type === "tool-call" ||

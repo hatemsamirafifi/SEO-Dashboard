@@ -1,6 +1,14 @@
 /* eslint-disable max-lines */
 import type { Client } from "@libsql/client";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const database = vi.hoisted(() => ({
   client: undefined as Client | undefined,
@@ -231,6 +239,10 @@ beforeEach(async () => {
   });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 // Spec 013 (US3 T015): deterministic UTC month windows.
 describe("monthly review windows", () => {
   it("derives the previous complete UTC month and its predecessor", () => {
@@ -450,7 +462,7 @@ describe("monthly_review workflow", () => {
   });
 
   it("summarizes a two-window month with honest envelopes", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-15T00:00:00.000Z"));
     vi.spyOn(reportSections, "collectSearchVisibility").mockImplementation(
       async (_projectId, from) =>
@@ -508,6 +520,10 @@ describe("monthly_review workflow", () => {
     const text = JSON.stringify(parseJsonObject(evidence ?? "null"));
     expect(containsBannedCausalVerb(text)).toBe(false);
     expect(containsUpliftPattern(text)).toBe(false);
+  });
+
+  it("restores real timers after fake-clock tests", () => {
+    expect(vi.isFakeTimers()).toBe(false);
   });
 
   it("compares ready paid windows and marks the rows google_ads", async () => {

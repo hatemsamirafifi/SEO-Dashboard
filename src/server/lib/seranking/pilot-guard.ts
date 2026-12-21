@@ -17,198 +17,43 @@
  *   `/v1/account/subscription` if `subscriptionDispatched < 2`.
  * - Sanitized trace records method, pathname only, endpoint kind, status, and
  *   timings — NEVER Authorization headers, API keys, or raw provider payloads.
+ *
+ * Constants, types, and the block error live in `pilot-guard-types.ts`; pure
+ * request validation in `pilot-guard-validation.ts`; sanitized trace entry
+ * construction in `pilot-guard-trace.ts`.
  */
-import { sanitizeSeRankingErrorSnippet, SeRankingError } from "./errors";
+import { sanitizeSeRankingErrorSnippet } from "./errors";
 import {
   extractSanitizedRateLimitHeaders,
   nowMonotonicMs,
   parseRetryAfterMs,
 } from "./rateLimiter";
+import { buildPreDispatchBlock, makeTraceEntry } from "./pilot-guard-trace";
+import {
+  DEFAULT_SERANKING_PILOT_BASE_URL,
+  SERANKING_PILOT_HTTP_LIMITS,
+  SeRankingPilotBlockedError,
+  type SeRankingAuthorityPilotGuard,
+  type SeRankingPilotEndpointKind,
+  type SeRankingPilotTraceEntry,
+} from "./pilot-guard-types";
+import {
+  classifyEndpointKind,
+  extractUrl,
+  isAllowedPostQuery,
+  validatePostPayload,
+} from "./pilot-guard-validation";
 
-export const SERANKING_PILOT_HTTP_LIMITS = {
-  maxTotalRequests: 4,
-  maxSubscriptionRequests: 2,
-  maxAuthorityRequests: 1,
-  maxRefdomainsRequests: 1,
-  maxTargetsPerBatch: 44,
-  maxBillableCredits: 528,
-  maxRetries: 0,
-} as const;
-
-export const DEFAULT_SERANKING_PILOT_BASE_URL = "https://api.seranking.com";
-
-export type SeRankingPilotEndpointKind =
-  | "account_subscription"
-  | "backlinks_authority"
-  | "backlinks_refdomains_count"
-  | "disallowed";
-
-export type SeRankingPilotTraceStage =
-  | "pre_dispatch_guard_blocked"
-  | "upstream_dispatched";
-
-export type SeRankingPilotTraceEntry = {
-  index: number;
-  stage: SeRankingPilotTraceStage;
-  origFetchInvoked: boolean;
-  method: string;
-  /** URL pathname only (never credentials or full URL). */
-  path: string;
-  endpointKind: SeRankingPilotEndpointKind;
-  httpStatus: number | null;
-  durationMs: number;
-  dispatchedAtUtc: string | null;
-  completedAtUtc: string | null;
-  dispatchedMonotonicMs: number | null;
-  completedMonotonicMs: number | null;
-  interRequestIntervalFromPrevCompletionMs: number | null;
-  rateLimitHeaders: Record<string, string>;
-  retryAfterMs: number | null;
-  sanitizedErrorSnippet: string | null;
-  reason: string;
-};
-
-export type SeRankingPilotCounts = {
-  total: number;
-  dispatched: number;
-  subscriptionDispatched: number;
-  authorityDispatched: number;
-  refdomainsDispatched: number;
-  blockedPreDispatch: number;
-  blockedAfterLock: number;
-  billableFailureLatched: boolean;
-  subscriptionLatchedFailure: boolean;
-};
-
-export type SeRankingAuthorityPilotGuard = {
-  fetch: typeof fetch;
-  lock: () => void;
-  isLocked: () => boolean;
-  latchBillableFailure: (reason: string) => void;
-  getCounts: () => SeRankingPilotCounts;
-  getTrace: () => readonly SeRankingPilotTraceEntry[];
-  getLimits: () => typeof SERANKING_PILOT_HTTP_LIMITS;
-};
-
-export class SeRankingPilotBlockedError extends SeRankingError {
-  constructor(reason: string) {
-    super(`SE RANKING PILOT GUARD BLOCKED: ${reason}`, 403);
-    this.name = "SeRankingPilotBlockedError";
-    this.reason = reason;
-  }
-  public readonly reason: string;
-}
-
-function isRecordLike(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function extractUrl(input: Parameters<typeof fetch>[0]): URL | null {
-  try {
-    if (typeof input === "string") return new URL(input);
-    if (input instanceof URL) return new URL(input.href);
-    return new URL(input.url);
-  } catch {
-    return null;
-  }
-}
-
-function classifyEndpointKind(pathname: string): SeRankingPilotEndpointKind {
-  if (pathname === "/v1/account/subscription") return "account_subscription";
-  if (pathname === "/v1/backlinks/authority") return "backlinks_authority";
-  if (pathname === "/v1/backlinks/refdomains/count") {
-    return "backlinks_refdomains_count";
-  }
-  return "disallowed";
-}
-
-function isAllowedPostQuery(url: URL): boolean {
-  if (url.search === "") return true;
-  const entries = [...url.searchParams.entries()];
-  return (
-    entries.length === 1 &&
-    entries[0][0] === "output" &&
-    entries[0][1] === "json"
-  );
-}
-
-function targetsMatchExpected(
-  actual: unknown,
-  expectedTargets: readonly string[],
-): string | null {
-  if (!Array.isArray(actual)) return "pilot_body_target_not_array";
-  if (actual.length === 0) return "pilot_body_target_empty";
-  if (actual.length > SERANKING_PILOT_HTTP_LIMITS.maxTargetsPerBatch) {
-    return "pilot_body_target_exceeds_batch_cap";
-  }
-  if (actual.length !== expectedTargets.length) {
-    return "pilot_body_target_count_mismatch";
-  }
-  for (let i = 0; i < expectedTargets.length; i += 1) {
-    if (actual[i] !== expectedTargets[i]) {
-      return "pilot_body_target_mismatch";
-    }
-  }
-  return null;
-}
-
-function parseJsonBody(
-  rawBody: Parameters<typeof fetch>[1] extends infer I
-    ? I extends { body?: infer B }
-      ? B
-      : unknown
-    : unknown,
-): Record<string, unknown> | string {
-  if (typeof rawBody !== "string" || rawBody.trim().length === 0) {
-    return "pilot_body_missing_or_not_string";
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawBody);
-  } catch {
-    return "pilot_body_invalid_json";
-  }
-  if (!isRecordLike(parsed)) return "pilot_body_not_object";
-  return parsed;
-}
-
-function validatePostPayload(
-  endpointKind: "backlinks_authority" | "backlinks_refdomains_count",
-  rawBody: unknown,
-  expectedTargets: readonly string[],
-): string | null {
-  const parsed = parseJsonBody(
-    typeof rawBody === "string" ? rawBody : undefined,
-  );
-  if (typeof parsed === "string") return parsed;
-
-  const keys = Object.keys(parsed);
-  if (endpointKind === "backlinks_authority") {
-    if ("mode" in parsed) return "pilot_authority_mode_param_forbidden";
-    if (keys.length !== 1 || keys[0] !== "target") {
-      return "pilot_authority_unexpected_body_keys";
-    }
-    return targetsMatchExpected(parsed.target, expectedTargets);
-  }
-
-  if (keys.length !== 2 || !("target" in parsed) || !("mode" in parsed)) {
-    return "pilot_refdomains_unexpected_body_keys";
-  }
-  if (parsed.mode !== "url") return "pilot_refdomains_mode_must_be_url";
-  return targetsMatchExpected(parsed.target, expectedTargets);
-}
-
-function makeTraceEntry(
-  index: number,
-  stage: SeRankingPilotTraceStage,
-  origFetchInvoked: boolean,
-  fields: Omit<
-    SeRankingPilotTraceEntry,
-    "index" | "stage" | "origFetchInvoked"
-  >,
-): SeRankingPilotTraceEntry {
-  return { index, stage, origFetchInvoked, ...fields };
-}
+export {
+  DEFAULT_SERANKING_PILOT_BASE_URL,
+  SERANKING_PILOT_HTTP_LIMITS,
+  SeRankingPilotBlockedError,
+  type SeRankingAuthorityPilotGuard,
+  type SeRankingPilotCounts,
+  type SeRankingPilotEndpointKind,
+  type SeRankingPilotTraceEntry,
+  type SeRankingPilotTraceStage,
+} from "./pilot-guard-types";
 
 export function createSeRankingAuthorityPilotGuardFetch(options: {
   expectedTargets: readonly string[];
@@ -253,25 +98,15 @@ export function createSeRankingAuthorityPilotGuardFetch(options: {
     reason: string,
   ): SeRankingPilotBlockedError => {
     blockedPreDispatchCount += 1;
-    trace.push(
-      makeTraceEntry(trace.length, "pre_dispatch_guard_blocked", false, {
-        method,
-        path,
-        endpointKind,
-        httpStatus: null,
-        durationMs: 0,
-        dispatchedAtUtc: null,
-        completedAtUtc: null,
-        dispatchedMonotonicMs: null,
-        completedMonotonicMs: null,
-        interRequestIntervalFromPrevCompletionMs: null,
-        rateLimitHeaders: {},
-        retryAfterMs: null,
-        sanitizedErrorSnippet: null,
-        reason,
-      }),
-    );
-    return new SeRankingPilotBlockedError(reason);
+    const blocked = buildPreDispatchBlock({
+      index: trace.length,
+      method,
+      path,
+      endpointKind,
+      reason,
+    });
+    trace.push(blocked.entry);
+    return blocked.error;
   };
 
   const guardFetch: typeof fetch = async (input, init) => {

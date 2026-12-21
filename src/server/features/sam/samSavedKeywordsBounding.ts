@@ -11,16 +11,31 @@
 // mirroring boundAgentGscOutput / boundAgentKeywordResearchOutput. The MCP
 // route, the product UI, and KeywordResearchService stay untouched. It never
 // fabricates numbers: every count in the regenerated summary comes from the
-// returned rows or the payload's own totalCount. Compaction keeps every field
-// the model reasons over (identity, market, metrics, freshness, KGR and
-// provenance scalars, tag names) and drops only bulk it cannot use row-by-row:
-// trend arrays, the per-row projectId (session scope), and tag metadata.
+// returned rows or the payload's own totalCount/pagination metadata. Compaction
+// keeps every field the model reasons over (identity, market, metrics,
+// freshness, KGR and provenance scalars, tag names) and drops only bulk it
+// cannot use row-by-row: trend arrays, the per-row projectId (session scope),
+// and tag metadata.
+//
+// Pagination awareness (SAM-2F): the tool now reports deterministic
+// page/limit/rowCount/hasMore/nextPage/totalPages/matchedCountScope metadata.
+// When a page is clipped by the row/byte caps below, the omitted rows live
+// INSIDE that page — advancing to the next page never recovers them. So the
+// flags distinguish `omittedInPage` (rows this bounding dropped from the page
+// it was handed) from `rowsBeyondPage` (matched rows that only exist on later
+// pages), and the regenerated summary gives a safe retry plan: restart
+// pagination from page 1 at limit=50 when a larger page was clipped, and
+// report incompleteness when even a limit-50 page clips.
 
 /** Max saved-keyword rows carried into the agent transcript per call. */
 export const SAM_SAVED_KEYWORDS_AGENT_ROW_LIMIT = 150;
 
 /** Max serialized UTF-8 bytes the compacted `rows` array may occupy. */
 export const SAM_SAVED_KEYWORDS_MAX_BYTES = 48_000;
+
+// Page size small enough that a clipped page is rare; the retry plan restarts
+// pagination at this limit. Matches the smallest `limit` the tool accepts.
+const SAFE_RETRY_LIMIT = 50;
 
 // Critical analytical/provenance fields preserved on every compacted row, in
 // canonical order. Copied verbatim — never recomputed.
@@ -200,20 +215,128 @@ function distinctRowTags(
   return [...seen];
 }
 
+/** Pagination facts read from the tool's own metadata — never fabricated. */
+type SavedKeywordsPagination = {
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasMore: boolean;
+  nextPage: number | null;
+  matchedCountScope: "filters" | "project" | "unknown";
+  rowsBeyondPage: number;
+};
+
+function positiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
 /**
- * Regenerated summary: 1–3 concise lines computed strictly from the bounded
- * rows and the payload's own totalCount. Never lists the rows again next to
- * the JSON `data.rows` — that duplication is the payload this bound removes.
+ * Extract deterministic pagination facts from the payload's own metadata.
+ * Returns undefined when the payload predates pagination (the tool used to
+ * hardcode page 1) — in that case beyond-page counts cannot be known and are
+ * simply not reported.
+ */
+function readPagination(
+  data: Record<string, unknown>,
+  totalCount: number,
+  pageRowCount: number,
+): SavedKeywordsPagination | undefined {
+  if (!positiveInt(data.page) || !positiveInt(data.limit)) return undefined;
+  const page = data.page;
+  const limit = data.limit;
+  const totalPages =
+    typeof data.totalPages === "number" && data.totalPages >= 0
+      ? data.totalPages
+      : Math.ceil(totalCount / limit);
+  const hasMore =
+    typeof data.hasMore === "boolean"
+      ? data.hasMore
+      : page * limit < totalCount;
+  const nextPage = hasMore && positiveInt(data.nextPage) ? data.nextPage : null;
+  const rowsBefore = (page - 1) * limit;
+  const rowsBeyondPage = Math.max(0, totalCount - rowsBefore - pageRowCount);
+  const matchedCountScope: SavedKeywordsPagination["matchedCountScope"] =
+    data.matchedCountScope === "filters"
+      ? "filters"
+      : data.matchedCountScope === "project"
+        ? "project"
+        : "unknown";
+  return {
+    page,
+    limit,
+    totalPages,
+    hasMore,
+    nextPage,
+    matchedCountScope,
+    rowsBeyondPage,
+  };
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * Regenerated summary: 1–4 concise lines computed strictly from the bounded
+ * rows, the payload's own totalCount, and the payload's pagination metadata.
+ * Never lists the rows again next to the JSON `data.rows` — that duplication
+ * is the payload this bound removes.
  */
 function buildAgentSummary(input: {
   boundedRows: Record<string, unknown>[];
   agentRowCount: number;
   totalCount: number;
-  agentTruncated: boolean;
+  pageRowCount: number;
+  omittedInPage: number;
+  pagination?: SavedKeywordsPagination;
 }): string {
   const lines = [
     `Saved keywords: ${input.agentRowCount} of ${input.totalCount} rows returned in compacted agent form — per-keyword monthlySearches 12-month trend arrays were omitted to keep the context small.`,
   ];
+  const pagination = input.pagination;
+  const scopeWord =
+    pagination?.matchedCountScope === "filters"
+      ? "filtered match set"
+      : pagination?.matchedCountScope === "project"
+        ? "whole-project saved set"
+        : pagination
+          ? "matched set"
+          : undefined;
+  if (pagination) {
+    lines.push(
+      `Page ${pagination.page} of ${pagination.totalPages} (limit ${pagination.limit}${scopeWord ? `, ${scopeWord}` : ""}): this page carried ${plural(input.pageRowCount, "row")}, ${plural(input.omittedInPage, "row")} omitted by the agent context cap, ${plural(pagination.rowsBeyondPage, "matched row")} on later pages.`,
+    );
+    if (input.omittedInPage > 0) {
+      if (pagination.limit > SAFE_RETRY_LIMIT) {
+        lines.push(
+          `This page was clipped: the ${input.omittedInPage} omitted rows are inside THIS page, so advancing to page ${pagination.page + 1} will not recover them. Restart pagination from page 1 with limit=${SAFE_RETRY_LIMIT}${pagination.matchedCountScope === "filters" ? " keeping the same filters" : ""} and read every page through the final one.`,
+        );
+      } else {
+        lines.push(
+          `This page was clipped even at limit=${SAFE_RETRY_LIMIT}: ${input.omittedInPage} rows could not be retrieved. Report the dataset as incomplete — state the omission count and never claim full coverage.`,
+        );
+      }
+    } else if (pagination.nextPage !== null) {
+      lines.push(
+        `There are ${pagination.rowsBeyondPage} matching rows on later pages, starting at page=${pagination.nextPage}. Retrieve them when the request needs more evidence.`,
+      );
+    } else if (pagination.hasMore) {
+      lines.push(
+        "The page limit was reached. Disclose the number of rows still outstanding.",
+      );
+    } else {
+      lines.push(
+        `This page is complete — final page of the ${scopeWord ?? "matched set"}.`,
+      );
+    }
+  } else if (
+    input.totalCount > input.agentRowCount ||
+    input.omittedInPage > 0
+  ) {
+    lines.push(
+      "Rows were truncated for the agent context — call list_saved_keywords again with the `search` filter, `tags` filters, or `limit` (50/100/250) to pull specific slices; the full dataset is in the project's Saved keywords page.",
+    );
+  }
   const markets = distinctMarkets(input.boundedRows, 6);
   const tags = distinctRowTags(input.boundedRows, 12);
   const facts: string[] = [];
@@ -221,11 +344,6 @@ function buildAgentSummary(input: {
     facts.push(`Markets on returned rows: ${markets.join(", ")}`);
   if (tags.length > 0) facts.push(`Tags on returned rows: ${tags.join(", ")}`);
   if (facts.length > 0) lines.push(`${facts.join(". ")}.`);
-  if (input.agentTruncated) {
-    lines.push(
-      "Rows were truncated for the agent context — call list_saved_keywords again with the `search` filter, `tags` filters, or `limit` (50/100/250) to pull specific slices; the full dataset is in the project's Saved keywords page.",
-    );
-  }
   return lines.join("\n");
 }
 
@@ -243,8 +361,12 @@ function hasTextContent(value: unknown): boolean {
  * `{ summary, data }` shape and the raw `{ content, structuredContent }`
  * CallToolResult shape. When bounding applies, `data.rows` is compacted and
  * sliced, compaction flags are added (computed only from actual rows and the
- * payload's own totalCount), and the summary is regenerated without
- * duplicating the rows as text.
+ * payload's own totalCount/pagination metadata), and the summary is
+ * regenerated without duplicating the rows as text.
+ *
+ * `omittedInPage` counts rows dropped by the cap, and `rowsBeyondPage` counts
+ * later matches when pagination metadata is available. Legacy payloads keep
+ * the truncation flag when they returned fewer rows than their total count.
  */
 export function boundAgentSavedKeywordsOutput(output: unknown): unknown {
   if (!isRecord(output)) return output;
@@ -265,8 +387,38 @@ export function boundAgentSavedKeywordsOutput(output: unknown): unknown {
   const boundedRows = boundRowsToBudget(compacted);
   const totalCount =
     typeof data.totalCount === "number" ? data.totalCount : originalRows.length;
+  // The page as the service returned it, before any agent-side clipping.
+  const pageRowCount = originalRows.length;
+  // Rows this bounding dropped from the page they arrived on. These live
+  // INSIDE the current page — no later page contains them.
+  const omittedInPage = pageRowCount - boundedRows.length;
+  const pagination = readPagination(data, totalCount, pageRowCount);
   const agentTruncated =
-    boundedRows.length < originalRows.length || totalCount > boundedRows.length;
+    omittedInPage > 0 || (!pagination && totalCount > boundedRows.length);
+  const metricCounts = {
+    volumeMissing: 0,
+    volumeZero: 0,
+    kdMeasured: 0,
+    kgrMeasured: 0,
+    storedIntent: 0,
+  };
+  const storedIntentBreakdown = new Map<string, number>();
+  for (const row of boundedRows) {
+    if (row.searchVolume == null) metricCounts.volumeMissing += 1;
+    if (row.searchVolume === 0) metricCounts.volumeZero += 1;
+    if (typeof row.keywordDifficulty === "number") metricCounts.kdMeasured += 1;
+    if (isRecord(row.kgr) && typeof row.kgr.kgr === "number") {
+      metricCounts.kgrMeasured += 1;
+    }
+    const intent = typeof row.intent === "string" ? row.intent.trim() : "";
+    if (intent) {
+      metricCounts.storedIntent += 1;
+      storedIntentBreakdown.set(
+        intent,
+        (storedIntentBreakdown.get(intent) ?? 0) + 1,
+      );
+    }
+  }
 
   const newData: Record<string, unknown> = {
     ...data,
@@ -276,12 +428,21 @@ export function boundAgentSavedKeywordsOutput(output: unknown): unknown {
     agentRowCount: boundedRows.length,
     totalCount,
     agentTruncated,
+    pageRowCount,
+    omittedInPage,
+    metricCounts: {
+      ...metricCounts,
+      storedIntentBreakdown: Object.fromEntries(storedIntentBreakdown),
+    },
+    ...(pagination ? { rowsBeyondPage: pagination.rowsBeyondPage } : {}),
   };
   const summary = buildAgentSummary({
     boundedRows: boundedRows.filter((row) => isRecord(row)),
     agentRowCount: boundedRows.length,
     totalCount,
-    agentTruncated,
+    pageRowCount,
+    omittedInPage,
+    pagination,
   });
 
   const result: Record<string, unknown> = { ...output, summary };

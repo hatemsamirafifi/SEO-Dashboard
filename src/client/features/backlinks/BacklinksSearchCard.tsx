@@ -137,8 +137,8 @@ export function BacklinksSearchCard({
                 }}
               </form.Field>
 
-              <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
+              <form.Subscribe<boolean> selector={(state) => state.isSubmitting}>
+                {(isSubmitting: boolean) => (
                   <button
                     type="submit"
                     className="btn btn-primary shrink-0 px-6"
@@ -160,8 +160,10 @@ export function BacklinksSearchCard({
               }}
             </form.Field>
 
-            <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
-              {(submitError) => {
+            <form.Subscribe<unknown>
+              selector={(state) => state.errorMap.onSubmit}
+            >
+              {(submitError: unknown) => {
                 const formError = getFormError(submitError);
 
                 return formError ? (

@@ -1,0 +1,71 @@
+{
+  "addendumId": "market-level-kd-protocol-freeze-addendum-v1",
+  "createdAtUtc": "2026-12-21T15:27:00Z",
+  "studyId": "market-level-kd-validation-v1",
+  "ownerApproval": {
+    "reference": "OPENSEO-NKD-MARKET-V1-OWNER-APPROVAL-001",
+    "date": "2026-12-21",
+    "scope": "General Market-Level Keyword Difficulty only; candidate native_serp_competition_v1; authorityMode serp_only; N=360 (60/60/240); >=240 independent clusters; Option C temporal monitoring (all 240 holdout keywords at T0, T+30d, T+90d); max 882 Serper requests including 5% retries; 3 blinded human reviewers + 1 adjudicator; market-by-language cells exploratory only.",
+    "statisticalAcceptanceApproval": {
+      "observedSpearmanMin": 0.5,
+      "lowerBound95MinExclusive": 0.3,
+      "nullReferenceRho": 0.2,
+      "thresholdsRelaxed": false,
+      "acknowledgedJointAcceptanceProbabilities": {
+        "trueRho050": 0.5,
+        "trueRho055": 0.8147,
+        "trueRho060": 0.9672,
+        "hypothesisPowerVsNullAtTrueRho050": 0.9963
+      }
+    },
+    "nonFabricationDisclaimer": "This record documents the project owner's explicit approval reference only. It does not fabricate or imply a cryptographic signature, legal signature, or third-party provider authorization."
+  },
+  "linkedImmutableCheckpoints": {
+    "candidateCodeCommitSha": "42173652b32a22a07e2be8eeb3f219647e55158a",
+    "candidateCodeTreeSha": "945114d39a4ac4ecae432790f1711ddbb3d8dfa6",
+    "researchDocsCommitSha": "c4291429d900fd31c4557f6678379678b2a80a05",
+    "researchDocsTreeSha": "d4d53b3a60081b2b582b9e0b86d335458fbd1342",
+    "upstreamKgrFreshnessFixCommitSha": "1905876757a50eecfb442f483c3ca2ca5f4cd64d",
+    "upstreamPilotHistoryFixCommitSha": "f00ed9539aa48f6f36db0a9b2738aeef295f411d",
+    "stageANativeKdTestFormattingNote": "Prettier normalized CRLF working-tree endings to LF in src/server/lib/keyword-difficulty/stage-a-native-kd.test.ts (SHA-256 b0071258fab803003c39781b07988fad67027cfc61b6026c45e17560aa3d8b21), matching the already-LF blob in HEAD commit edec1071 with zero Git diff and zero semantic change."
+  },
+  "frozenArtifacts": {
+    "protocolPath": "docs/native-kd/protocol-freeze-v1/market-level-kd-study-protocol-v1.md",
+    "protocolSha256": "ee2abc1ee60d71ef93cafd1ddc9c328c3680de1b8d6cfe9430f71c8e26ac786d",
+    "protocolLockPath": "docs/native-kd/protocol-freeze-v1/protocol-lock-v1.json",
+    "protocolLockSha256": "9532cb7e4ef4af4d1f4f6920eb33c49063cf1edfa8a6d97880a83374c16a9f04",
+    "protocolApprovalStatus": "approved_and_frozen",
+    "holdoutUnlockedForFinalEval": false,
+    "acquisitionManifestPath": "docs/native-kd/protocol-freeze-v1/acquisition-manifest-v1.json",
+    "acquisitionManifestSha256": "3306020777422a6b6589df0c4fc00cfc7cba76eed3f96df2def876c946200ae3",
+    "weightsSha256": "1cb0cc7a85890ea5405409e57a7a0e72e762e780773e45f15481d4bf393842d2",
+    "candidateScoringSha256": "1957f29b63eb003790ee2e021a7f4b7799811d4cecb1cd29243991e69964a6c0",
+    "marketLevelEvaluatorSha256": "8d41f20adab8e2114f0ea3da91ef9dc03f4a48ddae063f9e3d8b5ca9967328a7",
+    "dependencyLockfileSha256": "ce4d27e14ecc67e3155edc95b052d83e0db725e1cd34a5913e2b2ff82d72718b",
+    "dockerImage": "open-seo-dev:local",
+    "dockerImageId": "sha256:866b1bec55ef8b7ed7a46c27f7ce8f654fb3bc7ad22a5169eb87d3150963ad8c",
+    "frozenStageALegacyArtifactsMatched": "11/11"
+  },
+  "remainingExternalBlockers": {
+    "serperWrittenAuthorization": false,
+    "serperStatus": "blocked_unresolved_contractual_rights",
+    "publicHtmlLegalAndPolicyClearance": false,
+    "liveAcquisitionAuthorization": false,
+    "humanReviewPanelProcured": false,
+    "globalSharedCachingAllowed": false,
+    "excludedProvidersZeroRequests": {
+      "open_page_rank": 0,
+      "dataforseo": 0,
+      "seranking": 0,
+      "mangools": 0,
+      "google_ads": 0,
+      "external_ai": 0
+    }
+  },
+  "engineCState": {
+    "status": "inactive_blocked",
+    "activationAllowed": false,
+    "numericKd": null,
+    "isValidatedKd": false
+  }
+}

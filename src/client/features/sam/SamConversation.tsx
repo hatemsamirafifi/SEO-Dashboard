@@ -1,12 +1,21 @@
+import {
+  createSamBrowserLifecycle,
+  deduplicateSamMessages,
+} from "./samBrowserLifecycle";
+import {
+  resolveSamArabicFeedback,
+  rewindSamMessages,
+  useSamTerminalReconciliation,
+} from "./useSamReconciliation";
+import { SamDebugTraceToolbar, SamSuggestions } from "./SamConversationParts";
 import { useAgent } from "agents/react";
+import type { UIMessage } from "ai";
 // Think speaks the same chat protocol as @cloudflare/ai-chat, but its hook
 // variant skips the client->server transcript sync Think doesn't support.
 import { useAgentChat } from "@cloudflare/think/react";
-import { Radio } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChatComposer } from "@/client/features/onboarding/OnboardingChatParts";
 import { invalidateSamSessions } from "@/client/features/sam/samQueries";
-import { SamDebugTracePanel } from "@/client/features/sam/SamDebugTrace";
 import { parseTraceFrame } from "@/client/features/sam/samTraceFormat";
 import type { TextDirection } from "@/client/components/chat/bidiText";
 import type { SamReplyLanguage } from "@/shared/samReplyLanguage";
@@ -17,45 +26,12 @@ import {
 } from "@/client/components/chat/ChatMessage";
 import { safeSamErrorMessage } from "@/client/features/sam/samErrorFallbacks";
 
-import {
-  samToolLabel,
-  SUGGESTIONS,
-  WORKFLOW_PRESETS,
-} from "@/client/features/sam/samConversationPresets";
+import { samToolLabel } from "@/client/features/sam/samConversationPresets";
 
 const resolveSamToolLabel: ResolveToolLabel = (partType) =>
   samToolLabel(partType);
-
-function SamSuggestions({ onSelect }: { onSelect: (prompt: string) => void }) {
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        {WORKFLOW_PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            className="rounded-full border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs font-medium text-base-content/80 transition-colors hover:border-primary/70 hover:bg-primary/10"
-            onClick={() => onSelect(preset.prompt)}
-          >
-            <bdi dir="ltr">{preset.label}</bdi>
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {SUGGESTIONS.map((question) => (
-          <button
-            key={question}
-            type="button"
-            className="rounded-full border border-base-300 bg-base-100 px-3 py-1.5 text-xs font-medium text-base-content/70 transition-colors hover:border-primary/50 hover:text-base-content"
-            onClick={() => onSelect(question)}
-          >
-            <bdi dir="ltr">{question}</bdi>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+const showDebugTrace =
+  import.meta.env.DEV || import.meta.env.VITE_SAM_DEBUG_TRACE === "1";
 
 export function SamConversation({
   projectId,
@@ -86,7 +62,7 @@ export function SamConversation({
   const {
     messages,
     sendMessage,
-    setMessages,
+    setMessages: applyChatMessages,
     clearHistory,
     status,
     error,
@@ -98,24 +74,51 @@ export function SamConversation({
     experimental_throttle: 100,
   });
 
-  const isBusy =
+  // Think's setMessages is a local view update. Deduplicate every write so a
+  // late replay or reconnect refresh can never render duplicate messages.
+  const setMessages = (
+    next: UIMessage[] | ((messages: UIMessage[]) => UIMessage[]),
+  ) => {
+    applyChatMessages((previous) => {
+      const resolved = typeof next === "function" ? next(previous) : next;
+      return deduplicateSamMessages(resolved);
+    });
+  };
+  const visibleMessages = useMemo(
+    () => deduplicateSamMessages(messages),
+    [messages],
+  );
+
+  const rawBusy =
     status === "submitted" || status === "streaming" || Boolean(isStreaming);
+  const [lifecycle] = useState(createSamBrowserLifecycle);
   const [stopped, setStopped] = useState(false);
+  const {
+    terminalFailure,
+    terminalSettled,
+    beginTurnSubmit,
+    reconcileIfNeededRef,
+  } = useSamTerminalReconciliation({ lifecycle, sessionId, setMessages });
+  const isBusy = rawBusy && !terminalSettled;
+
+  useEffect(() => {
+    lifecycle.loading(isBusy);
+    reconcileIfNeededRef.current();
+  }, [isBusy, lifecycle, reconcileIfNeededRef]);
+
   const sendText = (text: string) => {
     setStopped(false);
+    beginTurnSubmit();
     void sendMessage({ text });
   };
   const stopTurn = () => {
     setStopped(true);
     void stop();
   };
-  const latestUserText = messages
-    .findLast((message) => message.role === "user")
-    ?.parts.find((part) => part.type === "text")?.text;
-  const arabicFeedback =
-    replyLanguage === "ar" ||
-    (replyLanguage === "auto" &&
-      /\p{Script=Arabic}/u.test(latestUserText ?? ""));
+  const arabicFeedback = resolveSamArabicFeedback(
+    replyLanguage,
+    visibleMessages,
+  );
 
   // Debug Trace (Phase DT): conversation-scoped trace frame. Always tracks
   // `sam_trace` WebSocket frames in a ref, but only dispatches React state
@@ -134,7 +137,11 @@ export function SamConversation({
 
     const flushThrottled = () => {
       timer = null;
-      if (pendingFrame && tracePanelOpenRef.current) {
+      if (
+        pendingFrame &&
+        pendingFrame === traceFrameRef.current &&
+        tracePanelOpenRef.current
+      ) {
         setTraceFrame(pendingFrame);
         pendingFrame = null;
       }
@@ -143,8 +150,9 @@ export function SamConversation({
     const onMessage = (event: MessageEvent) => {
       if (typeof event.data === "string") {
         const parsed = parseTraceFrame(event.data);
-        if (parsed) {
+        if (parsed && lifecycle.accept(parsed)) {
           traceFrameRef.current = parsed;
+          reconcileIfNeededRef.current();
           if (tracePanelOpenRef.current) {
             pendingFrame = parsed;
             if (!timer) {
@@ -160,7 +168,7 @@ export function SamConversation({
       agent.removeEventListener("message", onMessage);
       if (timer) clearTimeout(timer);
     };
-  }, [agent]);
+  }, [agent, lifecycle, reconcileIfNeededRef]);
 
   useEffect(() => {
     let active = true;
@@ -171,7 +179,8 @@ export function SamConversation({
         return parseTraceFrame(raw);
       })
       .then((data) => {
-        if (active && data) {
+        if (active && data && lifecycle.accept(data, true)) {
+          reconcileIfNeededRef.current();
           const prev = traceFrameRef.current;
           const next =
             !prev || (data.turnId && prev.turnId === data.turnId) ? data : prev;
@@ -191,34 +200,29 @@ export function SamConversation({
       } catch {
         // Socket may not be open yet
       }
+      reconcileIfNeededRef.current();
+    };
+    const markDisconnected = () => {
+      lifecycle.markSocketDisconnected();
     };
     agent.addEventListener("open", requestSnapshot);
+    agent.addEventListener("close", markDisconnected);
     requestSnapshot();
 
     return () => {
       active = false;
       agent.removeEventListener("open", requestSnapshot);
+      agent.removeEventListener("close", markDisconnected);
     };
-  }, [agent, sessionId]);
+  }, [agent, lifecycle, reconcileIfNeededRef, sessionId]);
 
   // Rewind the server-side conversation to before `messageId`: the DO aborts
   // any in-flight turn, then deletes the message and everything after it. Sync
   // the local view from the server afterwards rather than slicing locally —
   // an aborted turn may have persisted (or removed) more than we can see, and
   // on Think setMessages is local-only, so this is a pure view update.
-  const rewindTo = async (messageId: string) => {
-    const response = await fetch(`/agents/sam-chat/${sessionId}/rewind`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messageId }),
-    });
-    if (!response.ok) return false;
-    const fresh = await fetch(
-      `/agents/sam-chat/${sessionId}/get-messages`,
-    ).then((res) => (res.ok ? res.json() : null));
-    if (Array.isArray(fresh)) setMessages(fresh);
-    return true;
-  };
+  const rewindTo = (messageId: string) =>
+    rewindSamMessages({ sessionId, messageId, setMessages });
 
   const undoFrom = (messageId: string) => void rewindTo(messageId);
   const editAndResend = async (messageId: string, newText: string) => {
@@ -251,63 +255,37 @@ export function SamConversation({
     return () => cancelAnimationFrame(raf);
   }, [messages, status]);
 
-  const lastMessage = messages[messages.length - 1];
+  const lastMessage = visibleMessages[visibleMessages.length - 1];
   const showTyping =
     isBusy &&
     (lastMessage?.role !== "assistant" ||
       !lastMessage.parts.some(
         (part) => part.type === "text" && part.text.trim(),
       ));
-  const showSuggestions = messages.length === 0 && !isBusy;
-
-  const showDebugTrace =
-    import.meta.env.DEV || import.meta.env.VITE_SAM_DEBUG_TRACE === "1";
+  const showSuggestions = visibleMessages.length === 0 && !isBusy;
 
   return (
     <div dir={direction} className="flex min-w-0 flex-1 flex-col">
       {showDebugTrace ? (
-        <div className="relative z-10 flex min-h-8 shrink-0 items-center justify-end gap-1 px-3">
-          {!tracePanelOpen ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs gap-1 text-base-content/40"
-              title="Show SAM Debug Trace"
-              onClick={() => {
-                setTracePanelOpen(true);
-                if (traceFrameRef.current) setTraceFrame(traceFrameRef.current);
-              }}
-            >
-              <Radio className="size-3" />
-              Trace
-            </button>
-          ) : null}
-          {import.meta.env.DEV ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs text-base-content/40"
-              onClick={() => clearHistory()}
-            >
-              Clear history (dev)
-            </button>
-          ) : null}
-          {tracePanelOpen ? (
-            <div className="pointer-events-none absolute end-3 top-full z-20 flex justify-end">
-              <SamDebugTracePanel
-                frame={traceFrame}
-                live={isBusy}
-                onClose={() => setTracePanelOpen(false)}
-                onClear={() => {
-                  traceFrameRef.current = null;
-                  setTraceFrame(null);
-                }}
-              />
-            </div>
-          ) : null}
-        </div>
+        <SamDebugTraceToolbar
+          tracePanelOpen={tracePanelOpen}
+          traceFrame={traceFrame}
+          isBusy={isBusy}
+          onOpen={() => {
+            setTracePanelOpen(true);
+            if (traceFrameRef.current) setTraceFrame(traceFrameRef.current);
+          }}
+          onClose={() => setTracePanelOpen(false)}
+          onClearFrame={() => {
+            traceFrameRef.current = null;
+            setTraceFrame(null);
+          }}
+          onClearHistory={() => clearHistory()}
+        />
       ) : null}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-6">
         <div className="mx-auto max-w-2xl space-y-6">
-          {messages.length === 0 ? (
+          {visibleMessages.length === 0 ? (
             <div dir="ltr" className="space-y-2 text-sm text-base-content/80">
               <p>
                 Hey, I’m SAM — your in-app SEO agent. I can research keywords,
@@ -321,7 +299,7 @@ export function SamConversation({
 
           {showSuggestions ? <SamSuggestions onSelect={sendText} /> : null}
 
-          {messages.map((message, index) => (
+          {visibleMessages.map((message, index) => (
             <ChatMessage
               key={message.id}
               message={message}
@@ -329,7 +307,7 @@ export function SamConversation({
               resolveToolLabel={resolveSamToolLabel}
               streaming={
                 isBusy &&
-                index === messages.length - 1 &&
+                index === visibleMessages.length - 1 &&
                 message.role === "assistant"
               }
               onUndo={
@@ -377,6 +355,13 @@ export function SamConversation({
                   this seam anyway, it degrades to the generic curated
                   message instead of rendering vendor text. */}
               {safeSamErrorMessage(error?.message)}
+            </p>
+          ) : null}
+          {terminalFailure && status !== "error" ? (
+            <p role="alert" dir="auto" className="text-sm text-error">
+              {arabicFeedback
+                ? "تعذّر إكمال رد سام. حاول مرة أخرى."
+                : "SAM could not complete this reply. Please try again."}
             </p>
           ) : null}
         </div>

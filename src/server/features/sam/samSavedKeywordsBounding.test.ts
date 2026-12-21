@@ -202,7 +202,16 @@ describe("boundAgentSavedKeywordsOutput", () => {
       summary: "Saved keywords (1 of 1):\n- garden patio ideas",
       data: { rows: [richRow], totalCount: 1, tags: [] },
     };
-    const row = rowsOf(dataOf(boundAgentSavedKeywordsOutput(input)))[0];
+    const data = dataOf(boundAgentSavedKeywordsOutput(input));
+    expect(data.metricCounts).toEqual({
+      volumeMissing: 0,
+      volumeZero: 0,
+      kdMeasured: 1,
+      kgrMeasured: 1,
+      storedIntent: 1,
+      storedIntentBreakdown: { informational: 1 },
+    });
+    const row = rowsOf(data)[0];
     if (!row) throw new Error("expected one row");
 
     expect(row.id).toBe("row-rich");
@@ -339,5 +348,272 @@ describe("boundAgentSavedKeywordsOutput", () => {
     expect(data.agentTruncated).toBe(false);
     const summary = summaryOf(output);
     expect(summary).toContain("1 of 1");
+  });
+
+  // A deterministic paginated payload, mirroring the tool's metadata contract.
+  function pagedOutput(
+    start: number,
+    count: number,
+    meta: Record<string, unknown>,
+  ) {
+    const rows = Array.from({ length: count }, (_, i) => savedRow(start + i));
+    return {
+      summary: "legacy summary",
+      data: {
+        rows,
+        tags: [],
+        meta: { url: "/p/p1/saved", organizationId: "org1", projectId: "p1" },
+        ...meta,
+      },
+    };
+  }
+
+  it("keeps a complete later page intact and reports rows beyond it precisely", () => {
+    const input = pagedOutput(50, 50, {
+      page: 2,
+      limit: 50,
+      rowCount: 50,
+      totalCount: 179,
+      totalPages: 4,
+      hasMore: true,
+      nextPage: 3,
+      matchedCountScope: "project",
+    });
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+    const rows = rowsOf(data);
+
+    expect(rows).toHaveLength(50);
+    expect(rows.map((row) => row.id)).toEqual(
+      Array.from(
+        { length: 50 },
+        (_, i) => `row-${String(50 + i).padStart(3, "0")}`,
+      ),
+    );
+    expect(data.agentTruncated).toBe(false);
+    expect(data.pageRowCount).toBe(50);
+    expect(data.omittedInPage).toBe(0);
+    expect(data.rowsBeyondPage).toBe(179 - 50 - 50);
+    const summary = summaryOf(output);
+    expect(summary).toContain("Page 2 of 4");
+    expect(summary).toContain("starting at page=3");
+    expect(summary).toContain("79 matched rows on later pages");
+    expect(summary).not.toContain("clipped");
+  });
+
+  it("walks a 179-row dataset across limit-50 pages with exact coverage and no overlap", () => {
+    const pages = [
+      pagedOutput(0, 50, {
+        page: 1,
+        limit: 50,
+        rowCount: 50,
+        totalCount: 179,
+        totalPages: 4,
+        hasMore: true,
+        nextPage: 2,
+        matchedCountScope: "project",
+      }),
+      pagedOutput(50, 50, {
+        page: 2,
+        limit: 50,
+        rowCount: 50,
+        totalCount: 179,
+        totalPages: 4,
+        hasMore: true,
+        nextPage: 3,
+        matchedCountScope: "project",
+      }),
+      pagedOutput(100, 50, {
+        page: 3,
+        limit: 50,
+        rowCount: 50,
+        totalCount: 179,
+        totalPages: 4,
+        hasMore: true,
+        nextPage: 4,
+        matchedCountScope: "project",
+      }),
+      pagedOutput(150, 29, {
+        page: 4,
+        limit: 50,
+        rowCount: 29,
+        totalCount: 179,
+        totalPages: 4,
+        hasMore: false,
+        nextPage: null,
+        matchedCountScope: "project",
+      }),
+    ];
+
+    const seenIds: unknown[] = [];
+    const beyondPerPage: unknown[] = [];
+    for (const pageInput of pages) {
+      const output = boundAgentSavedKeywordsOutput(pageInput);
+      const data = dataOf(output);
+      const rows = rowsOf(data);
+      expect(data.agentTruncated).toBe(false);
+      expect(data.omittedInPage).toBe(0);
+      beyondPerPage.push(data.rowsBeyondPage);
+      for (const row of rows) seenIds.push(row.id);
+    }
+
+    // Exact coverage: each page's rows survive bounding, ids unique overall.
+    expect(seenIds).toHaveLength(179);
+    expect(new Set(seenIds).size).toBe(179);
+    expect(beyondPerPage).toEqual([129, 79, 29, 0]);
+
+    const firstSummary = summaryOf(boundAgentSavedKeywordsOutput(pages[0]));
+    expect(firstSummary).toContain("starting at page=2");
+    const lastSummary = summaryOf(boundAgentSavedKeywordsOutput(pages[3]));
+    expect(lastSummary).toContain("final page of the whole-project saved set");
+    expect(lastSummary).not.toContain("starting at page");
+  });
+
+  it("distinguishes rows omitted inside a clipped page from rows beyond it (limit-250 trap)", () => {
+    // The whole 179-row dataset arrived on one limit-250 page; the agent row
+    // cap keeps 150. The 29 omitted rows are INSIDE this page — there is no
+    // next page, and none exists that would recover them.
+    const input = pagedOutput(0, 179, {
+      page: 1,
+      limit: 250,
+      rowCount: 179,
+      totalCount: 179,
+      totalPages: 1,
+      hasMore: false,
+      nextPage: null,
+      matchedCountScope: "project",
+    });
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+    const rows = rowsOf(data);
+
+    expect(rows).toHaveLength(SAM_SAVED_KEYWORDS_AGENT_ROW_LIMIT);
+    expect(data.agentTruncated).toBe(true);
+    expect(data.pageRowCount).toBe(179);
+    expect(data.omittedInPage).toBe(179 - SAM_SAVED_KEYWORDS_AGENT_ROW_LIMIT);
+    expect(data.rowsBeyondPage).toBe(0);
+    const summary = summaryOf(output);
+    expect(summary).toContain("will not recover them");
+    expect(summary).toContain("Restart pagination from page 1 with limit=50");
+    expect(summary).not.toContain("starting at page");
+  });
+
+  it("never offers the next page as recovery when a mid-dataset page is clipped", () => {
+    // Page 1 of a 350-row dataset at limit 100, heavy enough to clip below
+    // the byte budget: hasMore is true, but the omitted rows belong to THIS
+    // page — the retry plan must restart at limit 50, not advance the page.
+    const rows = Array.from({ length: 100 }, (_, i) => ({
+      ...savedRow(i),
+      keyword: "k".repeat(700),
+    }));
+    const input = {
+      summary: "legacy summary",
+      data: {
+        rows,
+        tags: [],
+        page: 1,
+        limit: 100,
+        rowCount: 100,
+        totalCount: 350,
+        totalPages: 4,
+        hasMore: true,
+        nextPage: 2,
+        matchedCountScope: "project",
+      },
+    };
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+    const bounded = rowsOf(data);
+
+    expect(bounded.length).toBeLessThan(100);
+    expect(bytesOf(bounded)).toBeLessThanOrEqual(SAM_SAVED_KEYWORDS_MAX_BYTES);
+    expect(data.agentTruncated).toBe(true);
+    expect(data.pageRowCount).toBe(100);
+    expect(data.omittedInPage).toBe(100 - bounded.length);
+    expect(data.rowsBeyondPage).toBe(350 - 0 - 100);
+    const summary = summaryOf(output);
+    expect(summary).toContain("will not recover them");
+    expect(summary).toContain("Restart pagination from page 1 with limit=50");
+    expect(summary).not.toContain("starting at page=2");
+  });
+
+  it("reports incompleteness when even a limit-50 page is clipped", () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({
+      ...savedRow(i),
+      keyword: "k".repeat(1200),
+    }));
+    const input = {
+      summary: "legacy summary",
+      data: {
+        rows,
+        tags: [],
+        page: 1,
+        limit: 50,
+        rowCount: 50,
+        totalCount: 179,
+        totalPages: 4,
+        hasMore: true,
+        nextPage: 2,
+        matchedCountScope: "project",
+      },
+    };
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+    const bounded = rowsOf(data);
+
+    expect(bounded.length).toBeLessThan(50);
+    expect(bytesOf(bounded)).toBeLessThanOrEqual(SAM_SAVED_KEYWORDS_MAX_BYTES);
+    expect(data.agentTruncated).toBe(true);
+    expect(data.omittedInPage).toBe(50 - bounded.length);
+    const summary = summaryOf(output);
+    expect(summary).toContain("clipped even at limit=50");
+    expect(summary).toContain("Report the dataset as incomplete");
+    expect(summary).toContain("never claim full coverage");
+    expect(summary).not.toContain("Restart pagination");
+    expect(summary).not.toContain("starting at page=2");
+  });
+
+  it("keeps the filtered match scope explicit with exact beyond-page counts", () => {
+    const input = pagedOutput(0, 50, {
+      page: 1,
+      limit: 50,
+      rowCount: 50,
+      totalCount: 60,
+      totalPages: 2,
+      hasMore: true,
+      nextPage: 2,
+      matchedCountScope: "filters",
+    });
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+    const rows = rowsOf(data);
+
+    expect(rows).toHaveLength(50);
+    expect(data.agentTruncated).toBe(false);
+    expect(data.omittedInPage).toBe(0);
+    expect(data.rowsBeyondPage).toBe(10);
+    expect(data.totalCount).toBe(60);
+    const summary = summaryOf(output);
+    expect(summary).toContain("filtered match set");
+    expect(summary).toContain("starting at page=2");
+    expect(summary).toContain("10 matching rows on later pages");
+  });
+
+  it("omits beyond-page counts for legacy payloads without pagination metadata", () => {
+    const input = savedKeywordsOutput(180);
+    const output = boundAgentSavedKeywordsOutput(input);
+    const data = dataOf(output);
+
+    expect(data.pageRowCount).toBe(180);
+    expect(data.omittedInPage).toBe(180 - SAM_SAVED_KEYWORDS_AGENT_ROW_LIMIT);
+    expect(data.agentTruncated).toBe(true);
+    // No page/limit metadata → beyond-page counts are unknowable, so they are
+    // never fabricated.
+    expect(data.rowsBeyondPage).toBeUndefined();
+    const summary = summaryOf(output);
+    expect(summary).toContain("list_saved_keywords");
+    expect(summary).toContain("`search`");
+    expect(summary).toContain("`tags`");
+    expect(summary).not.toContain("Page ");
   });
 });

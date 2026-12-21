@@ -3,6 +3,7 @@ node_modules
 package-lock.json
 yarn.lock
 .dev.vars
+.dev-server.pid
 dist/
 dist-sourcemaps/
 .wrangler

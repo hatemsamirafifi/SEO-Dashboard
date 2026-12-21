@@ -75,6 +75,53 @@ function makeSyntheticSerpItems(options?: {
 }
 
 describe("Stage A Native KD Candidate Models & Math Audit", () => {
+  it("keeps the entire Candidate A output invariant to OPR inputs and abstains on insufficient SERP evidence", () => {
+    const serp = {
+      keyword: "تجهيز ملاعب صناعية",
+      locationCode: 2682 as const,
+      languageCode: "ar" as const,
+      declaredIntent: "commercial" as const,
+      serpObservedAt: "2026-12-08T19:00:00Z",
+      serperDeviceProvenance: "verified_desktop" as const,
+      serpFeatures: {},
+    };
+    const enriched = makeSyntheticSerpItems({
+      subdomainAtFirst: true,
+      oprScores: [0, 1, 2, 3, 4, 5, 6, 7, 8, 10],
+    });
+    const stripped = enriched.map(({ opr: _opr, ...row }) => row);
+    const withoutOpr = evaluateStageANativeKdCandidates({
+      ...serp,
+      items: stripped,
+      oprAsOf: null,
+    });
+    const withOpr = evaluateStageANativeKdCandidates({
+      ...serp,
+      items: enriched,
+      oprAsOf: "2026-12-08",
+      oprDerivedUseAuthorized: true,
+    });
+    expect(withoutOpr.candidateA.score).not.toBeNull();
+    expect(withOpr.candidateA).toEqual(withoutOpr.candidateA);
+    expect(withoutOpr.candidateB.score).toBeNull();
+    const sparse = evaluateStageANativeKdCandidates({
+      ...serp,
+      items: enriched.slice(0, 4),
+      oprAsOf: "2026-12-08",
+      oprDerivedUseAuthorized: false,
+    });
+    expect(sparse.candidateA).toMatchObject({
+      score: null,
+      abstained: true,
+      abstentionReason: "ABSTAIN_INSUFFICIENT_SERP_POSITIONS",
+    });
+    expect(sparse.engineCState).toEqual({
+      status: "inactive_blocked",
+      activationAllowed: false,
+      numericKd: null,
+    });
+  });
+
   it("passes all mathematical sanity properties without stretching scores or leaking Engine C", () => {
     const audit = runNativeKdMathematicalAudit();
     expect(audit.checks).toEqual({

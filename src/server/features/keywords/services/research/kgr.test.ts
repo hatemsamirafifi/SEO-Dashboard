@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 import {
   executeKgrEnrichment,
@@ -16,13 +16,14 @@ import {
   VOLUME_PROVIDER_UNKNOWN,
 } from "@/shared/kgr-volume-provenance";
 
-const NOW_MS = Date.now();
+const FIXED_NOW = new Date("2026-12-10T00:00:00.000Z");
 
 /** Every fail-closed hardening gate satisfied (fresh evidence, hard-cap
  * proof, fresh live check, consistent quota fields, future reset). */
 function fullyVerifiedSettings(
   overrides: Partial<BrightDataKgrSettings> = {},
 ): BrightDataKgrSettings {
+  const nowMs = Date.now();
   return {
     ...DEFAULT_BRIGHTDATA_KGR_SETTINGS,
     enabled: true,
@@ -30,16 +31,16 @@ function fullyVerifiedSettings(
     verifiedFreeAllowance: 4992,
     billingReconciliationStatus: "verified",
     paidOveragePreventionVerified: true,
-    lastValidatedAt: new Date(NOW_MS).toISOString(),
+    lastValidatedAt: new Date(nowMs).toISOString(),
     totalMonthlyFreeAllowance: 5000,
     previouslyConfirmedConsumption: 8,
     sharedExternalUsage: 0,
     quotaResetPeriod: "monthly_calendar",
-    quotaResetAt: new Date(NOW_MS + 30 * 86_400_000).toISOString(),
+    quotaResetAt: new Date(nowMs + 30 * 86_400_000).toISOString(),
     paidOverageEvidenceStatus: "hard_cap_verified",
     paidOverageEvidenceNote:
       "Control Panel: auto-recharge disabled; spend limit stops requests (hard cap).",
-    lastLiveCheckAt: new Date(NOW_MS - 86_400_000).toISOString(),
+    lastLiveCheckAt: new Date(nowMs - 86_400_000).toISOString(),
     lastLiveCheckZoneActive: true,
     lastLiveCheckBustAction: "off",
     lastLiveCheckBalance: 0,
@@ -76,6 +77,8 @@ vi.mock("@/server/lib/kgr/cache", () => ({
 
 describe("KGR research service", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
     resetBrightDataMemoryStoreForTests();
     vi.clearAllMocks();
     obsMocks.getObservationsForProjectKeywords.mockResolvedValue([]);
@@ -86,6 +89,10 @@ describe("KGR research service", () => {
       apiKey: "bd-key",
       settings: fullyVerifiedSettings(),
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("recomputes KGR dynamically when search volume updates without refetching count", async () => {
@@ -431,5 +438,113 @@ describe("KGR research service", () => {
     expect(item?.classification).toBe("HIGH_COMPETITION");
     // Never emits storage location name; falls back to UNKNOWN without verified upstream provenance.
     expect(item?.volumeProvenance?.source).toBe(VOLUME_PROVIDER_UNKNOWN);
+  });
+
+  it("enforces exact observation expiry and volume-freshness boundaries deterministically", async () => {
+    const obs = {
+      id: "obs-boundary",
+      projectId: "proj-1",
+      keyword: "لاندسكيب",
+      outboundQuery: "allintitle:لاندسكيب",
+      countryCode: "eg",
+      locationCode: 2818,
+      languageCode: "ar",
+      searchEngine: "google",
+      device: "desktop",
+      allintitleCount: 20,
+      provider: "brightdata",
+      observedAt: "2026-12-07T15:11:03.687Z",
+      expiresAt: "2027-01-06T15:11:03.687Z",
+      confidence: "medium",
+      validationStatus: "AVAILABLE",
+      providerAccountHash: "hash",
+      querySemanticsVersion: "v1-unquoted-allintitle",
+      isStale: false,
+      lastAttemptStatus: "AVAILABLE",
+      lastAttemptAt: "2026-12-07T15:11:03.687Z",
+      lastErrorReason: null,
+      createdAt: "2026-12-07T15:11:03.687Z",
+      updatedAt: "2026-12-07T15:11:03.687Z",
+    };
+    obsMocks.getObservationsForProjectKeywords.mockResolvedValue([obs]);
+
+    // 1ms before observation expiry -> AVAILABLE
+    vi.setSystemTime(new Date("2027-01-06T15:11:03.686Z"));
+    const beforeExpiry = await hydrateCachedKgrForRows({
+      projectId: "proj-1",
+      rows: [
+        {
+          keyword: "لاندسكيب",
+          searchVolume: 160,
+          volumeSource: "mangools",
+          volumeObservedAt: "2027-01-01T00:00:00.000Z",
+        },
+      ],
+      locationCode: 2818,
+      languageCode: "ar",
+    });
+    expect(beforeExpiry.get("لاندسكيب")?.status).toBe("AVAILABLE");
+
+    // Exact expiry instant (expMs <= nowMs) -> STALE
+    vi.setSystemTime(new Date("2027-01-06T15:11:03.687Z"));
+    const atExpiry = await hydrateCachedKgrForRows({
+      projectId: "proj-1",
+      rows: [
+        {
+          keyword: "لاندسكيب",
+          searchVolume: 160,
+          volumeSource: "mangools",
+          volumeObservedAt: "2027-01-01T00:00:00.000Z",
+        },
+      ],
+      locationCode: 2818,
+      languageCode: "ar",
+    });
+    expect(atExpiry.get("لاندسكيب")?.status).toBe("STALE");
+
+    // Volume freshness boundaries (30d fresh, 31d-90d aging, 91d stale)
+    const obsFarFuture = { ...obs, expiresAt: "2028-01-01T00:00:00.000Z" };
+    obsMocks.getObservationsForProjectKeywords.mockResolvedValue([
+      obsFarFuture,
+    ]);
+    const checkFreshness = async (nowIso: string) => {
+      vi.setSystemTime(new Date(nowIso));
+      const map = await hydrateCachedKgrForRows({
+        projectId: "proj-1",
+        rows: [
+          {
+            keyword: "لاندسكيب",
+            searchVolume: 160,
+            volumeSource: "mangools",
+            volumeObservedAt: "2026-11-10T00:00:00.000Z",
+          },
+        ],
+        locationCode: 2818,
+        languageCode: "ar",
+      });
+      return map.get("لاندسكيب");
+    };
+
+    const at30d = await checkFreshness("2026-12-10T00:00:00.000Z");
+    expect(at30d?.volumeProvenance?.freshness).toBe("fresh");
+    expect(at30d?.status).toBe("AVAILABLE");
+
+    const at31d = await checkFreshness("2026-12-11T00:00:00.000Z");
+    expect(at31d?.volumeProvenance?.freshness).toBe("aging");
+    expect(at31d?.status).toBe("AVAILABLE");
+
+    const at90d = await checkFreshness("2027-02-08T00:00:00.000Z");
+    expect(at90d?.volumeProvenance?.freshness).toBe("aging");
+    expect(at90d?.status).toBe("AVAILABLE");
+
+    const at91d = await checkFreshness("2027-02-09T00:00:00.000Z");
+    expect(at91d?.volumeProvenance?.freshness).toBe("stale");
+    expect(at91d?.status).toBe("STALE");
+  });
+});
+
+describe("KGR research service timer restoration", () => {
+  it("restores real timers after suite tests", () => {
+    expect(vi.isFakeTimers()).toBe(false);
   });
 });

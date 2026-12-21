@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 
@@ -94,6 +94,10 @@ describe("SE Ranking aggregate balance baseline", () => {
   beforeEach(() => {
     resetSeRankingBillingAccountAliases();
     resetCreditGuardState();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("consolidates 64-char committed + 32-char uncertain into exactly 628 with zero double-count and leaves the November key untouched", () => {
@@ -658,6 +662,8 @@ describe("SE Ranking aggregate balance baseline", () => {
   });
 
   it("fails closed through the live subscription check when units_left shows unexplained consumption", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     const storage = createInMemoryBillingReconciliationStorage();
     await persist(
       storage,
@@ -709,6 +715,7 @@ describe("SE Ranking aggregate balance baseline", () => {
         balanceCheckPendingUnits: 0,
         driftGuard,
         wallet: null,
+        now: NOW,
       }),
     ).rejects.toThrow(/drift|over-consumption/i);
 
@@ -720,5 +727,75 @@ describe("SE Ranking aggregate balance baseline", () => {
     );
     expect(gate.allowed).toBe(false);
     expect(gate.protectiveBlockReason).toContain("drift discrepancy");
+  });
+
+  it("verifies valid and expired subscription boundaries deterministically under controlled clock", async () => {
+    const storage = createInMemoryBillingReconciliationStorage();
+    await persist(
+      storage,
+      buildBaseline({
+        policyMode: "conservative_baseline_resumption",
+        operatorAuthorized: true,
+      }),
+    );
+
+    const driftGuard = {
+      organizationId: ORG,
+      accountKey: CANONICAL,
+      monthKey: MONTH,
+      expectedPostBaselineSpend: 0,
+      storage,
+    };
+    const makeClient = (unitsLeft: number) =>
+      ({
+        getSubscription: vi.fn().mockResolvedValue({
+          status: "active",
+          units_left: unitsLeft,
+          units_limit: 100000,
+          expiration_date: "2026-12-17",
+        }),
+      }) as unknown as SeRankingClient;
+
+    const verifyAt = (now?: Date) =>
+      verifySubscriptionSufficiency({
+        client: makeClient(99372),
+        accountKey: CANONICAL,
+        subscriptionByAccount: new Map(),
+        estimatedUnits: 100,
+        balanceCheckPendingUnits: 0,
+        driftGuard,
+        wallet: null,
+        ...(now ? { now } : {}),
+      });
+
+    // Valid before expiry: explicit `now` and system-clock-only paths agree.
+    await expect(
+      verifyAt(new Date("2026-12-16T23:59:59.000Z")),
+    ).resolves.toBeUndefined();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-16T23:59:59.000Z"));
+    await expect(verifyAt()).resolves.toBeUndefined();
+
+    // Exact expiration boundary and post-expiration both fail closed, whether
+    // evaluated through the controlled system clock or an explicit `now`.
+    for (const instant of [
+      "2026-12-17T00:00:00.000Z",
+      "2026-12-18T00:00:00.000Z",
+    ]) {
+      const at = new Date(instant);
+      vi.setSystemTime(at);
+      await expect(verifyAt()).rejects.toThrow(SeRankingCreditExhaustedError);
+      await expect(verifyAt()).rejects.toThrow(
+        /expiration_date|cannot authorize a billable reservation/i,
+      );
+      await expect(verifyAt(at)).rejects.toThrow(SeRankingCreditExhaustedError);
+      await expect(verifyAt(at)).rejects.toThrow(
+        /expiration_date|cannot authorize a billable reservation/i,
+      );
+    }
+  });
+
+  it("restores the real clock after timer-controlled tests", () => {
+    expect(vi.isFakeTimers()).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 /* eslint-disable typescript-eslint/unbound-method -- vi.mocked() references object-method repos for stubbing */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({
   env: {},
@@ -48,6 +48,10 @@ describe("collectProjectSeoEvidence", () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("throws 404 AppError when project is not found or unauthorized", async () => {
     vi.mocked(
       ProjectRepository.getProjectForOrganization,
@@ -59,6 +63,13 @@ describe("collectProjectSeoEvidence", () => {
   });
 
   it("gathers evidence and formats measured overview when sources are present", async () => {
+    // Anchor the clock to the fixture snapshot moment (the rank-tracking
+    // run's lastCheckedAt) so freshness classification does not drift with
+    // the real wall clock. At this instant the audit completed
+    // 2026-11-10T10:15:00Z is 4 days old and stays "available".
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-15T10:00:00Z"));
+
     vi.mocked(
       ProjectRepository.getProjectForOrganization,
     ).mockResolvedValueOnce({
@@ -425,5 +436,155 @@ describe("collectProjectSeoEvidence", () => {
     expect(result.missingInformation).toContain(
       "Google Search Console is not connected.",
     );
+  });
+
+  describe("site audit freshness policy", () => {
+    const AUDIT_COMPLETED_AT = "2026-11-10T10:15:00Z";
+    const AUDIT_STARTED_AT = "2026-11-10T10:00:00Z";
+
+    type LatestAuditRow = NonNullable<
+      Awaited<ReturnType<typeof AuditRepository.getLatestAuditForProject>>
+    >;
+
+    function completedAudit(completedAt: string | null): LatestAuditRow {
+      return {
+        id: "audit-1",
+        projectId,
+        startedByUserId: "user-1",
+        startUrl: "https://example.com",
+        status: "completed",
+        pagesCrawled: 50,
+        pagesTotal: 50,
+        urlsDiscovered: 50,
+        urlsFetched: 50,
+        urlsAnalyzed: 50,
+        urlsBlocked: 0,
+        urlsFailed: 0,
+        urlsSkipped: 0,
+        urlsRenderingRequired: 0,
+        urlsExtractionComplete: 50,
+        lighthouseTotal: 10,
+        lighthouseCompleted: 10,
+        lighthouseFailed: 0,
+        startedAt: AUDIT_STARTED_AT,
+        completedAt,
+        currentPhase: null,
+        workflowInstanceId: null,
+        config: "{}",
+      };
+    }
+
+    // Anchors the faked clock exactly `days` after the given fixture instant,
+    // e.g. +30 days after AUDIT_COMPLETED_AT -> 2026-12-10T10:15:00Z.
+    function anchorClockDaysAfter(dateStr: string, days: number) {
+      const now = new Date(dateStr);
+      now.setUTCDate(now.getUTCDate() + days);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
+    }
+
+    async function collectSiteAuditStatus(audit: LatestAuditRow) {
+      vi.mocked(
+        ProjectRepository.getProjectForOrganization,
+      ).mockResolvedValueOnce({
+        id: projectId,
+        organizationId: orgId,
+        domain: "example.com",
+        name: "Example",
+        createdAt: "2026-01-01",
+        archivedAt: null,
+        locationCode: 2840,
+        languageCode: "en",
+        indexnowKey: null,
+      });
+      vi.mocked(
+        RankTrackingRepository.getConfigsForProject,
+      ).mockResolvedValueOnce([]);
+      vi.mocked(
+        GscSearchPerformanceRepository.getStoredCoverageRange,
+      ).mockResolvedValueOnce(null);
+      vi.mocked(
+        BacklinkSnapshotRepository.getLatestForProject,
+      ).mockResolvedValueOnce(null);
+      vi.mocked(
+        KeywordResearchRepository.listSavedKeywordsByProject,
+      ).mockResolvedValueOnce({
+        rows: [],
+        totalCount: 0,
+        tags: [],
+      });
+      vi.mocked(AuditRepository.getLatestAuditForProject).mockResolvedValueOnce(
+        audit,
+      );
+      vi.mocked(AuditRepository.getIssuesForAudit).mockResolvedValueOnce([]);
+      vi.mocked(AuditRepository.getPagesForAudit).mockResolvedValueOnce([]);
+
+      const result = await collectProjectSeoEvidence({
+        projectId,
+        organizationId: orgId,
+      });
+
+      return result.sourceAvailability.find((s) => s.source === "site_audit");
+    }
+
+    it("marks a completed audit available while under 30 days old", async () => {
+      anchorClockDaysAfter(AUDIT_COMPLETED_AT, 29); // -> 2026-12-09T10:15:00Z
+
+      const status = await collectSiteAuditStatus(
+        completedAudit(AUDIT_COMPLETED_AT),
+      );
+
+      expect(status?.status).toBe("available");
+      expect(status?.ageDays).toBe(29);
+      expect(status?.freshnessLabel).toBe("29 days ago");
+    });
+
+    it("keeps an audit completed exactly 30 days ago available", async () => {
+      anchorClockDaysAfter(AUDIT_COMPLETED_AT, 30); // -> 2026-12-10T10:15:00Z
+
+      const status = await collectSiteAuditStatus(
+        completedAudit(AUDIT_COMPLETED_AT),
+      );
+
+      // Staleness is strictly greater than 30 days, so the exact
+      // 30-day boundary must still be classified as available.
+      expect(status?.status).toBe("available");
+      expect(status?.ageDays).toBe(30);
+      expect(status?.freshnessLabel).toBe("30 days ago");
+    });
+
+    it("marks a completed audit stale once more than 30 days old", async () => {
+      anchorClockDaysAfter(AUDIT_COMPLETED_AT, 31); // -> 2026-12-11T10:15:00Z
+
+      const status = await collectSiteAuditStatus(
+        completedAudit(AUDIT_COMPLETED_AT),
+      );
+
+      expect(status?.status).toBe("stale");
+      expect(status?.ageDays).toBe(31);
+      expect(status?.freshnessLabel).toBe("31 days ago");
+    });
+
+    it("derives age from startedAt when completedAt is missing", async () => {
+      anchorClockDaysAfter(AUDIT_STARTED_AT, 5); // -> 2026-11-15T10:00:00Z
+
+      const status = await collectSiteAuditStatus(completedAudit(null));
+
+      expect(status?.status).toBe("available");
+      expect(status?.ageDays).toBe(5);
+      expect(status?.freshnessLabel).toBe("5 days ago");
+    });
+
+    it("treats an invalid completedAt as age-unknown and in progress", async () => {
+      anchorClockDaysAfter(AUDIT_COMPLETED_AT, 31);
+
+      const status = await collectSiteAuditStatus(
+        completedAudit("not-a-timestamp"),
+      );
+
+      expect(status?.status).toBe("available");
+      expect(status?.ageDays).toBeNull();
+      expect(status?.freshnessLabel).toBe("In progress");
+    });
   });
 });

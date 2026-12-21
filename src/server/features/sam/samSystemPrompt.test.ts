@@ -121,6 +121,7 @@ describe("buildSamSystemPrompt — cached competition honesty (Phase 2C Part 2)"
     expect(prompt).toMatch(/strictly cache-only and read-only for SAM/);
     expect(prompt).toMatch(/never trigger Bright Data/);
     expect(prompt).toMatch(/never conflate KGR with KD/);
+    expect(prompt).toContain("Label an unverified source as UNKNOWN");
     expect(prompt).toMatch(/estimated SEO opportunity heuristic/);
   });
 });
@@ -143,6 +144,50 @@ describe("buildSamSystemPrompt — Stage A experimental competition preview guar
     expect(prompt).toMatch(/Engine C remains inactive_blocked/);
     expect(prompt).toMatch(/activationAllowed: false/);
     expect(prompt).toMatch(/numericKd: null/);
+  });
+});
+
+describe("buildSamSystemPrompt — complete saved-keywords dataset retrieval (SAM-2F)", () => {
+  const prompt = buildSamSystemPrompt(project, { memoryIsEmpty: false });
+
+  it("requires unfiltered pages at fixed limit 50 from page 1 through the final page", () => {
+    expect(prompt).toMatch(/unfiltered pages at a fixed limit 50/);
+    expect(prompt).toMatch(/starting at page 1/);
+    expect(prompt).toMatch(
+      /through the final page within the available runtime budget/,
+    );
+    expect(prompt).toMatch(/never sample, skip pages/);
+    expect(prompt).toMatch(
+      /never .*substitute a filtered subset for the full dataset/,
+    );
+  });
+
+  it("requires counting unique stable row ids against the reported total", () => {
+    expect(prompt).toMatch(/unique stable row ids/);
+    expect(prompt).toMatch(/de-duplicate across pages/);
+    expect(prompt).toMatch(
+      /compare that unique count against the reported totalCount/,
+    );
+  });
+
+  it("requires disclosing total, retrieved, analyzed, and omissions", () => {
+    expect(prompt).toMatch(/explicitly disclose the numbers/);
+    expect(prompt).toMatch(/total reported/);
+    expect(prompt).toMatch(/rows retrieved/);
+    expect(prompt).toMatch(/rows actually analyzed/);
+    expect(prompt).toMatch(/omissions/);
+    expect(prompt).toMatch(/rows clipped inside a page by the agent cap/);
+    expect(prompt).toMatch(/pages you could not reach/);
+  });
+
+  it("never lets partial or filtered evidence prove full coverage, even after retrieval finishes", () => {
+    expect(prompt).toMatch(
+      /Partial or filtered evidence never proves complete dataset coverage/,
+    );
+    expect(prompt).toMatch(/finishing retrieval does not by itself prove/);
+    expect(prompt).toMatch(
+      /never present a filtered or truncated view as the full dataset/,
+    );
   });
 });
 

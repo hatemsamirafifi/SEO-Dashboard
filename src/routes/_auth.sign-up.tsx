@@ -335,7 +335,7 @@ function SignUpPage() {
             />
           ) : null}
 
-          <form.Subscribe
+          <form.Subscribe<{ submitError: unknown; isSubmitting: boolean }>
             selector={(state) => ({
               submitError: state.errorMap.onSubmit,
               isSubmitting: state.isSubmitting,

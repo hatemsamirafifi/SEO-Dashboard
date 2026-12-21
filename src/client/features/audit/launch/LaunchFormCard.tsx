@@ -52,8 +52,10 @@ export function LaunchFormCard({
             }}
           </launchForm.Field>
 
-          <launchForm.Subscribe selector={(state) => state.isSubmitting}>
-            {(isSubmitting) => (
+          <launchForm.Subscribe<boolean>
+            selector={(state) => state.isSubmitting}
+          >
+            {(isSubmitting: boolean) => (
               <button
                 type="submit"
                 className="btn btn-primary btn-sm w-full lg:col-span-3"
@@ -163,10 +165,10 @@ function LighthouseOptions({ launchForm }: Pick<Props, "launchForm">) {
         </span>
       </label>
 
-      <launchForm.Subscribe
+      <launchForm.Subscribe<boolean>
         selector={(snapshot) => snapshot.values.runLighthouse}
       >
-        {(runLighthouse) =>
+        {(runLighthouse: boolean) =>
           runLighthouse ? (
             <div className="space-y-1">
               <p className="text-xs text-base-content/60">
@@ -194,8 +196,10 @@ function LaunchErrors({ launchForm }: Pick<Props, "launchForm">) {
         }}
       </launchForm.Field>
 
-      <launchForm.Subscribe selector={(state) => state.errorMap.onSubmit}>
-        {(submitError) => {
+      <launchForm.Subscribe<unknown>
+        selector={(state) => state.errorMap.onSubmit}
+      >
+        {(submitError: unknown) => {
           const errorMessage = getFormError(submitError);
 
           return errorMessage ? (

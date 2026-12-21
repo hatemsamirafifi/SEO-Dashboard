@@ -87,8 +87,10 @@ export function DomainSearchCard({
             )}
           </controlsForm.Field>
 
-          <controlsForm.Subscribe selector={(state) => state.isSubmitting}>
-            {(isSubmitting) => (
+          <controlsForm.Subscribe<boolean>
+            selector={(state) => state.isSubmitting}
+          >
+            {(isSubmitting: boolean) => (
               <button
                 type="submit"
                 className="btn btn-primary shrink-0 px-6"
@@ -112,8 +114,10 @@ export function DomainSearchCard({
           }}
         </controlsForm.Field>
 
-        <controlsForm.Subscribe selector={(state) => state.errorMap.onSubmit}>
-          {(submitError) => {
+        <controlsForm.Subscribe<unknown>
+          selector={(state) => state.errorMap.onSubmit}
+        >
+          {(submitError: unknown) => {
             const errorMessage = getFormError(submitError);
 
             return errorMessage ? (

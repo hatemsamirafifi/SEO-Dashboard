@@ -182,6 +182,28 @@ export function samBroadKeywordReport(text: string): boolean {
   );
 }
 
+export function samBoundedCachedComparison(text: string): boolean {
+  const request = text.normalize("NFKC");
+  return (
+    /\bkgr\b/iu.test(request) &&
+    /\bmangools\b/iu.test(request) &&
+    /\b(?:cached|stored|saved)\b|محفوظ|مخزن/iu.test(request) &&
+    /\b(?:top|best)\s+\p{Nd}{1,2}\b|(?:أهم|اهم|أفضل|افضل)\s+\p{Nd}{1,2}/iu.test(
+      request,
+    ) &&
+    !/\b(?:all|every|entire|exhaustive|full dataset)\b|جميع|كافة|كل\s+الكلمات|كامل|(?:^|[\s،؛])(?:حسب|لكل)\s/iu.test(
+      request,
+    )
+  );
+}
+
+export function samExhaustiveSavedKeywordRequest(text: string): boolean {
+  const request = text.normalize("NFKC");
+  return /\b(?:all|every|entire|complete|full)\b[^.!?\n]{0,40}\bsaved (?:keywords?|list|dataset)\b|(?:جميع|كافة|كل)\s+(?:الكلمات|كلمات)\s+(?:المفتاحية\s+)?المحفوظة/iu.test(
+    request,
+  );
+}
+
 function haveKeywordReportEvidence(output: unknown): boolean {
   if (
     !output ||
@@ -216,6 +238,12 @@ const CACHED_LOOKUP_TOOLS = new Set([
 ]);
 
 const HOUSEKEEPING_TOOLS = new Set(["set_context", "save_keywords"]);
+
+const FOCUSED_COMPARISON_EVIDENCE = [
+  ["list_saved_keywords", "rows"],
+  ["get_kgr_cached_intelligence", "items"],
+  ["get_mangools_cached_intelligence", "items"],
+] as const;
 
 function haveLookupEvidence(toolName: string, output: unknown): boolean {
   if (!output || typeof output !== "object" || !("data" in output))
@@ -257,7 +285,10 @@ export function samGenerationStep(
   limits: { maxSteps: number; maxToolCalls: number },
   task: SamTask,
   remainingOutput: number,
-  broadKeywordReport = false,
+  options: {
+    broadKeywordReport?: boolean;
+    boundedCachedComparison?: boolean;
+  } = {},
 ) {
   const results = ctx.steps.flatMap((step) => step.toolResults);
   const lastStep = ctx.steps[ctx.steps.length - 1];
@@ -274,16 +305,42 @@ export function samGenerationStep(
       haveLookupEvidence(toolName, output),
     );
   const completeKeywordReport =
-    broadKeywordReport &&
+    options.broadKeywordReport &&
     results.some(
       ({ toolName, output }) =>
         toolName === "analyze_seo_project" && haveKeywordReportEvidence(output),
+    );
+  const completeCachedComparison =
+    task === "focused" &&
+    options.boundedCachedComparison &&
+    FOCUSED_COMPARISON_EVIDENCE.every(([requiredTool, field]) =>
+      results.some(({ toolName, output }) => {
+        if (
+          toolName !== requiredTool ||
+          !output ||
+          typeof output !== "object" ||
+          !("data" in output)
+        )
+          return false;
+        const data = output.data;
+        return (
+          data !== null &&
+          typeof data === "object" &&
+          !("ok" in data && data.ok === false) &&
+          !("cached" in data && data.cached === false) &&
+          Object.entries(data).some(
+            ([key, value]) =>
+              key === field && Array.isArray(value) && value.length > 0,
+          )
+        );
+      }),
     );
   const reserved =
     samStepToolChoice(ctx, limits) ??
     (remainingOutput <= 8192 ||
     usableLookup ||
     completeKeywordReport ||
+    completeCachedComparison ||
     onlyHousekeepingLastStep
       ? { activeTools: [], toolChoice: "none" as const }
       : undefined);

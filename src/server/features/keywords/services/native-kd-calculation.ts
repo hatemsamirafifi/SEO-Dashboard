@@ -20,10 +20,7 @@ import {
 } from "@/server/features/settings/services/KeywordDifficultySettingsService";
 import { enrichWithOpenPageRank } from "@/server/features/openpagerank/OpenPageRankService";
 import { type NativeKdRetainedRecord } from "@/server/lib/keyword-difficulty/native-kd-governance";
-import {
-  inferNativeKdIntent,
-  normalizeNativeKdText,
-} from "@/server/lib/keyword-difficulty/native-kd-v2-arabic";
+import { buildSingleFlightMarketKey } from "@/server/lib/keyword-difficulty/market-level-cache-policy";
 import {
   evaluateNativeKdV2,
   NATIVE_KD_LICENSING_DECISION,
@@ -38,6 +35,17 @@ import {
   buildNativeKdV2InputFromSerp,
   buildRetainedNativeKdRecord,
 } from "./native-kd-record-builder";
+import {
+  buildKeywordOutcome,
+  dedupeItems,
+  inferDefaultIntent,
+  projectOutcomeForRequestingProject,
+  resolveMarketEvidenceContext,
+  scopeKeyFor,
+  type NativeKdKeywordOutcome,
+} from "./native-kd-market-context";
+
+export type { NativeKdKeywordOutcome } from "./native-kd-market-context";
 
 const inFlightScopes = new Map<string, Promise<NativeKdKeywordOutcome>>();
 
@@ -78,50 +86,9 @@ export type NativeKdQuotaEstimate = {
   };
 };
 
-export type NativeKdKeywordOutcome = {
-  keyword: string;
-  normalizedScopeKey: string;
-  status:
-    | "calculated_live"
-    | "reused_retained"
-    | "abstained"
-    | "failed"
-    | "cancelled"
-    | "blocked";
-  persisted: boolean;
-  persistenceReason: string;
-  record: NativeKdRetainedRecord | null;
-  errorMessage: string | null;
-};
+type BatchInput = z.infer<typeof nativeKdBatchInputSchema>;
 
-function dedupeItems(
-  items: readonly z.infer<typeof nativeKdRequestItemSchema>[],
-) {
-  const seen = new Set<string>();
-  const out: z.infer<typeof nativeKdRequestItemSchema>[] = [];
-  for (const item of items) {
-    const key = normalizeNativeKdText(item.keyword);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
-}
-
-function inferDefaultIntent(
-  keyword: string,
-): "informational" | "commercial" | "transactional" {
-  const inferred = inferNativeKdIntent(null, keyword);
-  return inferred === "transactional" ||
-    inferred === "commercial" ||
-    inferred === "informational"
-    ? inferred
-    : "commercial";
-}
-
-async function resolveScopeEligibility(
-  input: z.infer<typeof nativeKdBatchInputSchema>,
-) {
+async function resolveScopeEligibility(input: BatchInput) {
   const settings = await getKeywordDifficultySettingsView({
     organizationId: input.organizationId,
     projectId: input.projectId,
@@ -132,6 +99,7 @@ async function resolveScopeEligibility(
     organizationId: input.organizationId,
     projectId: input.projectId,
   });
+  const market = resolveMarketEvidenceContext(input, cfg, serperCfg);
   const uniqueItems = dedupeItems(input.items);
   const reusable = new Map<string, NativeKdRetainedRecord>();
   const pending: typeof uniqueItems = [];
@@ -144,11 +112,16 @@ async function resolveScopeEligibility(
       keyword: item.keyword,
     };
     const hit = !input.forceRefresh
-      ? await NativeKdEvidenceRepository.getRecord(scope)
-      : { status: "missing" as const, record: null };
-    if (hit.status === "fresh")
+      ? await NativeKdEvidenceRepository.getMarketCacheRecord({
+          ...market.cacheRequest,
+          evidenceIdentity: market.buildEvidenceIdentity(item.keyword),
+          legacyScope: scope,
+          allowLegacyFallback: true,
+        })
+      : null;
+    if (hit?.status === "fresh" && hit.record) {
       reusable.set(buildNativeKdNormalizedScopeKey(scope), hit.record);
-    else pending.push(item);
+    } else pending.push(item);
   }
   let blockedReason: string | null = null;
   if (cfg.mode === "disabled" || !cfg.manualCalculationEnabled) {
@@ -163,7 +136,15 @@ async function resolveScopeEligibility(
     blockedReason =
       "Serper is not configured or enabled for live SERP retrieval.";
   }
-  return { cfg, serperCfg, uniqueItems, reusable, pending, blockedReason };
+  return {
+    cfg,
+    serperCfg,
+    market,
+    uniqueItems,
+    reusable,
+    pending,
+    blockedReason,
+  };
 }
 
 export async function estimateNativeKdQuota(
@@ -215,26 +196,29 @@ export async function calculateNativeKdBatch(
   crawlerRequestsUsed: number;
 }> {
   const input = nativeKdBatchInputSchema.parse(raw);
-  const { cfg, serperCfg, uniqueItems, reusable, pending, blockedReason } =
-    await resolveScopeEligibility(input);
+  const {
+    cfg,
+    serperCfg,
+    market,
+    uniqueItems,
+    reusable,
+    pending,
+    blockedReason,
+  } = await resolveScopeEligibility(input);
   const estimate = await estimateNativeKdQuota(raw);
   if (blockedReason) {
     return {
       estimate,
       crawlerRequestsUsed: 0,
-      outcomes: uniqueItems.map((it) => ({
-        keyword: it.keyword,
-        normalizedScopeKey: buildNativeKdNormalizedScopeKey({
-          locationCode: input.locationCode,
-          languageCode: input.languageCode,
-          keyword: it.keyword,
+      outcomes: uniqueItems.map((it) =>
+        buildKeywordOutcome(input, it.keyword, {
+          status: "blocked",
+          persisted: false,
+          persistenceReason: "Operation blocked.",
+          record: null,
+          errorMessage: blockedReason,
         }),
-        status: "blocked",
-        persisted: false,
-        persistenceReason: "Operation blocked.",
-        record: null,
-        errorMessage: blockedReason,
-      })),
+      ),
     };
   }
   if (pending.length > 0 && !input.confirmQuotaSpend) {
@@ -259,43 +243,40 @@ export async function calculateNativeKdBatch(
 
   for (const item of uniqueItems) {
     if (deps?.signal?.aborted) {
-      outcomes.push({
-        keyword: item.keyword,
-        normalizedScopeKey: buildNativeKdNormalizedScopeKey({
-          locationCode: input.locationCode,
-          languageCode: input.languageCode,
-          keyword: item.keyword,
+      outcomes.push(
+        buildKeywordOutcome(input, item.keyword, {
+          status: "cancelled",
+          persisted: false,
+          persistenceReason: "Cancelled",
+          record: null,
+          errorMessage: "Cancelled by operator.",
         }),
-        status: "cancelled",
-        persisted: false,
-        persistenceReason: "Cancelled",
-        record: null,
-        errorMessage: "Cancelled by operator.",
-      });
+      );
       continue;
     }
-    const scopeKey = buildNativeKdNormalizedScopeKey({
-      locationCode: input.locationCode,
-      languageCode: input.languageCode,
-      keyword: item.keyword,
-    });
+    const scopeKey = scopeKeyFor(input, item.keyword);
     const cached = reusable.get(scopeKey);
     if (cached) {
-      outcomes.push({
-        keyword: item.keyword,
-        normalizedScopeKey: scopeKey,
-        status: "reused_retained",
-        persisted: true,
-        persistenceReason: `Reused retained record (${cached.retentionPolicyId}).`,
-        record: cached,
-        errorMessage: null,
-      });
+      outcomes.push(
+        buildKeywordOutcome(input, item.keyword, {
+          status: "reused_retained",
+          persisted: true,
+          persistenceReason: `Reused retained record (${cached.retentionPolicyId}).`,
+          record: cached,
+          errorMessage: null,
+        }),
+      );
       continue;
     }
-    const flightKey = `${input.organizationId}:${input.projectId}:${scopeKey}`;
+    const evidenceIdentity = market.buildEvidenceIdentity(item.keyword);
+    const flightKey = buildSingleFlightMarketKey({
+      evidenceIdentity,
+      authorization: market.authorization,
+      storageScope: market.sharingGate.effectiveScope,
+    });
     const existing = inFlightScopes.get(flightKey);
     if (existing) {
-      outcomes.push(await existing);
+      outcomes.push(projectOutcomeForRequestingProject(await existing, input));
       continue;
     }
     const runOne = (async (): Promise<NativeKdKeywordOutcome> => {
@@ -312,6 +293,13 @@ export async function calculateNativeKdBatch(
           signal: deps?.signal,
         });
         const rows = serpEvidence.rows;
+        const crawlFn =
+          deps?.crawlFetchFn ??
+          ((url: RequestInfo | URL, i?: RequestInit) => fetch(url, i));
+        const countingFetch: typeof fetch = (u, init) => {
+          crawlerRequestsUsed += 1;
+          return crawlFn(u, init);
+        };
         for (const row of rows) {
           const crawlKey =
             normalizeUrlEvidenceKey(row.url).canonicalUrl ?? row.url;
@@ -321,13 +309,6 @@ export async function calculateNativeKdBatch(
             crawlerRequestsUsed >= cfg.maxCrawlerRequestsPerOperation
           )
             break;
-          const countingFetch: typeof fetch = (u, init) => {
-            crawlerRequestsUsed += 1;
-            const fn =
-              deps?.crawlFetchFn ??
-              ((url: RequestInfo | URL, i?: RequestInit) => fetch(url, i));
-            return fn(u, init);
-          };
           const parsed = await analyzePublicPageStructureSafely({
             url: row.url,
             keyword: item.keyword,
@@ -361,27 +342,28 @@ export async function calculateNativeKdBatch(
           freshnessHours: cfg.evidenceFreshnessHours,
           serpDiagnostics: serpEvidence.diagnostics,
         });
-        const saved = await NativeKdEvidenceRepository.saveRecord(record);
-        return {
-          keyword: item.keyword,
-          normalizedScopeKey: scopeKey,
+        const saved = await NativeKdEvidenceRepository.saveMarketCacheRecord({
+          ...market.cacheRequest,
+          evidenceIdentity,
+          record,
+          writeLegacyShadow: true,
+        });
+        return buildKeywordOutcome(input, item.keyword, {
           status: record.abstained ? "abstained" : "calculated_live",
           persisted: saved.persisted,
           persistenceReason: saved.reason,
           record,
           errorMessage: null,
-        };
+        });
       } catch (err) {
-        return {
-          keyword: item.keyword,
-          normalizedScopeKey: scopeKey,
+        return buildKeywordOutcome(input, item.keyword, {
           status: deps?.signal?.aborted ? "cancelled" : "failed",
           persisted: false,
           persistenceReason: "Not persisted on failure.",
           record: null,
           errorMessage:
             err instanceof Error ? err.message : "Unknown calculation failure",
-        };
+        });
       }
     })();
     inFlightScopes.set(flightKey, runOne);

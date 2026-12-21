@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Plugin as EsbuildPlugin } from "esbuild";
-import type { Plugin } from "vite";
+import type { DepOptimizationConfig, Plugin } from "vite";
 
 // Fixes the "Maximum update depth exceeded" crash in SamConversation during
 // long/rapid multi-tool streaming turns (agents@0.17.3, useAgentChat).
@@ -129,7 +128,11 @@ export function patchAgentsChatReactSource(code: string): {
 
 // Dep pre-bundling reads node_modules from disk with esbuild, bypassing
 // Vite's transform pipeline — patch at the onLoad seam instead.
-const agentsChatReactFixDepOptimizer: EsbuildPlugin = {
+type DepOptimizerPlugin = NonNullable<
+  NonNullable<DepOptimizationConfig["esbuildOptions"]>["plugins"]
+>[number];
+
+const agentsChatReactFixDepOptimizer: DepOptimizerPlugin = {
   name: "agents-chat-react-fix:optimize-deps",
   setup(build) {
     build.onLoad({ filter: AGENTS_CHAT_REACT_PATH }, async (args) => {

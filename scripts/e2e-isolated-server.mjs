@@ -152,6 +152,7 @@ function buildChildEnv() {
   env.VITE_E2E_DOMAIN_FIXTURES = "1";
   env.VITE_E2E_KEYWORD_FIXTURES = "1";
   env.VITE_E2E_AUDIT_FIXTURES = "1";
+  env.VITE_E2E_SAM_FIXTURES = "1";
   env.OPENSEO_E2E_PERSIST_DIR = persistDir;
   env.VITE_SHOW_DEVTOOLS = "false";
   env.PORT = String(port);
