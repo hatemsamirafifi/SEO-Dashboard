@@ -25,12 +25,14 @@ function readEnv(env: object, key: string): string | null {
  */
 export async function resolveSamEffectiveConfig(input: {
   env: object;
-  projectId: string;
+  projectId?: string | null;
   organizationId: string;
 }): Promise<EffectiveAiConfig> {
   const { env, projectId, organizationId } = input;
   const [projectRow, organizationRow] = await Promise.all([
-    AiSettingsRepository.getProjectAiSettingsRow(projectId),
+    projectId
+      ? AiSettingsRepository.getProjectAiSettingsRow(projectId)
+      : Promise.resolve(null),
     AiSettingsRepository.getOrganizationAiSettingsRow(organizationId),
   ]);
   return resolveEffectiveAiConfig({

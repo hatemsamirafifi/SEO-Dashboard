@@ -79,6 +79,12 @@ import {
 } from "@/shared/samSeoAnalyst";
 import { SeoActionRepository } from "@/server/features/sam/actions/SeoActionRepository";
 import { buildSamActionTools } from "./samActionTools";
+import {
+  buildSamWebResearchTools,
+  type WebResearchDependencies,
+} from "./research/samWebResearchTools";
+import { buildExtractKeywordIdeasTool } from "./research/samKeywordIntelligence";
+import { buildProcessCompleteDatasetTool } from "./samCompleteDatasetTool";
 
 // SAM reads more of a site than the onboarding preview: enough pages to work
 // out what a business does, sells, and positions against on its own.
@@ -286,6 +292,8 @@ export function buildSamMcpTools(
     recovery?: ToolRecoveryState;
     /** Bounded wait before the single automatic retry (tests inject instant). */
     sleep?: (ms: number) => Promise<void>;
+    /** Open-web research dependencies (e.g. SearXNG base URL / fetch options). */
+    webResearch?: WebResearchDependencies;
   },
 ): ToolSet {
   const projectId = project.id;
@@ -338,6 +346,12 @@ export function buildSamMcpTools(
       execute: () => Promise.resolve({ factSheet: openSeoFactSheet }),
     }),
     ...scrapeTools(project.domain),
+    ...buildSamWebResearchTools(options?.webResearch),
+    extract_keyword_ideas: buildExtractKeywordIdeasTool(),
+    process_complete_dataset: buildProcessCompleteDatasetTool({
+      projectId,
+      organizationId: authContext.organizationId,
+    }),
     whoami: adapt(whoamiTool),
     analyze_seo_project: tool({
       description:
@@ -475,5 +489,28 @@ export function buildSamMcpTools(
           }),
         }
       : {}),
+  };
+}
+
+/**
+ * Standalone (project-independent) web research tool surface: product facts,
+ * free open-web research tools, keyword-idea extraction, and authorized
+ * external MCP tools passed in by the caller. Never exposes project-scoped,
+ * Search Console, saved-keyword, or paid-provider tools.
+ */
+export function buildSamStandaloneTools(options?: {
+  webResearch?: WebResearchDependencies;
+  externalTools?: ToolSet;
+}): ToolSet {
+  return {
+    get_product_info: tool({
+      description:
+        "The OpenSEO fact sheet: what the product does, plans/pricing, credit costs, integrations, MCP setup. Call before answering questions about OpenSEO itself. Uses no credits.",
+      inputSchema: z.object({}),
+      execute: () => Promise.resolve({ factSheet: openSeoFactSheet }),
+    }),
+    ...buildSamWebResearchTools(options?.webResearch),
+    extract_keyword_ideas: buildExtractKeywordIdeasTool(),
+    ...options?.externalTools,
   };
 }

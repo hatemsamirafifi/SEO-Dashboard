@@ -164,19 +164,54 @@ export function samRequestsOnlyStoredEvidence(text: string): boolean {
  * generation step, or `undefined` to allow all non-excluded tools when
  * no narrower intent applies safely.
  */
+import type { SamResearchMode } from "@/shared/samExecutionProfile";
+import {
+  describeBuiltInCapability,
+  filterCapabilitiesByResearchMode,
+} from "./capabilities/samCapabilityRegistry";
+
 export function selectSamActiveTools(input: {
   request: string;
   task: SamTask;
   stage: SamGenerationStage;
   allToolNames: readonly string[];
+  researchMode?: SamResearchMode;
+  allowExternalMcp?: boolean;
+  allowedSkillTools?: readonly string[];
 }): string[] | undefined {
   if (input.stage === "synthesize" || input.stage === "recover") {
     return [];
   }
 
-  const allSet = new Set(input.allToolNames);
+  // SAM-3 research-mode and skill-permission scoping: when running external
+  // website research, NEVER leak active-project tools; when a skill declares
+  // allowedTools, intersect strictly with authorized tools.
+  let pool: readonly string[] = input.allToolNames;
+  if (
+    input.researchMode === "external_website" ||
+    input.allowExternalMcp === false ||
+    (input.allowedSkillTools && input.allowedSkillTools.length > 0)
+  ) {
+    const descriptors = pool.map((name) =>
+      describeBuiltInCapability(name, "", false),
+    );
+    pool = filterCapabilitiesByResearchMode(
+      descriptors,
+      input.researchMode ?? "connected_project",
+      {
+        allowExternalMcp: input.allowExternalMcp,
+        allowedSkillTools: input.allowedSkillTools,
+      },
+    ).map((cap) => cap.name);
+  }
+
+  const allSet = new Set(pool);
   const text = input.request.normalize("NFKC").trim();
   const localEvidenceOnly = samRequestsOnlyStoredEvidence(text);
+
+  if (input.researchMode === "external_website") {
+    return [...allSet];
+  }
 
   if (looksLikePureExplanation(text)) {
     return filterPresent(CONCEPT_ONLY_TOOLS, allSet);
@@ -216,20 +251,16 @@ export function selectSamActiveTools(input: {
   }
 
   if (explicitlyRequestsCachedOnly(text)) {
-    return input.allToolNames.filter(
-      (name) => !LIVE_OR_CRAWL_TRIGGERS.has(name),
-    );
+    return pool.filter((name) => !LIVE_OR_CRAWL_TRIGGERS.has(name));
   }
 
   if (input.task === "focused" && !hasBroadSeoScope(text)) {
-    return input.allToolNames.filter(
-      (name) => !FOCUSED_EXCLUDED_TOOLS.has(name),
-    );
+    return pool.filter((name) => !FOCUSED_EXCLUDED_TOOLS.has(name));
   }
 
   if (!hasProjectDataIntent(text) && text.length === 0) {
     return filterPresent(CONCEPT_ONLY_TOOLS, allSet);
   }
 
-  return input.allToolNames.filter((name) => !ALWAYS_EXCLUDED_TOOLS.has(name));
+  return pool.filter((name) => !ALWAYS_EXCLUDED_TOOLS.has(name));
 }
