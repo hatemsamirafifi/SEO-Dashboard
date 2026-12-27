@@ -1,5 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UIMessage } from "ai";
+import {
+  samTaskPublicSnapshotSchema,
+  type SamTaskPublicSnapshot,
+} from "@/shared/samTaskState";
 import type { SamReplyLanguage } from "@/shared/samReplyLanguage";
 import type { createSamBrowserLifecycle } from "./samBrowserLifecycle";
 
@@ -117,4 +121,60 @@ export function useSamTerminalReconciliation({
     },
     reconcileIfNeededRef,
   };
+}
+
+export function useSamTaskState(sessionId: string) {
+  const [taskSnapshot, setTaskSnapshot] =
+    useState<SamTaskPublicSnapshot | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/agents/sam-chat/${sessionId}/task`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        const parsed = samTaskPublicSnapshotSchema.safeParse(data);
+        if (parsed.success) setTaskSnapshot(parsed.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
+
+  const applyTraceTask = (rawTask: unknown) => {
+    if (!rawTask) return;
+    const parsed = samTaskPublicSnapshotSchema.safeParse(rawTask);
+    if (parsed.success) setTaskSnapshot(parsed.data);
+  };
+
+  const cancelTask = () => {
+    void fetch(`/agents/sam-chat/${sessionId}/task/cancel`, {
+      method: "POST",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const parsed = samTaskPublicSnapshotSchema.safeParse(data);
+        if (parsed.success) setTaskSnapshot(parsed.data);
+      })
+      .catch(() => undefined);
+  };
+
+  const resumeTask = () => {
+    void fetch(`/agents/sam-chat/${sessionId}/task/resume`, {
+      method: "POST",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        const taskRaw =
+          data && typeof data === "object" && "task" in data
+            ? (data as { task?: unknown }).task
+            : undefined;
+        const parsed = samTaskPublicSnapshotSchema.safeParse(taskRaw);
+        if (parsed.success) setTaskSnapshot(parsed.data);
+      })
+      .catch(() => undefined);
+  };
+
+  return { taskSnapshot, applyTraceTask, cancelTask, resumeTask };
 }
