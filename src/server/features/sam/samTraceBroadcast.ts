@@ -14,9 +14,12 @@ import {
   type SamTraceBus,
 } from "@/server/features/sam/samTraceBus";
 
+import type { SamTaskPublicSnapshot } from "@/shared/samTaskState";
+
 /** The DO broadcasts to its WebSocket connections via this shape. */
 export type TraceBroadcaster = {
   broadcast: (message: string) => void;
+  getTaskSnapshot?: () => SamTaskPublicSnapshot | null;
 };
 
 const FLUSH_DELAY_MS = 250;
@@ -51,11 +54,13 @@ export function createTraceFlushScheduler(
     dirty = false;
     const snap = bus.snapshot();
     if (!snap) return;
+    const task = broadcaster.getTaskSnapshot?.() ?? undefined;
     const frame: SamTraceFrame = {
       type: "sam_trace",
       turnId: snap.turnId,
       events: snap.events,
       ai: snap.ai,
+      ...(task ? { task } : {}),
     };
     try {
       broadcaster.broadcast(JSON.stringify(frame));

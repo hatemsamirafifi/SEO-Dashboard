@@ -42,6 +42,7 @@ const messages = {
 export async function* requireSamCompletion(
   stream: AsyncIterable<unknown>,
   arabic: boolean,
+  options?: { allowSegmentPause?: boolean },
 ): AsyncGenerator {
   const error = (reason: keyof typeof messages): UIMessageChunk => ({
     type: "error",
@@ -100,7 +101,11 @@ export async function* requireSamCompletion(
             "finishReason" in chunk ? chunk.finishReason : undefined;
           if (reason === "stop" && hasAnswerText) yield chunk;
           else if (reason === "tool-calls" && awaitingApproval) yield chunk;
-          else if (reason === "length") yield error("length");
+          else if (reason === "length" && options?.allowSegmentPause) {
+            yield chunk;
+          } else if (reason === "tool-calls" && options?.allowSegmentPause) {
+            yield chunk;
+          } else if (reason === "length") yield error("length");
           else if (reason === "tool-calls") yield error("tools");
           else if (reason === "stop") yield error("empty");
           else yield error("interrupted");

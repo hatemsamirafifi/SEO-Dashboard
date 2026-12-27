@@ -67,6 +67,8 @@ export type SamToolTraceEvent = {
   metadata?: Record<string, unknown>;
 };
 
+import type { SamTaskPublicSnapshot } from "./samTaskState";
+
 /** Wire frame the DO broadcasts to connected clients. */
 export type SamTraceFrame = {
   type: "sam_trace";
@@ -76,6 +78,8 @@ export type SamTraceFrame = {
   events: SamToolTraceEvent[];
   /** Effective AI provider/model — the "AI:" header. Distinct from data providers. */
   ai: { provider: string; model: string | null };
+  /** SAM-3 optional live task snapshot (checkpoint, progress, stage). */
+  task?: SamTaskPublicSnapshot | null;
 };
 
 /** The data-provider identity of a tool, derived from runtime execution only. */

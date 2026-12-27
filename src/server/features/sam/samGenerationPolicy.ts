@@ -26,6 +26,13 @@ export const SAM_BUDGET_REJECTED =
   "The provider rejected SAM's output budget. Ask SAM to continue with a shorter answer.";
 export const SAM_GENERATION_TIMEOUT =
   "SAM's generation timed out. Ask SAM to continue from the available results.";
+export const SAM_SEGMENT_CHECKPOINT =
+  "SAM checkpointed progress and is continuing automatically.";
+export type SamSegmentPauseReason =
+  | "output_window"
+  | "context_compaction"
+  | "step_budget"
+  | "tool_budget";
 // Keep application ceilings separate from the published model context window.
 const GLM_CONTEXT = 1_000_000;
 export const SAM_OUTPUT_TARGETS = {
@@ -36,7 +43,17 @@ export const SAM_OUTPUT_TARGETS = {
   investigation: 32768,
 } satisfies Record<SamTask, number>;
 
-export function samGenerationLimits(read: (key: string) => string | undefined) {
+export function samGenerationLimits(
+  read: (key: string) => string | undefined,
+  overrides?: {
+    maxTurnInput?: number;
+    maxTurnOutput?: number;
+    maxTurnMs?: number | undefined;
+    stepTimeoutMs?: number;
+    chunkTimeoutMs?: number;
+    autoContinue?: boolean;
+  },
+) {
   const value = (key: string, fallback: number) =>
     parsePositiveIntEnv(read(key), fallback);
   const recovery = read("AI_AGENT_MAX_RECOVERY_ATTEMPTS");
@@ -45,9 +62,21 @@ export function samGenerationLimits(read: (key: string) => string | undefined) {
       recovery === "0"
         ? 0
         : Math.min(2, value("AI_AGENT_MAX_RECOVERY_ATTEMPTS", 1)),
-    maxTurnInput: value("AI_AGENT_MAX_TURN_INPUT_TOKENS", 524_288),
-    maxTurnOutput: value("AI_AGENT_MAX_TURN_OUTPUT_TOKENS", 65_536),
-    maxTurnMs: value("AI_AGENT_MAX_TURN_MS", 240_000),
+    maxTurnInput:
+      overrides?.maxTurnInput ??
+      value("AI_AGENT_MAX_TURN_INPUT_TOKENS", 524_288),
+    maxTurnOutput:
+      overrides?.maxTurnOutput ??
+      value("AI_AGENT_MAX_TURN_OUTPUT_TOKENS", 65_536),
+    maxTurnMs:
+      overrides && "maxTurnMs" in overrides
+        ? overrides.maxTurnMs
+        : value("AI_AGENT_MAX_TURN_MS", 240_000),
+    stepTimeoutMs:
+      overrides?.stepTimeoutMs ?? value("AI_AGENT_STEP_TIMEOUT_MS", 180_000),
+    chunkTimeoutMs:
+      overrides?.chunkTimeoutMs ?? value("AI_AGENT_CHUNK_TIMEOUT_MS", 90_000),
+    autoContinue: overrides?.autoContinue ?? false,
     maxGlmOutput: Math.min(
       32_768,
       value("AI_AGENT_GLM53_MAX_OUTPUT_TOKENS", 16_384),
