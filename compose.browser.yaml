@@ -1,0 +1,67 @@
+# Additive compose overlay for SAM's isolated Chromium/Playwright browser bridge.
+#
+#   docker compose -f compose.dev.yaml -f compose.browser.yaml up -d
+#
+# The bridge has no published ports. It joins `sam_browser_ipc` (internal-only,
+# shared with the app container) and `sam_browser_egress` (outbound public web
+# access only). Keep this file additive; do not fold these settings into
+# compose.dev.yaml.
+
+services:
+  sam-browser-bridge:
+    container_name: openseo-sam-browser-bridge
+    build: ./docker/sam-browser-bridge
+    image: open-seo-sam-browser-bridge:local
+    restart: unless-stopped
+    user: "pwuser"
+    read_only: true
+    shm_size: "256m"
+    tmpfs:
+      - /tmp:size=256m
+      - /home/pwuser/.cache:size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: "1.5"
+    mem_limit: "1536m"
+    pids_limit: 256
+    dns:
+      - ${DOCKER_DNS:-192.168.1.1}
+      - 8.8.8.8
+      - 8.8.4.4
+    environment:
+      PORT: "4310"
+      NODE_OPTIONS: "--dns-result-order=ipv4first"
+      SAM_BROWSER_BRIDGE_TOKEN: "${SAM_BROWSER_BRIDGE_TOKEN:-}"
+      SAM_BROWSER_MAX_CONCURRENCY: "${SAM_BROWSER_MAX_CONCURRENCY:-2}"
+      SAM_BROWSER_IDLE_SHUTDOWN_MS: "${SAM_BROWSER_IDLE_SHUTDOWN_MS:-120000}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4310/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - sam_browser_ipc
+      - sam_browser_egress
+
+  open-seo-dev:
+    environment:
+      SAM_BROWSER_BRIDGE_URL: "http://sam-browser-bridge:4310"
+      SAM_BROWSER_BRIDGE_TOKEN: "${SAM_BROWSER_BRIDGE_TOKEN:-}"
+    networks:
+      - default
+      - sam_browser_ipc
+
+networks:
+  sam_browser_ipc:
+    internal: true
+  sam_browser_egress:
+    driver: bridge
