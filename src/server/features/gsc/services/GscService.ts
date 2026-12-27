@@ -249,12 +249,6 @@ async function getPerformance(
   ) {
     throw new GscNotConnectedError(input.projectId);
   }
-  if (input.organizationId && !connection.gscAccountId) {
-    throw new AppError(
-      "FORBIDDEN",
-      "Reconnect the project's verified Search Console property.",
-    );
-  }
   const request = buildSearchAnalyticsRequest(input);
   const client = createGscClient({
     userId: connection.connectedByUserId,
