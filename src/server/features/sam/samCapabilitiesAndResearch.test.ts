@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
@@ -100,10 +100,24 @@ function makeSavedKeywordRows(page: number, count: number) {
 }
 
 describe("SAM-3.3/3.4/3.5 registry, external MCP, SSRF, web research & datasets", () => {
+  const originalBetterAuthSecret = process.env.BETTER_AUTH_SECRET;
+
   beforeEach(() => {
+    if (!process.env.BETTER_AUTH_SECRET) {
+      process.env.BETTER_AUTH_SECRET =
+        "synthetic-unit-test-secret-not-for-production-0000";
+    }
     resetExternalMcpMemoryStoreForTests();
     resetStandaloneSessionMemoryStoreForTests();
     resetDuckDuckGoRateLimitForTests();
+  });
+
+  afterEach(() => {
+    if (originalBetterAuthSecret === undefined) {
+      delete process.env.BETTER_AUTH_SECRET;
+    } else {
+      process.env.BETTER_AUTH_SECRET = originalBetterAuthSecret;
+    }
   });
 
   it("isolates external_website mode from project-bound tools", () => {
