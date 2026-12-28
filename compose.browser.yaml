@@ -37,7 +37,8 @@ services:
     environment:
       PORT: "4310"
       NODE_OPTIONS: "--dns-result-order=ipv4first"
-      SAM_BROWSER_BRIDGE_TOKEN: "${SAM_BROWSER_BRIDGE_TOKEN:-}"
+      # SAM_BROWSER_BRIDGE_TOKEN flows from env_file (compose.ssd-override.yaml)
+      # or shell without an empty override here that would mask env_file.
       SAM_BROWSER_MAX_CONCURRENCY: "${SAM_BROWSER_MAX_CONCURRENCY:-2}"
       SAM_BROWSER_PREWARM: "${SAM_BROWSER_PREWARM:-true}"
       SAM_BROWSER_LAUNCH_TIMEOUT_MS: "${SAM_BROWSER_LAUNCH_TIMEOUT_MS:-20000}"
@@ -61,7 +62,6 @@ services:
   open-seo-dev:
     environment:
       SAM_BROWSER_BRIDGE_URL: "http://sam-browser-bridge:4310"
-      SAM_BROWSER_BRIDGE_TOKEN: "${SAM_BROWSER_BRIDGE_TOKEN:-}"
     networks:
       - default
       - sam_browser_ipc
