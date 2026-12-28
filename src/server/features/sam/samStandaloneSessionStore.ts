@@ -85,10 +85,7 @@ async function readOrgSessions(
   const sessions: StandaloneSamSession[] = [];
   for (const item of list.data) {
     const checked = standaloneSamSessionSchema.safeParse(item);
-    if (
-      checked.success &&
-      checked.data.organizationId === organizationId
-    ) {
+    if (checked.success && checked.data.organizationId === organizationId) {
       sessions.push(checked.data);
     }
   }
@@ -185,11 +182,7 @@ export async function createStandaloneSamSession(input: {
   };
   sessions.push(session);
   await writeOrgSessions(organizationId, sessions, kv);
-  await writeLookup(
-    session.id,
-    { organizationId, userId },
-    kv,
-  );
+  await writeLookup(session.id, { organizationId, userId }, kv);
   return session;
 }
 
@@ -206,12 +199,13 @@ export async function listStandaloneSamSessions(input: {
   return sessions
     .filter(
       (session) =>
-        session.organizationId === organizationId &&
-        session.userId === userId,
+        session.organizationId === organizationId && session.userId === userId,
     )
     .toSorted((a, b) => {
       const byUpdated = b.updatedAt.localeCompare(a.updatedAt);
-      return byUpdated !== 0 ? byUpdated : b.createdAt.localeCompare(a.createdAt);
+      return byUpdated !== 0
+        ? byUpdated
+        : b.createdAt.localeCompare(a.createdAt);
     });
 }
 

@@ -8,6 +8,9 @@
 
 import dns from "node:dns";
 
+/** @typedef {(hostname: string, options: { all: true; verbatim: true }) => Promise<unknown>} LookupFn */
+/** @typedef {{ ok: true; url: URL; addresses: string[] } | { ok: false; reason: string }} BrowserUrlValidation */
+
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
   "metadata",
@@ -27,6 +30,7 @@ const BLOCKED_HOST_SUFFIXES = [
   ".home.arpa",
 ];
 
+/** @param {string} hostname */
 function normalizeHostname(hostname) {
   let host = String(hostname ?? "")
     .trim()
@@ -43,9 +47,14 @@ function normalizeHostname(hostname) {
   return host;
 }
 
+/**
+ * @param {string} address
+ * @returns {number[] | null}
+ */
 function parseIpv4(address) {
   const parts = address.split(".");
   if (parts.length !== 4) return null;
+  /** @type {number[]} */
   const octets = [];
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null;
@@ -56,6 +65,10 @@ function parseIpv4(address) {
   return octets;
 }
 
+/**
+ * @param {number[]} octets
+ * @returns {boolean}
+ */
 function isBlockedIpv4Octets(octets) {
   const [a, b] = octets;
   if (a === 0) return true; // 0.0.0.0/8
@@ -70,8 +83,13 @@ function isBlockedIpv4Octets(octets) {
   return false;
 }
 
+/**
+ * @param {string} part
+ * @returns {number[] | null}
+ */
 function parseIpv6Half(part) {
   if (part === "") return [];
+  /** @type {number[]} */
   const groups = [];
   for (const raw of part.split(":")) {
     if (!/^[0-9a-f]{1,4}$/i.test(raw)) return null;
@@ -80,9 +98,14 @@ function parseIpv6Half(part) {
   return groups;
 }
 
+/**
+ * @param {string} address
+ * @returns {number[] | null}
+ */
 function parseIpv6Groups(address) {
   let input = normalizeHostname(address);
   if (!input.includes(":")) return null;
+  /** @type {[number, number] | null} */
   let embeddedIpv4 = null;
   const lastColon = input.lastIndexOf(":");
   const tail = input.slice(lastColon + 1);
@@ -94,6 +117,7 @@ function parseIpv6Groups(address) {
   }
   const halves = input.split("::");
   if (halves.length > 2) return null;
+  /** @type {number[] | null} */
   let groups;
   if (halves.length === 2) {
     const left = parseIpv6Half(halves[0]);
@@ -101,7 +125,9 @@ function parseIpv6Groups(address) {
     if (!left || !right) return null;
     const missing = 8 - left.length - right.length;
     if (missing < 1) return null;
-    groups = [...left, ...Array(missing).fill(0), ...right];
+    /** @type {number[]} */
+    const zeros = Array.from({ length: missing }, () => 0);
+    groups = [...left, ...zeros, ...right];
   } else {
     groups = parseIpv6Half(input);
     if (!groups || groups.length !== 8) return null;
@@ -113,6 +139,10 @@ function parseIpv6Groups(address) {
   return groups;
 }
 
+/**
+ * @param {number[]} groups
+ * @returns {boolean}
+ */
 function isBlockedIpv6Groups(groups) {
   const first = groups[0];
   if (groups.every((group) => group === 0)) return true; // ::
@@ -155,6 +185,10 @@ function isBlockedIpv6Groups(groups) {
   return false;
 }
 
+/**
+ * @param {string} address
+ * @returns {boolean}
+ */
 function isBlockedAddress(address) {
   const host = normalizeHostname(address);
   if (!host) return true;
@@ -165,11 +199,13 @@ function isBlockedAddress(address) {
   return true; // fail closed on unrecognized address shapes
 }
 
+/** @param {string} host */
 function isIpLiteralHost(host) {
   if (host.includes(":")) return true;
   return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
 }
 
+/** @param {string} host */
 function isBlockedHostname(host) {
   if (!host) return true;
   if (BLOCKED_HOSTNAMES.has(host)) return true;
@@ -180,7 +216,12 @@ function isBlockedHostname(host) {
   return false;
 }
 
+/**
+ * @param {string | undefined} raw
+ * @returns {Set<string>}
+ */
 function parseTestOrigins(raw) {
+  /** @type {Set<string>} */
   const origins = new Set();
   if (!raw) return origins;
   for (const entry of String(raw).split(",")) {
@@ -203,7 +244,13 @@ function parseTestOrigins(raw) {
   return origins;
 }
 
+/**
+ * @param {string} host
+ * @param {LookupFn} lookup
+ * @returns {Promise<string[] | null>}
+ */
 async function resolveAddresses(host, lookup) {
+  /** @type {unknown} */
   let records;
   try {
     records = await lookup(host, { all: true, verbatim: true });
@@ -211,25 +258,46 @@ async function resolveAddresses(host, lookup) {
     return null;
   }
   if (!Array.isArray(records)) {
-    if (records && typeof records.address === "string")
+    if (
+      records &&
+      typeof records === "object" &&
+      "address" in records &&
+      typeof records.address === "string"
+    ) {
       return [records.address];
-    return records === null || records === undefined ? [] : [];
+    }
+    return [];
   }
-  return records
-    .map((record) =>
-      typeof record === "string"
-        ? record
-        : record && typeof record.address === "string"
-          ? record.address
-          : "",
-    )
-    .filter((address) => address.length > 0);
+  /** @type {string[]} */
+  const out = [];
+  for (const item of records) {
+    /** @type {unknown} */
+    const record = item;
+    if (typeof record === "string" && record.length > 0) {
+      out.push(record);
+    } else if (
+      record &&
+      typeof record === "object" &&
+      "address" in record &&
+      typeof record.address === "string" &&
+      record.address.length > 0
+    ) {
+      out.push(record.address);
+    }
+  }
+  return out;
 }
 
 // Test-only escape hatch: SAM_BROWSER_ALLOW_TEST_ORIGINS is a comma-separated
 // list of exact http(s) origins (http://host:port). It is never set in any
 // compose file and is intended strictly for local integration tests.
+/**
+ * @param {string} rawUrl
+ * @param {{ lookup?: LookupFn; allowTestOrigins?: string }} [opts]
+ * @returns {Promise<BrowserUrlValidation>}
+ */
 export async function validateBrowserUrl(rawUrl, opts = {}) {
+  /** @type {URL} */
   let parsed;
   try {
     parsed = new URL(String(rawUrl ?? "").trim());
@@ -242,6 +310,7 @@ export async function validateBrowserUrl(rawUrl, opts = {}) {
   const host = normalizeHostname(parsed.hostname);
   if (!host) return { ok: false, reason: "invalid_hostname" };
 
+  /** @type {LookupFn} */
   const lookup = opts.lookup ?? dns.promises.lookup;
   const testOrigins = parseTestOrigins(
     opts.allowTestOrigins ?? process.env.SAM_BROWSER_ALLOW_TEST_ORIGINS,

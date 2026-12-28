@@ -6,13 +6,40 @@
 // builds a compact, untrusted-data-safe continuation instruction without
 // duplicating completed work or re-calling already-succeeded tools.
 
-import type { SamExecutionSettings } from "@/shared/samExecutionProfile";
+import { z } from "zod";
+import {
+  samExecutionSettingsSchema,
+  type SamExecutionSettings,
+} from "@/shared/samExecutionProfile";
 import type { SamTaskCheckpoint } from "@/shared/samTaskState";
 import type {
   SamProgressDecision,
   SamProgressStopReason,
 } from "./samProgressGuard";
 import type { SamSegmentPauseReason } from "./samGenerationPolicy";
+
+export const SAM_CONTINUATION_CALLBACK = "runScheduledContinuation";
+export const MAX_CONTINUATION_PROMPT_CHARS = 4_000;
+
+export const samScheduledContinuationPayloadSchema = z.object({
+  taskId: z.string().min(1).max(200),
+  executionSettings: samExecutionSettingsSchema,
+  replyLanguage: z.enum(["ar", "en", "auto"]),
+  continuationPrompt: z.string().max(MAX_CONTINUATION_PROMPT_CHARS),
+});
+export type SamScheduledContinuationPayload = z.infer<
+  typeof samScheduledContinuationPayloadSchema
+>;
+
+export function extractContinuationPromptFromBody(
+  body: Record<string, unknown> | undefined,
+): string | null {
+  const raw = body?.samContinuationPrompt;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, MAX_CONTINUATION_PROMPT_CHARS);
+}
 
 export type SamSegmentOutcome = {
   status: "completed" | "aborted" | "error";
@@ -140,10 +167,18 @@ export function evaluateAutoContinuation(input: {
     };
   }
 
-  const hasPendingCursors = checkpoint.datasetCursors.some(
-    (cursor) => !cursor.completed && cursor.nextCursor !== null,
+  // Only force continuation purely from pending cursors (when the model ended
+  // cleanly with pauseReason === null) for explicit exhaustive dataset tools.
+  // Exploratory crawl_website batches stay preserved in continuation prompts
+  // whenever a real segment pause occurs, without re-triggering finished reports.
+  const hasExhaustivePendingCursors = checkpoint.datasetCursors.some(
+    (cursor) =>
+      !cursor.completed &&
+      cursor.nextCursor !== null &&
+      cursor.datasetKey.startsWith("process_complete_dataset"),
   );
-  const needsMoreWork = outcome.pauseReason !== null || hasPendingCursors;
+  const needsMoreWork =
+    outcome.pauseReason !== null || hasExhaustivePendingCursors;
 
   if (!needsMoreWork) {
     return {

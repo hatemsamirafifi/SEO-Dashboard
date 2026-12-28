@@ -119,9 +119,7 @@ function findCoverageRecord(
 
 function isFailedResult(result: Record<string, unknown>): boolean {
   return (
-    result.ok === false ||
-    result.available === false ||
-    result.blocked === true
+    result.ok === false || result.available === false || result.blocked === true
   );
 }
 
@@ -133,9 +131,7 @@ function resolveEvidenceLabel(
   const page = isRecord(result.page) ? result.page : null;
   const candidate =
     readString(result, "query") ??
-    (page
-      ? (readString(page, "url") ?? readString(page, "title"))
-      : null) ??
+    (page ? (readString(page, "url") ?? readString(page, "title")) : null) ??
     readString(result, "url") ??
     dataset ??
     toolName;
@@ -195,8 +191,7 @@ export function extractSamToolProgress(input: {
     readNumber(coverage, "totalCrawled") ??
     readNumber(result, "retrievedRows") ??
     0;
-  const uniqueRows =
-    readNumber(coverage, "uniqueRows") ?? retrievedRows;
+  const uniqueRows = readNumber(coverage, "uniqueRows") ?? retrievedRows;
   const duplicateRows = readNumber(coverage, "duplicateRows") ?? 0;
   const omittedRows = readNumber(coverage, "omittedRows") ?? 0;
   const totalAvailableRows =

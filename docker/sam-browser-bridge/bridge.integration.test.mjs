@@ -31,10 +31,25 @@ const authHeaders = {
   "content-type": "application/json",
 };
 
+/** @param {number} ms */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * @param {unknown} value
+ * @returns {Record<string, unknown>}
+ */
+function asRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value));
+}
+
+/**
+ * @param {string} url
+ * @param {Record<string, unknown>} [extra]
+ * @param {{ signal?: AbortSignal }} [init]
+ */
 async function browse(url, extra = {}, init = {}) {
   const response = await fetch(`${bridgeUrl}/v1/browse`, {
     method: "POST",
@@ -42,16 +57,22 @@ async function browse(url, extra = {}, init = {}) {
     body: JSON.stringify({ url, timeoutMs: 15_000, ...extra }),
     signal: init.signal,
   });
-  const body = await response.json();
-  return { status: response.status, body };
+  /** @type {unknown} */
+  const raw = await response.json();
+  return { status: response.status, body: asRecord(raw) };
 }
 
 async function health() {
   const response = await fetch(`${bridgeUrl}/health`);
-  const body = await response.json();
-  return { status: response.status, body };
+  /** @type {unknown} */
+  const raw = await response.json();
+  return { status: response.status, body: asRecord(raw) };
 }
 
+/**
+ * @param {string} url
+ * @param {string} label
+ */
 async function expectBlocked(url, label) {
   const { status, body } = await browse(url);
   assert.equal(status, 403, `${label}: expected 403, got ${status}`);
@@ -109,10 +130,8 @@ async function run() {
       rendered.body.visibleText.length > 0,
     "SPA visibleText must be populated",
   );
-  assert.ok(
-    Array.isArray(rendered.body.headings?.h1),
-    "SPA headings.h1 must be an array",
-  );
+  const headings = asRecord(rendered.body.headings);
+  assert.ok(Array.isArray(headings.h1), "SPA headings.h1 must be an array");
   assert.ok(
     typeof rendered.body.screenshotBase64 === "string" &&
       rendered.body.screenshotBase64.length > 0,
@@ -146,10 +165,8 @@ async function run() {
       "page with blocked subresource should still render",
     );
     assert.equal(subresource.body.ok, true, "subresource page ok");
-    assert.ok(
-      subresource.body.blockedSubrequestsCount >= 1,
-      "blockedSubrequestsCount must be >= 1",
-    );
+    const blockedCount = Number(subresource.body.blockedSubrequestsCount ?? 0);
+    assert.ok(blockedCount >= 1, "blockedSubrequestsCount must be >= 1");
     console.log("ok - blocked subresource counted");
   }
 
@@ -160,7 +177,8 @@ async function run() {
     assert.equal(checkResult.status, 200, "cookie check page must load");
     assert.equal(checkResult.body.ok, true, "cookie check page ok");
     assert.ok(
-      !/COOKIE_PRESENT/i.test(String(checkResult.body.visibleText ?? "")),
+      typeof checkResult.body.visibleText === "string" &&
+        !/COOKIE_PRESENT/i.test(checkResult.body.visibleText),
       "cookie must not leak across isolated browser contexts",
     );
     console.log("ok - cookie isolation across requests");
@@ -181,7 +199,7 @@ async function run() {
     for (let i = 0; i < 50; i += 1) {
       await sleep(200);
       const check = await health();
-      if (check.body.activeContexts >= 1) {
+      if (Number(check.body.activeContexts ?? 0) >= 1) {
         sawActive = true;
         break;
       }
@@ -193,7 +211,7 @@ async function run() {
     for (let i = 0; i < 100; i += 1) {
       await sleep(200);
       const check = await health();
-      if (check.body.activeContexts === 0) {
+      if (Number(check.body.activeContexts ?? 0) === 0) {
         settled = true;
         break;
       }

@@ -3,6 +3,9 @@
 import { validateBrowserUrl } from "./ssrf.mjs";
 import { extractRenderedPage } from "./extract.mjs";
 
+/** @typedef {import("@playwright/test").Browser} Browser */
+/** @typedef {import("./request.mjs").BrowseOptions} BrowseOptions */
+
 const NETWORK_IDLE_WAIT_MS = 3_000;
 
 export class RequestAbortedError extends Error {
@@ -12,26 +15,52 @@ export class RequestAbortedError extends Error {
   }
 }
 
+/** @param {unknown} error */
 export function safeErrorMessage(error) {
   if (error instanceof Error) return error.message.slice(0, 300);
   return "Browser operation failed.";
 }
 
-function isTimeoutError(error) {
-  if (!error || typeof error !== "object") return false;
-  if (error.name === "TimeoutError") return true;
-  return /timed?\s*out|timeout/i.test(String(error.message ?? ""));
+/** @param {unknown} error */
+function readErrorMessage(error) {
+  if (error instanceof Error) return error.message;
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  return typeof error === "string" ? error : "";
 }
 
+/** @param {unknown} error */
+function isTimeoutError(error) {
+  if (!error || typeof error !== "object") return false;
+  if ("name" in error && error.name === "TimeoutError") return true;
+  return /timed?\s*out|timeout/i.test(readErrorMessage(error));
+}
+
+/** @param {unknown} error */
 function isTransientNavigationError(error) {
   if (!error || typeof error !== "object") return false;
   if (isTimeoutError(error)) return true;
-  const message = String(error.message ?? "");
   return /net::ERR_(?:CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED|CONNECTION_FAILED)|ECONNRESET|socket hang up/i.test(
-    message,
+    readErrorMessage(error),
   );
 }
 
+/**
+ * @param {{
+ *   currentBrowser: Browser;
+ *   startUrl: string;
+ *   options: BrowseOptions;
+ *   abortSignal: AbortSignal;
+ *   onBlocked: (isMain: boolean) => void;
+ *   getBlockedCount: () => number;
+ * }} input
+ */
 async function runBrowseAttempt(input) {
   const { currentBrowser, startUrl, options, abortSignal, onBlocked } = input;
   const context = await currentBrowser.newContext({
@@ -40,6 +69,7 @@ async function runBrowseAttempt(input) {
     ignoreHTTPSErrors: false,
     viewport: { width: 1280, height: 800 },
   });
+  /** @type {Promise<void> | null} */
   let closePromise = null;
   const closeContext = () => {
     if (!closePromise) {
@@ -128,14 +158,14 @@ async function runBrowseAttempt(input) {
     const finalCheck = await validateBrowserUrl(page.url());
     if (!finalCheck.ok) {
       onBlocked(true);
-      return { kind: "blocked" };
+      return { kind: /** @type {const} */ ("blocked") };
     }
-    let redirectRequest = response?.request();
+    let redirectRequest = response?.request() ?? null;
     while (redirectRequest) {
       const hopCheck = await validateBrowserUrl(redirectRequest.url());
       if (!hopCheck.ok) {
         onBlocked(true);
-        return { kind: "blocked" };
+        return { kind: /** @type {const} */ ("blocked") };
       }
       redirectRequest = redirectRequest.redirectedFrom();
     }
@@ -149,13 +179,19 @@ async function runBrowseAttempt(input) {
       maxExcerptChars: options.maxExcerptChars,
     });
     if (abortSignal.aborted) throw new RequestAbortedError();
-    return { kind: "ok", page: pageData };
+    return { kind: /** @type {const} */ ("ok"), page: pageData };
   } finally {
     abortSignal.removeEventListener("abort", onAbort);
     await closeContext();
   }
 }
 
+/**
+ * @param {Browser} currentBrowser
+ * @param {string} startUrl
+ * @param {BrowseOptions} options
+ * @param {AbortSignal} abortSignal
+ */
 export async function executeBrowse(
   currentBrowser,
   startUrl,
@@ -164,7 +200,7 @@ export async function executeBrowse(
 ) {
   let blockedSubrequestsCount = 0;
   for (let attempt = 0; attempt <= 1; attempt += 1) {
-    if (abortSignal.aborted) return { kind: "aborted" };
+    if (abortSignal.aborted) return { kind: /** @type {const} */ ("aborted") };
     let mainBlocked = false;
     try {
       const result = await runBrowseAttempt({
@@ -179,25 +215,31 @@ export async function executeBrowse(
         getBlockedCount: () => blockedSubrequestsCount,
       });
       if (result.kind === "blocked" || mainBlocked) {
-        return { kind: "blocked", blockedSubrequestsCount };
+        return {
+          kind: /** @type {const} */ ("blocked"),
+          blockedSubrequestsCount,
+        };
       }
-      return { kind: "ok", page: result.page };
+      return { kind: /** @type {const} */ ("ok"), page: result.page };
     } catch (error) {
       if (abortSignal.aborted || error instanceof RequestAbortedError) {
-        return { kind: "aborted" };
+        return { kind: /** @type {const} */ ("aborted") };
       }
       if (mainBlocked) {
-        return { kind: "blocked", blockedSubrequestsCount };
+        return {
+          kind: /** @type {const} */ ("blocked"),
+          blockedSubrequestsCount,
+        };
       }
       if (attempt === 0 && isTransientNavigationError(error)) continue;
       if (isTimeoutError(error)) {
-        return { kind: "timeout", error };
+        return { kind: /** @type {const} */ ("timeout"), error };
       }
-      return { kind: "failed", error };
+      return { kind: /** @type {const} */ ("failed"), error };
     }
   }
   return {
-    kind: "failed",
+    kind: /** @type {const} */ ("failed"),
     error: new Error("Browser navigation retry budget exhausted."),
   };
 }

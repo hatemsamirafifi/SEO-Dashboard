@@ -15,6 +15,11 @@ import {
   readJsonBody,
   sendJson,
 } from "./request.mjs";
+
+/** @typedef {import("node:http").IncomingMessage} IncomingMessage */
+/** @typedef {import("node:http").ServerResponse} ServerResponse */
+/** @typedef {import("@playwright/test").Browser} Browser */
+
 const CHROMIUM_ARGS = [
   "--disable-dev-shm-usage",
   "--disable-gpu",
@@ -23,6 +28,12 @@ const CHROMIUM_ARGS = [
   "--disable-background-networking",
 ];
 
+/**
+ * @param {string | undefined} value
+ * @param {number} fallback
+ * @param {number} min
+ * @returns {number}
+ */
 function parseInteger(value, fallback, min) {
   const parsed = Number.parseInt(String(value ?? ""), 10);
   if (!Number.isFinite(parsed) || parsed < min) return fallback;
@@ -42,8 +53,11 @@ const IDLE_SHUTDOWN_MS = parseInteger(
   0,
 );
 
+/** @type {Browser | null} */
 let browser = null;
+/** @type {Promise<Browser> | null} */
 let browserLaunchPromise = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
 let idleTimer = null;
 let activeContexts = 0;
 
@@ -55,6 +69,7 @@ function isBrowserRunning() {
   }
 }
 
+/** @returns {Promise<Browser>} */
 async function getBrowser() {
   if (browser && isBrowserRunning()) return browser;
   if (!browserLaunchPromise) {
@@ -120,6 +135,10 @@ function releaseSlot() {
   if (activeContexts === 0) scheduleIdleShutdown();
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @param {ServerResponse} res
+ */
 async function handleBrowse(req, res) {
   if (!TOKEN) {
     req.resume();
@@ -141,6 +160,7 @@ async function handleBrowse(req, res) {
     return;
   }
 
+  /** @type {unknown} */
   let body;
   try {
     body = await readJsonBody(req);

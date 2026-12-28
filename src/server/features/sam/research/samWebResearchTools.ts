@@ -30,13 +30,18 @@ import {
   MAX_CRAWL_BATCH_SIZE,
   MAX_CRAWL_PAGES,
 } from "./samWebCrawl";
-import {
-  runDuckDuckGoHtmlSearch,
-  type OpenWebSearchResponse,
-  type OpenWebSearchResult,
+import type {
+  OpenWebSearchResponse,
+  OpenWebSearchResult,
 } from "./samDuckDuckGoSearch";
+import { runAuthorizedWebSearch } from "./samWebSearch";
 
-export { crawlPublicWebsite, crawlPublicWebsiteBatch, discoverPublicSitemaps };
+export {
+  crawlPublicWebsite,
+  crawlPublicWebsiteBatch,
+  discoverPublicSitemaps,
+  runAuthorizedWebSearch,
+};
 export { DEFAULT_CRAWL_PAGES, MAX_CRAWL_PAGES };
 export type { OpenWebSearchResponse, OpenWebSearchResult };
 
@@ -54,104 +59,6 @@ export type WebResearchDependencies = {
     opts?: { language?: string; maxResults?: number },
   ) => Promise<OpenWebSearchResponse>;
 };
-
-const searxngPayloadSchema = z.object({
-  results: z
-    .array(
-      z.object({
-        title: z.string().optional(),
-        url: z.string().optional(),
-        content: z.string().optional(),
-      }),
-    )
-    .optional(),
-  suggestions: z.array(z.string()).optional(),
-});
-
-export async function runAuthorizedWebSearch(
-  query: string,
-  options: {
-    language?: string;
-    maxResults?: number;
-    searxngBaseUrl?: string | null;
-    fetchOptions?: SafeFetchOptions;
-  },
-): Promise<OpenWebSearchResponse> {
-  const baseUrl = options.searxngBaseUrl?.trim();
-  if (!baseUrl) {
-    // Free fallback: DuckDuckGo HTML endpoint (SSRF-safe, strict timeout,
-    // rate-limited, honest unavailable on anomaly/CAPTCHA/empty parse).
-    return runDuckDuckGoHtmlSearch(query, {
-      maxResults: options.maxResults,
-      fetchOptions: options.fetchOptions,
-    });
-  }
-  const url = new URL("/search", baseUrl);
-  url.searchParams.set("q", query);
-  url.searchParams.set("format", "json");
-  if (options.language) url.searchParams.set("language", options.language);
-
-  const fetchImpl = options.fetchOptions?.fetchImpl ?? fetch;
-  try {
-    const response = await fetchImpl(url.toString(), {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!response.ok) {
-      return {
-        available: false,
-        source: "searxng",
-        query,
-        results: [],
-        relatedSearches: [],
-        reason: `search_http_${response.status}`,
-        provenance: "unknown",
-      };
-    }
-    const rawJson: unknown = await response.json();
-    const parsed = searxngPayloadSchema.safeParse(rawJson);
-    const payload = parsed.success ? parsed.data : {};
-    const limit = Math.min(20, Math.max(1, options.maxResults ?? 10));
-    const results: OpenWebSearchResult[] = (payload.results ?? [])
-      .slice(0, limit)
-      .flatMap((entry, idx) => {
-        if (!entry.url) return [];
-        let domain = "";
-        try {
-          domain = new URL(entry.url).hostname.replace(/^www\./, "");
-        } catch {
-          return [];
-        }
-        return [
-          {
-            title: (entry.title ?? "").slice(0, 200),
-            url: entry.url,
-            snippet: (entry.content ?? "").slice(0, 400),
-            domain,
-            position: idx + 1,
-          },
-        ];
-      });
-    return {
-      available: true,
-      source: "searxng",
-      query,
-      results,
-      relatedSearches: (payload.suggestions ?? []).slice(0, 15),
-      provenance: "public_search_observation",
-    };
-  } catch {
-    return {
-      available: false,
-      source: "searxng",
-      query,
-      results: [],
-      relatedSearches: [],
-      reason: "search_network_error",
-      provenance: "unknown",
-    };
-  }
-}
 
 export async function analyzePublicPage(
   url: string,

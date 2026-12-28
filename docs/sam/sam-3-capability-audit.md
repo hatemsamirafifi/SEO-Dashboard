@@ -17,7 +17,7 @@
 
 ## 1. Complete SAM Capability Matrix (16 Columns)
 
-Status enum: `IMPLEMENTED_AND_VERIFIED` · `IMPLEMENTED_NOT_VERIFIED` · `PARTIALLY_IMPLEMENTED` · `MISSING` · `DUPLICATED` · `DEPRECATED` · `EXTERNAL_DEPENDENCY_BLOCKED`  
+Status enum: `IMPLEMENTED_AND_VERIFIED` · `IMPLEMENTED_NOT_VERIFIED` · `PARTIALLY_IMPLEMENTED` · `MISSING` · `DUPLICATED` · `DEPRECATED` · `EXTERNAL_DEPENDENCY_BLOCKED`
 Action enum: `REUSE` · `EXTEND` · `REFACTOR` · `IMPLEMENT` · `DEFER`
 
 | Capability                                         | Category              | Existing Implementation                                                                                           | Source Files                                                                                                 | Entry Points                                                                     | Calling Tools                           | Auth Requirements                   | Provider Deps             | Project Deps                 | GSC Dep  | GA4 Dep  | Cost Class                  | Runtime Limits                                                                                      | Test Coverage                                                                                                 | Current Limitations                                                                                         | Action    |

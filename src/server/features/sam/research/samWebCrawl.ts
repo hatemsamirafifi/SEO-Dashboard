@@ -77,10 +77,7 @@ export type CrawlPublicWebsiteOptions = {
   deps?: CrawlDeps;
 };
 
-function emptyCoverage(
-  note: string,
-  failedCount = 0,
-): CrawlCoverage {
+function emptyCoverage(note: string, failedCount = 0): CrawlCoverage {
   return {
     crawledThisBatch: 0,
     totalCrawled: 0,
@@ -145,8 +142,7 @@ export async function discoverPublicSitemaps(
     queue.filter((url) => !seenSitemaps.has(url)),
   );
   const remainingSitemapsCount = remainingSitemaps.size;
-  const truncated =
-    collected.size >= safeLimit || remainingSitemapsCount > 0;
+  const truncated = collected.size >= safeLimit || remainingSitemapsCount > 0;
   const coverageNote = truncated
     ? `Sitemap discovery is incomplete: returned ${collected.size} URL(s) from ${seenSitemaps.size} sitemap(s) checked; ${remainingSitemapsCount} sitemap(s) remain queued${collected.size >= safeLimit ? ` and the ${safeLimit}-URL result limit was reached` : ""}. Treat discovered URLs as a sample, not complete site coverage.`
     : `Sitemap discovery checked ${seenSitemaps.size} sitemap(s) and returned ${collected.size} URL(s).`;
@@ -250,10 +246,7 @@ export async function crawlPublicWebsiteBatch(
   let failedCount = state.failedCount;
 
   while (queue.length > 0 && pages.length < batchSize) {
-    if (
-      state.maxTotalPages !== null &&
-      totalCrawled >= state.maxTotalPages
-    ) {
+    if (state.maxTotalPages !== null && totalCrawled >= state.maxTotalPages) {
       break;
     }
     const nextUrl = queue.shift();

@@ -15,14 +15,17 @@ export type OpenWebSearchResult = {
   snippet: string;
   domain: string;
   position: number;
+  engines?: string[];
 };
 
 export type OpenWebSearchResponse = {
   available: boolean;
   source: "searxng" | "duckduckgo_public" | "none";
   query: string;
+  language?: string;
   results: OpenWebSearchResult[];
   relatedSearches: string[];
+  unresponsiveEngines?: string[];
   reason?: string;
   provenance: "public_search_observation" | "unknown";
 };
@@ -200,10 +203,7 @@ export async function runDuckDuckGoHtmlSearch(
     return unavailableDuckDuckGoResponse(query);
   }
 
-  const { results, relatedSearches } = parseDuckDuckGoHtml(
-    fetched.body,
-    limit,
-  );
+  const { results, relatedSearches } = parseDuckDuckGoHtml(fetched.body, limit);
   if (results.length === 0) {
     return unavailableDuckDuckGoResponse(query);
   }

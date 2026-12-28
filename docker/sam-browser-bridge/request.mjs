@@ -2,6 +2,12 @@
 
 import crypto from "node:crypto";
 
+/** @typedef {import("node:http").IncomingMessage} IncomingMessage */
+/** @typedef {import("node:http").ServerResponse} ServerResponse */
+/** @typedef {"load" | "domcontentloaded" | "networkidle" | "commit"} WaitUntilMode */
+/** @typedef {{ timeoutMs: number; waitUntil: WaitUntilMode; captureScreenshot: boolean; maxExcerptChars: number }} BrowseOptions */
+/** @typedef {{ ok: true; url: string; options: BrowseOptions } | { ok: false; error: string }} ParsedBrowseInput */
+
 const MAX_BODY_BYTES = 32 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MIN_TIMEOUT_MS = 2_000;
@@ -11,12 +17,18 @@ const MAX_EXCERPT_CHARS = 20_000;
 const MIN_EXCERPT_CHARS = 500;
 
 export class BodyError extends Error {
+  /** @param {string} code */
   constructor(code) {
     super(code);
     this.code = code;
   }
 }
 
+/**
+ * @param {ServerResponse} res
+ * @param {number} status
+ * @param {unknown} payload
+ */
 export function sendJson(res, status, payload) {
   if (res.writableEnded || res.destroyed) return;
   try {
@@ -32,6 +44,11 @@ export function sendJson(res, status, payload) {
   }
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @param {string} token
+ * @returns {boolean}
+ */
 export function isAuthorized(req, token) {
   const header = req.headers.authorization;
   if (typeof header !== "string") return false;
@@ -50,11 +67,17 @@ export function isAuthorized(req, token) {
   }
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @returns {Promise<unknown>}
+ */
 export function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
     const chunks = [];
     let size = 0;
     let settled = false;
+    /** @param {string} code */
     const fail = (code) => {
       if (settled) return;
       settled = true;
@@ -66,7 +89,7 @@ export function readJsonBody(req) {
       fail("payload_too_large");
       return;
     }
-    req.on("data", (chunk) => {
+    req.on("data", (/** @type {Buffer} */ chunk) => {
       if (settled) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
@@ -98,11 +121,27 @@ export function readJsonBody(req) {
   });
 }
 
+/**
+ * @param {unknown} body
+ * @returns {ParsedBrowseInput}
+ */
 export function parseBrowseInput(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, error: "Request body must be a JSON object." };
   }
-  const { url } = body;
+  /** @type {unknown} */
+  const url = "url" in body ? body.url : undefined;
+  /** @type {unknown} */
+  const rawTimeoutMs = "timeoutMs" in body ? body.timeoutMs : undefined;
+  /** @type {unknown} */
+  const rawWaitUntil = "waitUntil" in body ? body.waitUntil : undefined;
+  /** @type {unknown} */
+  const rawCaptureScreenshot =
+    "captureScreenshot" in body ? body.captureScreenshot : undefined;
+  /** @type {unknown} */
+  const rawMaxExcerptChars =
+    "maxExcerptChars" in body ? body.maxExcerptChars : undefined;
+
   if (typeof url !== "string" || !url.trim()) {
     return { ok: false, error: "url must be a non-empty string." };
   }
@@ -110,49 +149,46 @@ export function parseBrowseInput(body) {
     return { ok: false, error: "url is too long." };
   }
   let timeoutMs = DEFAULT_TIMEOUT_MS;
-  if (body.timeoutMs !== undefined) {
-    if (
-      typeof body.timeoutMs !== "number" ||
-      !Number.isFinite(body.timeoutMs)
-    ) {
+  if (rawTimeoutMs !== undefined) {
+    if (typeof rawTimeoutMs !== "number" || !Number.isFinite(rawTimeoutMs)) {
       return { ok: false, error: "timeoutMs must be a number." };
     }
     timeoutMs = Math.min(
       MAX_TIMEOUT_MS,
-      Math.max(MIN_TIMEOUT_MS, Math.round(body.timeoutMs)),
+      Math.max(MIN_TIMEOUT_MS, Math.round(rawTimeoutMs)),
     );
   }
+  /** @type {WaitUntilMode} */
   let waitUntil = "domcontentloaded";
-  if (body.waitUntil !== undefined) {
-    const allowed = new Set([
-      "load",
-      "domcontentloaded",
-      "networkidle",
-      "commit",
-    ]);
-    if (typeof body.waitUntil !== "string" || !allowed.has(body.waitUntil)) {
+  if (rawWaitUntil !== undefined) {
+    if (
+      rawWaitUntil !== "load" &&
+      rawWaitUntil !== "domcontentloaded" &&
+      rawWaitUntil !== "networkidle" &&
+      rawWaitUntil !== "commit"
+    ) {
       return { ok: false, error: "waitUntil is not supported." };
     }
-    waitUntil = body.waitUntil;
+    waitUntil = rawWaitUntil;
   }
   let captureScreenshot = false;
-  if (body.captureScreenshot !== undefined) {
-    if (typeof body.captureScreenshot !== "boolean") {
+  if (rawCaptureScreenshot !== undefined) {
+    if (typeof rawCaptureScreenshot !== "boolean") {
       return { ok: false, error: "captureScreenshot must be a boolean." };
     }
-    captureScreenshot = body.captureScreenshot;
+    captureScreenshot = rawCaptureScreenshot;
   }
   let maxExcerptChars = DEFAULT_MAX_EXCERPT_CHARS;
-  if (body.maxExcerptChars !== undefined) {
+  if (rawMaxExcerptChars !== undefined) {
     if (
-      typeof body.maxExcerptChars !== "number" ||
-      !Number.isFinite(body.maxExcerptChars)
+      typeof rawMaxExcerptChars !== "number" ||
+      !Number.isFinite(rawMaxExcerptChars)
     ) {
       return { ok: false, error: "maxExcerptChars must be a number." };
     }
     maxExcerptChars = Math.min(
       MAX_EXCERPT_CHARS,
-      Math.max(MIN_EXCERPT_CHARS, Math.round(body.maxExcerptChars)),
+      Math.max(MIN_EXCERPT_CHARS, Math.round(rawMaxExcerptChars)),
     );
   }
   return {

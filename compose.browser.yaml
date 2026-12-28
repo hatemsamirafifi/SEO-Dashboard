@@ -6,6 +6,10 @@
 # shared with the app container) and `sam_browser_egress` (outbound public web
 # access only). Keep this file additive; do not fold these settings into
 # compose.dev.yaml.
+#
+# Note: when a local `.dev.vars` file exists, Wrangler/workerd reads Worker
+# bindings from `.dev.vars` instead of container `process.env`. Mirror
+# SAM_BROWSER_BRIDGE_URL and SAM_BROWSER_BRIDGE_TOKEN into `.dev.vars`.
 
 services:
   sam-browser-bridge:

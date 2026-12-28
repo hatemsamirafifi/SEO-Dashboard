@@ -44,7 +44,13 @@ import {
   inferStageKeyFromTool,
   toSamTaskPublicSnapshot,
 } from "@/server/features/sam/samTaskLifecycle";
-import { evaluateAutoContinuation } from "@/server/features/sam/samAutoContinuation";
+import {
+  evaluateAutoContinuation,
+  extractContinuationPromptFromBody,
+  SAM_CONTINUATION_CALLBACK,
+  samScheduledContinuationPayloadSchema,
+  type SamScheduledContinuationPayload,
+} from "@/server/features/sam/samAutoContinuation";
 import type { SamTaskCheckpoint } from "@/shared/samTaskState";
 import { prepareSam3TurnBootstrap } from "@/server/features/sam/samTurnBootstrap";
 import { resolveSamKvEnv } from "@/server/features/sam/samKvBinding";
@@ -109,7 +115,11 @@ import {
   selectSamActiveTools,
 } from "@/server/features/sam/samToolSelection";
 import { buildSamTerminalTelemetry } from "@/server/features/sam/samTurnTelemetry";
-import { parsePollConfig } from "@/server/features/sam/samTurnControls";
+import {
+  countToolCalls,
+  parsePollConfig,
+  samStepToolChoice,
+} from "@/server/features/sam/samTurnControls";
 import { resolveSamEffectiveConfig } from "@/server/features/sam/samEffectiveConfig";
 import {
   AiProviderRegistry,
@@ -240,6 +250,7 @@ export class SamChatAgent extends Think {
   private taskStore: ReturnType<typeof createSamTaskStore> | null = null;
   private progressGuard = createSamProgressGuard();
   private turnAutoContinuationPending = false;
+  private pendingContinuationPrompt: string | null = null;
 
   // Per-conversation tool dedup + logging. Created lazily on the first turn
   // (needs the session's project id); survives across turns of the same
@@ -650,6 +661,7 @@ export class SamChatAgent extends Think {
       };
       this.turnAllowedSkillTools = undefined;
       this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
       const segmentPolicy = resolveSamSegmentPolicy(
         this.turnExecutionSettings.profile,
         readEnv,
@@ -760,10 +772,14 @@ export class SamChatAgent extends Think {
         activeSkillPrompt: boot.activeSkillPrompt,
         profile: this.turnExecutionSettings.profile,
       });
+      const continuationPrompt = turnContext.continuation
+        ? extractContinuationPromptFromBody(turnContext.body)
+        : null;
       const turn: TurnConfig = {
         system: [
           basePrompt,
           sam3Instruction,
+          continuationPrompt,
           samReplyLanguageInstruction(replyLanguage),
         ]
           .filter(Boolean)
@@ -893,6 +909,14 @@ export class SamChatAgent extends Think {
 
   override beforeStep(ctx: PrepareStepContext) {
     if (!this.turnLimits || !this.generation) return;
+    const stepBudgetHit = Boolean(samStepToolChoice(ctx, this.turnLimits));
+    if (stepBudgetHit && this.turnExecutionSettings.autoContinue) {
+      this.generation.markSegmentPause(
+        countToolCalls(ctx.steps) >= this.turnLimits.maxToolCalls
+          ? "tool_budget"
+          : "step_budget",
+      );
+    }
     const { reserved, stage } = samGenerationStep(
       ctx,
       this.turnLimits,
@@ -1037,12 +1061,14 @@ export class SamChatAgent extends Think {
           { pauseReason: cont.pauseReason },
         );
         this.turnAutoContinuationPending = true;
+        this.pendingContinuationPrompt = cont.continuationPrompt;
       } else {
         this.activeTask = await taskStore.transitionState(
           updatedTask,
           cont.terminalState,
           { blockReason: cont.detail ?? null, pauseReason: null },
         );
+        this.pendingContinuationPrompt = null;
       }
     }
 
@@ -1140,21 +1166,60 @@ export class SamChatAgent extends Think {
       );
     }
 
-    // SAM-3: Trigger automatic continuation after persistence settles if
-    // checkpointed and NOT cancelled.
+    // SAM-3: Schedule automatic continuation OUTSIDE Think's admitted turn
+    // context so `_assertNotInsideAdmittedTurn` never rejects it.
     if (this.turnAutoContinuationPending && this.activeTask) {
       const taskId = this.activeTask.taskId;
+      const continuationPrompt = this.pendingContinuationPrompt ?? "";
       this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
       const cancelled = await this.getTaskStore().isTaskCancelled(taskId);
       if (!cancelled) {
-        void this.continueLastTurn({
-          samExecutionSettings: this.turnExecutionSettings,
-          samReplyLanguage: this.turnReplyInArabic ? "ar" : "auto",
-        }).catch((error: unknown) => {
-          console.error("[sam] auto-continuation failed", error);
+        const payload: SamScheduledContinuationPayload = {
+          taskId,
+          executionSettings: this.turnExecutionSettings,
+          replyLanguage: this.turnReplyInArabic ? "ar" : "auto",
+          continuationPrompt: continuationPrompt.slice(0, 4_000),
+        };
+        await this.schedule(
+          new Date(Date.now() + 250),
+          SAM_CONTINUATION_CALLBACK,
+          payload,
+        ).catch((error: unknown) => {
+          console.error("[sam] failed to schedule auto-continuation", error);
         });
       }
     }
+  }
+
+  /**
+   * Alarm callback that executes a checkpointed SAM-3 continuation outside the
+   * previous admitted turn. Idempotent: skips if cancelled, missing, or no
+   * longer in the `checkpointed` state for the exact `taskId`.
+   */
+  async runScheduledContinuation(payload: unknown): Promise<void> {
+    const parsed = samScheduledContinuationPayloadSchema.safeParse(payload);
+    if (!parsed.success) return;
+    const { taskId, executionSettings, replyLanguage, continuationPrompt } =
+      parsed.data;
+    const store = this.getTaskStore();
+    if (await store.isTaskCancelled(taskId)) return;
+    const active = await store.loadActiveTask();
+    if (
+      !active ||
+      active.taskId !== taskId ||
+      active.state !== "checkpointed" ||
+      active.cancelledAt !== null
+    ) {
+      return;
+    }
+    await this.continueLastTurn({
+      samExecutionSettings: executionSettings,
+      samReplyLanguage: replyLanguage,
+      samContinuationPrompt: continuationPrompt,
+    }).catch((error: unknown) => {
+      console.error("[sam] scheduled auto-continuation failed", error);
+    });
   }
 
   /**
@@ -1270,7 +1335,10 @@ export class SamChatAgent extends Think {
         ? "تعذّر تحميل أدوات سام. أعد المحاولة بعد لحظة."
         : "SAM could not load the SEO tools. Wait a moment and try again."
       : normalized.message;
-    if (ctx?.messagesPersisted) {
+    const isPlannedSegmentPause =
+      this.turnExecutionSettings.autoContinue &&
+      this.generation?.segmentPauseReason() !== null;
+    if (ctx?.messagesPersisted && !isPlannedSegmentPause) {
       void this.addMessages([
         {
           id: crypto.randomUUID(),
@@ -1305,19 +1373,46 @@ export class SamChatAgent extends Think {
     return sanitizeTranscript(super.messages);
   }
 
+  private currentTaskSnapshot = () =>
+    this.activeTask ? toSamTaskPublicSnapshot(this.activeTask) : null;
+
+  private async cancelScheduledContinuations(): Promise<void> {
+    try {
+      for (const sched of this.getSchedules()) {
+        if (sched.callback === SAM_CONTINUATION_CALLBACK) {
+          await this.cancelSchedule(sched.id);
+        }
+      }
+    } catch {
+      // Best-effort cleanup of pending continuation alarms.
+    }
+  }
+
   override async onConnect(
     connection: Connection,
     ctx: ConnectionContext,
   ): Promise<void> {
     await super.onConnect?.(connection, ctx);
-    sendTraceSnapshotOnConnect(connection, this.traceBus);
+    sendTraceSnapshotOnConnect(
+      connection,
+      this.traceBus,
+      this.currentTaskSnapshot,
+    );
   }
 
   override async onMessage(
     connection: Connection,
     message: WSMessage,
   ): Promise<void> {
-    if (handleTraceWebSocketMessage(connection, message, this.traceBus)) return;
+    if (
+      handleTraceWebSocketMessage(
+        connection,
+        message,
+        this.traceBus,
+        this.currentTaskSnapshot,
+      )
+    )
+      return;
     await super.onMessage?.(connection, message);
   }
 
@@ -1336,6 +1431,8 @@ export class SamChatAgent extends Think {
     }
     if (request.method === "POST" && url.pathname.endsWith("/task/cancel")) {
       this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
+      await this.cancelScheduledContinuations();
       const cancelled = await this.getTaskStore().markCancelled(
         this.activeTask?.taskId,
       );
@@ -1370,7 +1467,11 @@ export class SamChatAgent extends Think {
         task: toSamTaskPublicSnapshot(this.activeTask),
       });
     }
-    const trace = handleTraceHttpRequest(request, this.traceBus);
+    const trace = handleTraceHttpRequest(
+      request,
+      this.traceBus,
+      this.currentTaskSnapshot,
+    );
     if (trace) return trace;
     // The rewind helper needs the protected waitUntilStable; bind it here so
     // the helper sees a plain async function (lint-safe structural typing).

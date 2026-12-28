@@ -968,4 +968,145 @@ describe("SAM-3.3/3.4/3.5 registry, external MCP, SSRF, web research & datasets"
     expect(throttled.results).toEqual([]);
     expect(mockedFetch).toHaveBeenCalledTimes(2);
   });
+
+  it("queries SearXNG with EN/AR language, deduplicates URLs across engines, and keeps provenance", async () => {
+    const requestedUrls: string[] = [];
+    const mockedFetch = vi.fn((input: string | URL | Request) => {
+      const urlStr =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      requestedUrls.push(urlStr);
+      const isArabic = new URL(urlStr).searchParams.get("language") === "ar";
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            results: isArabic
+              ? [
+                  {
+                    title: "تحسين محركات البحث",
+                    url: "https://example.org/ar/seo/",
+                    content: "دليل عملي بالعربية",
+                    engine: "bing",
+                  },
+                  {
+                    title: "تحسين محركات البحث - مكرر",
+                    url: "https://example.org/ar/seo#section",
+                    content: "نسخة مكررة",
+                    engines: ["google"],
+                  },
+                ]
+              : [
+                  {
+                    title: "Astro Framework",
+                    url: "https://astro.build/",
+                    content: "Content-driven web framework",
+                    engine: "google",
+                  },
+                  {
+                    title: "Astro Framework dup",
+                    url: "https://astro.build/#hero",
+                    content: "Duplicate fragment URL",
+                    engines: ["bing"],
+                  },
+                  {
+                    title: "Astro Docs",
+                    url: "https://docs.astro.build/en/getting-started",
+                    content: "Official documentation",
+                    engines: ["duckduckgo"],
+                  },
+                ],
+            suggestions: isArabic ? ["سيو للمبتدئين"] : ["astro vs nextjs"],
+            unresponsive_engines: [["qwant", "timeout"]],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    });
+    const tools = buildSamWebResearchTools({
+      searxngBaseUrl: "http://sam-searxng:8080",
+      fetchOptions: {
+        validateUrl: (url) => Promise.resolve(url),
+        fetchImpl: mockedFetch as unknown as typeof fetch,
+      },
+    });
+
+    const enRes = await (tools.web_search as any).execute(
+      { query: "astro web framework", language: "en", maxResults: 5 },
+      {},
+    );
+    expect(enRes.available).toBe(true);
+    expect(enRes.source).toBe("searxng");
+    expect(enRes.language).toBe("en");
+    expect(enRes.provenance).toBe("public_search_observation");
+    expect(enRes.unresponsiveEngines).toEqual(["qwant"]);
+    expect(enRes.results).toHaveLength(2);
+    expect(enRes.results[0].position).toBe(1);
+    expect(enRes.results[0].engines).toEqual(["google", "bing"]);
+    expect(enRes.results[1].position).toBe(2);
+
+    const arRes = await (tools.research_serp as any).execute(
+      { query: "تحسين محركات البحث", language: "ar" },
+      {},
+    );
+    expect(arRes.available).toBe(true);
+    expect(arRes.language).toBe("ar");
+    expect(arRes.results).toHaveLength(1);
+    expect(arRes.results[0].engines).toEqual(["bing", "google"]);
+    expect(arRes.relatedSearches).toEqual(["سيو للمبتدئين"]);
+    expect(requestedUrls[0]).toContain("language=en");
+    expect(requestedUrls[1]).toContain("language=ar");
+  });
+
+  it("falls back to DuckDuckGo HTML when SearXNG returns empty or error, and reports honest unavailable if both fail", async () => {
+    resetDuckDuckGoRateLimitForTests();
+    const ddgHtml = `<html><body><div class="result"><a class="result__a" href="https://example.net/guide">Fallback Guide</a><div class="result__snippet">From DDG</div></div></body></html>`;
+    const mockedFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [],
+            unresponsive_engines: [["bing", "timeout"]],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(ddgHtml, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("blocked", { status: 429 }));
+
+    const tools = buildSamWebResearchTools({
+      searxngBaseUrl: "http://sam-searxng:8080",
+      fetchOptions: {
+        validateUrl: (url) => Promise.resolve(url),
+        fetchImpl: mockedFetch as unknown as typeof fetch,
+      },
+    });
+    const fellBack = await (tools.web_search as any).execute(
+      { query: "seo guide", language: "en" },
+      {},
+    );
+    expect(fellBack.available).toBe(true);
+    expect(fellBack.source).toBe("duckduckgo_public");
+    expect(fellBack.unresponsiveEngines).toEqual(["bing"]);
+    expect(fellBack.results[0].url).toBe("https://example.net/guide");
+
+    resetDuckDuckGoRateLimitForTests();
+    const bothFailed = await (tools.web_search as any).execute(
+      { query: "seo guide", language: "en" },
+      {},
+    );
+    expect(bothFailed.available).toBe(false);
+    expect(bothFailed.results).toEqual([]);
+    expect(bothFailed.provenance).toBe("unknown");
+    expect(bothFailed.reason).toContain("search_http_502");
+  });
 });
