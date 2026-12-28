@@ -13,9 +13,27 @@ const MIN_NAVIGATION_TIMEOUT_MS = 2_000;
 const MAX_NAVIGATION_TIMEOUT_MS = 30_000;
 const MIN_EXCERPT_CHARS = 500;
 const MAX_EXCERPT_CHARS = 20_000;
-const BRIDGE_REQUEST_OVERHEAD_MS = 5_000;
+const BRIDGE_REQUEST_OVERHEAD_MS = 10_000;
+const COLD_START_RETRY_DELAY_MS = 250;
 const UNCONFIGURED_ERROR =
   "Headless JS browser bridge is not configured in this environment. Use web_fetch for static HTML pages.";
+
+import {
+  bridgeFailureSchema,
+  checkBrowserBridgeHealth,
+  isRetryableColdStartFailure,
+  resolveBrowserBridgeConfig,
+  waitWithAbort,
+  type BrowserBridgeConfig,
+  type BrowserBridgeHealth,
+} from "./samBrowserBridgeHealth";
+
+export {
+  checkBrowserBridgeHealth,
+  resolveBrowserBridgeConfig,
+  type BrowserBridgeConfig,
+  type BrowserBridgeHealth,
+};
 
 export type BrowsePageWaitUntil =
   | "load"
@@ -83,12 +101,6 @@ export type BrowsePageFailure = {
 
 export type BrowsePageResult = BrowsePageSuccess | BrowsePageFailure;
 
-export type BrowserBridgeConfig = {
-  url: string | null;
-  token: string | null;
-  configured: boolean;
-};
-
 const linkSchema = z.object({
   href: z.string(),
   anchor: z.string(),
@@ -119,13 +131,6 @@ const bridgeSuccessSchema = z.object({
   provenance: z.literal("public_rendered_web_observation"),
   contentTrust: z.literal("untrusted_research_data"),
   screenshotBase64: z.string().nullable().optional(),
-});
-
-const bridgeFailureSchema = z.object({
-  ok: z.literal(false).optional(),
-  reason: z.string().optional(),
-  error: z.string().optional(),
-  blockedSubrequestsCount: z.number().int().nonnegative().optional(),
 });
 
 function clampNavigationTimeoutMs(value: number | undefined): number {
@@ -268,30 +273,6 @@ function mapBridgeFailure(input: {
   );
 }
 
-export function resolveBrowserBridgeConfig(
-  readEnv: (key: string) => string | null | undefined,
-): BrowserBridgeConfig {
-  const rawUrl = readEnv("SAM_BROWSER_BRIDGE_URL")?.trim() ?? "";
-  const token = readEnv("SAM_BROWSER_BRIDGE_TOKEN")?.trim() ?? "";
-  let url: string | null = null;
-  if (rawUrl) {
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        url = parsed.toString().replace(/\/+$/, "");
-      }
-    } catch {
-      url = null;
-    }
-  }
-  const normalizedToken = token.length > 0 ? token : null;
-  return {
-    url,
-    token: normalizedToken,
-    configured: Boolean(url && normalizedToken),
-  };
-}
-
 export async function browsePublicPage(
   url: string,
   options: BrowsePageOptions = {},
@@ -339,93 +320,110 @@ export async function browsePublicPage(
   if (options.waitUntil) body.waitUntil = options.waitUntil;
   if (maxExcerptChars !== undefined) body.maxExcerptChars = maxExcerptChars;
 
-  const timeoutController = new AbortController();
-  const timer = setTimeout(() => timeoutController.abort(), requestTimeoutMs);
-  const signals = options.signal
-    ? [options.signal, timeoutController.signal]
-    : [timeoutController.signal];
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  let response: Response;
-  let responseText: string;
-  try {
-    response = await fetchImpl(`${bridgeUrl}/v1/browse`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${bridgeToken}`,
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.any(signals),
-    });
-    responseText = await response.text();
-  } catch {
-    if (options.signal?.aborted) {
-      return failure(rawUrl, "aborted", "Browser request was aborted.");
-    }
-    if (timeoutController.signal.aborted) {
+  for (let attempt = 0; attempt <= 1; attempt += 1) {
+    const timeoutController = new AbortController();
+    const timer = setTimeout(() => timeoutController.abort(), requestTimeoutMs);
+    const signals = options.signal
+      ? [options.signal, timeoutController.signal]
+      : [timeoutController.signal];
+
+    let response: Response;
+    let responseText: string;
+    try {
+      response = await fetchImpl(`${bridgeUrl}/v1/browse`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bridgeToken}`,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any(signals),
+      });
+      responseText = await response.text();
+    } catch {
+      if (options.signal?.aborted) {
+        return failure(rawUrl, "aborted", "Browser request was aborted.");
+      }
+      if (timeoutController.signal.aborted) {
+        return failure(
+          rawUrl,
+          "timeout",
+          `Browser bridge request timed out after ${requestTimeoutMs}ms.`,
+        );
+      }
       return failure(
         rawUrl,
-        "timeout",
-        `Browser bridge request timed out after ${requestTimeoutMs}ms.`,
+        "network_error",
+        "Browser bridge network request failed.",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let decoded: unknown = null;
+    try {
+      decoded = responseText.trim() ? JSON.parse(responseText) : null;
+    } catch {
+      decoded = null;
+    }
+    if (!response.ok) {
+      if (
+        attempt === 0 &&
+        isRetryableColdStartFailure(response.status, decoded)
+      ) {
+        const waited = await waitWithAbort(
+          COLD_START_RETRY_DELAY_MS,
+          options.signal,
+        );
+        if (!waited) {
+          return failure(rawUrl, "aborted", "Browser request was aborted.");
+        }
+        continue;
+      }
+      return mapBridgeFailure({
+        rawUrl,
+        status: response.status,
+        decoded,
+        token: bridgeToken,
+        timeoutMs,
+      });
+    }
+
+    const parsed = bridgeSuccessSchema.safeParse(decoded);
+    if (!parsed.success) {
+      return failure(
+        rawUrl,
+        "invalid_response",
+        "Browser bridge returned an unexpected response shape.",
       );
     }
-    return failure(
-      rawUrl,
-      "network_error",
-      "Browser bridge network request failed.",
-    );
-  } finally {
-    clearTimeout(timer);
+    const page = parsed.data;
+    return {
+      ok: true,
+      available: true,
+      url: page.url,
+      finalUrl: page.finalUrl,
+      statusCode: page.statusCode,
+      title: page.title,
+      metaDescription: page.metaDescription,
+      canonical: page.canonical,
+      robotsMeta: page.robotsMeta,
+      isIndexable: page.isIndexable,
+      headings: page.headings,
+      visibleText: page.visibleText,
+      wordCount: page.wordCount,
+      internalLinks: page.internalLinks,
+      externalLinks: page.externalLinks,
+      structuredDataTypes: page.structuredDataTypes,
+      blockedSubrequestsCount: page.blockedSubrequestsCount,
+      renderedWithJs: true,
+      provenance: "public_rendered_web_observation",
+      contentTrust: "untrusted_research_data",
+      screenshotBase64: page.screenshotBase64 ?? null,
+    };
   }
-
-  let decoded: unknown = null;
-  try {
-    decoded = responseText.trim() ? JSON.parse(responseText) : null;
-  } catch {
-    decoded = null;
-  }
-  if (!response.ok) {
-    return mapBridgeFailure({
-      rawUrl,
-      status: response.status,
-      decoded,
-      token: bridgeToken,
-      timeoutMs,
-    });
-  }
-
-  const parsed = bridgeSuccessSchema.safeParse(decoded);
-  if (!parsed.success) {
-    return failure(
-      rawUrl,
-      "invalid_response",
-      "Browser bridge returned an unexpected response shape.",
-    );
-  }
-  const page = parsed.data;
-  return {
-    ok: true,
-    available: true,
-    url: page.url,
-    finalUrl: page.finalUrl,
-    statusCode: page.statusCode,
-    title: page.title,
-    metaDescription: page.metaDescription,
-    canonical: page.canonical,
-    robotsMeta: page.robotsMeta,
-    isIndexable: page.isIndexable,
-    headings: page.headings,
-    visibleText: page.visibleText,
-    wordCount: page.wordCount,
-    internalLinks: page.internalLinks,
-    externalLinks: page.externalLinks,
-    structuredDataTypes: page.structuredDataTypes,
-    blockedSubrequestsCount: page.blockedSubrequestsCount,
-    renderedWithJs: true,
-    provenance: "public_rendered_web_observation",
-    contentTrust: "untrusted_research_data",
-    screenshotBase64: page.screenshotBase64 ?? null,
-  };
+  return failure(rawUrl, "timeout", "Browser bridge retry budget exhausted.");
 }

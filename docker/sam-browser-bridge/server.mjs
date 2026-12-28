@@ -49,9 +49,20 @@ const MAX_CONCURRENCY = parseInteger(
 );
 const IDLE_SHUTDOWN_MS = parseInteger(
   process.env.SAM_BROWSER_IDLE_SHUTDOWN_MS,
-  120_000,
+  600_000,
   0,
 );
+const LAUNCH_TIMEOUT_MS = parseInteger(
+  process.env.SAM_BROWSER_LAUNCH_TIMEOUT_MS,
+  20_000,
+  2_000,
+);
+const PREWARM_ENABLED = !["false", "0", "no", "off"].includes(
+  String(process.env.SAM_BROWSER_PREWARM ?? "true")
+    .trim()
+    .toLowerCase(),
+);
+const MIN_NAV_BUDGET_MS = 2_000;
 
 /** @type {Browser | null} */
 let browser = null;
@@ -59,6 +70,8 @@ let browser = null;
 let browserLaunchPromise = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let idleTimer = null;
+/** @type {number | null} */
+let lastLaunchDurationMs = null;
 let activeContexts = 0;
 
 function isBrowserRunning() {
@@ -73,25 +86,77 @@ function isBrowserRunning() {
 async function getBrowser() {
   if (browser && isBrowserRunning()) return browser;
   if (!browserLaunchPromise) {
-    browserLaunchPromise = chromium
-      .launch({
-        headless: true,
-        // Chrome sandbox stays enabled. Only add --no-sandbox after verifying
-        // an actual sandbox startup failure in the target environment.
-        args: CHROMIUM_ARGS,
-      })
-      .then((launched) => {
-        browser = launched;
-        launched.on("disconnected", () => {
-          if (browser === launched) browser = null;
-        });
-        return launched;
+    const launchStartedAt = Date.now();
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let launchTimer = null;
+    /** @type {Promise<Browser>} */
+    const rawLaunch = chromium.launch({
+      headless: true,
+      // Chrome sandbox stays enabled. Only add --no-sandbox after verifying
+      // an actual sandbox startup failure in the target environment.
+      args: CHROMIUM_ARGS,
+    });
+    const launchAttempt = rawLaunch.then((launched) => {
+      browser = launched;
+      lastLaunchDurationMs = Date.now() - launchStartedAt;
+      launched.on("disconnected", () => {
+        if (browser === launched) browser = null;
+      });
+      return launched;
+    });
+    const timeoutGuard = new Promise((_, reject) => {
+      launchTimer = setTimeout(() => {
+        reject(
+          new Error(`Browser launch timed out after ${LAUNCH_TIMEOUT_MS}ms.`),
+        );
+      }, LAUNCH_TIMEOUT_MS);
+      launchTimer.unref?.();
+    });
+    browserLaunchPromise = Promise.race([launchAttempt, timeoutGuard])
+      .catch((error) => {
+        // Ensure a late launch that resolved after timeout does not leak.
+        void launchAttempt
+          .then((late) => {
+            if (browser === late) browser = null;
+            return late.close().catch(() => {});
+          })
+          .catch(() => {});
+        throw error;
       })
       .finally(() => {
+        if (launchTimer) clearTimeout(launchTimer);
         browserLaunchPromise = null;
+        if (activeContexts === 0) scheduleIdleShutdown();
       });
   }
   return browserLaunchPromise;
+}
+
+/**
+ * @param {Promise<Browser>} promise
+ * @param {AbortSignal} abortSignal
+ * @returns {Promise<Browser>}
+ */
+function awaitBrowserWithAbort(promise, abortSignal) {
+  if (abortSignal.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    abortSignal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        abortSignal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        abortSignal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 async function closeBrowser() {
@@ -232,13 +297,29 @@ async function handleBrowse(req, res) {
   req.on("aborted", abort);
   res.on("close", onResponseClose);
 
+  const wasColdStart = !isBrowserRunning();
+  const requestDeadlineMs = Date.now() + parsedInput.options.timeoutMs;
   try {
-    const currentBrowser = await getBrowser();
+    const currentBrowser = await awaitBrowserWithAbort(
+      getBrowser(),
+      abortController.signal,
+    );
+    const remainingBudgetMs = requestDeadlineMs - Date.now();
+    if (remainingBudgetMs < MIN_NAV_BUDGET_MS) {
+      sendJson(res, 504, {
+        ok: false,
+        reason: "timeout",
+        coldStart: wasColdStart,
+        error: `Browser cold start consumed the ${parsedInput.options.timeoutMs}ms budget.`,
+      });
+      return;
+    }
     const outcome = await executeBrowse(
       currentBrowser,
       validated.url.toString(),
-      parsedInput.options,
+      { ...parsedInput.options, timeoutMs: remainingBudgetMs },
       abortController.signal,
+      requestDeadlineMs,
     );
     if (outcome.kind === "aborted") return;
     if (outcome.kind === "blocked") {
@@ -254,6 +335,7 @@ async function handleBrowse(req, res) {
       sendJson(res, 504, {
         ok: false,
         reason: "timeout",
+        coldStart: wasColdStart,
         error: `Navigation timed out after ${parsedInput.options.timeoutMs}ms.`,
       });
       return;
@@ -262,6 +344,7 @@ async function handleBrowse(req, res) {
       sendJson(res, 502, {
         ok: false,
         reason: "navigation_failed",
+        coldStart: wasColdStart,
         error: safeErrorMessage(outcome.error),
       });
       return;
@@ -273,9 +356,12 @@ async function handleBrowse(req, res) {
     });
   } catch (error) {
     if (abortController.signal.aborted) return;
-    sendJson(res, 502, {
+    const isLaunchTimeout =
+      error instanceof Error && /timed out/i.test(error.message);
+    sendJson(res, isLaunchTimeout ? 504 : 502, {
       ok: false,
-      reason: "browser_error",
+      reason: isLaunchTimeout ? "timeout" : "browser_error",
+      coldStart: wasColdStart,
       error: safeErrorMessage(error),
     });
   } finally {
@@ -290,12 +376,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
     if (req.method === "GET" && requestUrl.pathname === "/health") {
+      const ready = isBrowserRunning();
       sendJson(res, 200, {
         ok: true,
         status: "healthy",
+        ready,
+        warming: Boolean(browserLaunchPromise),
         activeContexts,
         maxConcurrency: MAX_CONCURRENCY,
-        browserRunning: isBrowserRunning(),
+        browserRunning: ready,
+        lastLaunchDurationMs,
       });
       return;
     }
@@ -348,4 +438,11 @@ process.on("SIGINT", () => {
 
 server.listen(PORT, "0.0.0.0", () => {
   process.stdout.write(`sam-browser-bridge listening on ${PORT}\n`);
+  if (PREWARM_ENABLED) {
+    void getBrowser().catch((error) => {
+      process.stderr.write(
+        `sam-browser-bridge prewarm failed: ${safeErrorMessage(error)}\n`,
+      );
+    });
+  }
 });

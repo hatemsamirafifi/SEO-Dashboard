@@ -82,10 +82,20 @@ async function expectBlocked(url, label) {
 }
 
 async function run() {
-  const healthResult = await health();
+  let healthResult = await health();
   assert.equal(healthResult.status, 200, "health must return HTTP 200");
   assert.equal(healthResult.body.ok, true, "health ok must be true");
   assert.equal(healthResult.body.status, "healthy", "health status");
+  assert.equal(
+    typeof healthResult.body.ready,
+    "boolean",
+    "health ready must be boolean",
+  );
+  assert.equal(
+    typeof healthResult.body.warming,
+    "boolean",
+    "health warming must be boolean",
+  );
   assert.equal(
     typeof healthResult.body.activeContexts,
     "number",
@@ -101,7 +111,20 @@ async function run() {
     "boolean",
     "health browserRunning",
   );
-  console.log("ok - health endpoint");
+  assert.ok(
+    healthResult.body.lastLaunchDurationMs === null ||
+      typeof healthResult.body.lastLaunchDurationMs === "number",
+    "health lastLaunchDurationMs must be number or null",
+  );
+  // Wait briefly for prewarmed Chromium to report ready before browsing.
+  for (let i = 0; i < 60 && healthResult.body.ready !== true; i += 1) {
+    if (healthResult.body.warming !== true) break;
+    await sleep(500);
+    healthResult = await health();
+  }
+  console.log(
+    `ok - health endpoint (ready=${String(healthResult.body.ready)}, launchMs=${String(healthResult.body.lastLaunchDurationMs)})`,
+  );
 
   const unauthResponse = await fetch(`${bridgeUrl}/v1/browse`, {
     method: "POST",

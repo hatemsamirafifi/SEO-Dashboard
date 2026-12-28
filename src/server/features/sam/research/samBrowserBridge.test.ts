@@ -4,6 +4,7 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 import {
   browsePublicPage,
+  checkBrowserBridgeHealth,
   resolveBrowserBridgeConfig,
 } from "./samBrowserBridgeClient";
 import { buildSamWebResearchTools } from "./samWebResearchTools";
@@ -295,6 +296,138 @@ describe("SAM browser bridge client", () => {
       expect(result.reason).toBe("aborted");
       expect(result.available).toBe(true);
     }
+  });
+
+  it("retries once on explicit coldStart timeout and succeeds on attempt 2", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            ok: false,
+            reason: "timeout",
+            coldStart: true,
+            error: "Browser cold start consumed the 15000ms budget.",
+          },
+          504,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse(SUCCESS_PAYLOAD));
+
+    const result = await browsePublicPage("https://example.com/", {
+      bridgeUrl: "http://sam-browser-bridge:4310",
+      bridgeToken: "token",
+      validateUrl: async (url) => url,
+      fetchImpl,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(Object.keys(result).toSorted()).toEqual(ALLOWED_RESULT_KEYS);
+    }
+  });
+
+  it("does not retry warm timeouts, SSRF blocks, auth errors, busy, or unconfigured", async () => {
+    const cases: Array<{ status: number; body: Record<string, unknown> }> = [
+      { status: 504, body: { ok: false, reason: "timeout", coldStart: false } },
+      { status: 504, body: { ok: false, reason: "timeout" } },
+      {
+        status: 403,
+        body: { ok: false, reason: "blocked_ssrf", coldStart: true },
+      },
+      {
+        status: 401,
+        body: { ok: false, reason: "unauthorized", coldStart: true },
+      },
+      {
+        status: 429,
+        body: {
+          ok: false,
+          reason: "too_many_concurrent_requests",
+          coldStart: true,
+        },
+      },
+      {
+        status: 503,
+        body: {
+          ok: false,
+          reason: "browser_bridge_not_configured",
+          coldStart: true,
+        },
+      },
+    ];
+    for (const c of cases) {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(jsonResponse(c.body, c.status));
+      const result = await browsePublicPage("https://example.com/", {
+        bridgeUrl: "http://sam-browser-bridge:4310",
+        bridgeToken: "token",
+        validateUrl: async (url) => url,
+        fetchImpl,
+      });
+      expect(result.ok).toBe(false);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("cancels the pending cold-start retry delay when caller aborts", async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => {
+      setTimeout(() => controller.abort(), 30);
+      return jsonResponse(
+        { ok: false, reason: "timeout", coldStart: true },
+        504,
+      );
+    });
+    const result = await browsePublicPage("https://example.com/", {
+      bridgeUrl: "http://sam-browser-bridge:4310",
+      bridgeToken: "token",
+      validateUrl: async (url) => url,
+      fetchImpl,
+      signal: controller.signal,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("aborted");
+  });
+
+  it("checks browser bridge readiness without leaking tokens", async () => {
+    const unconfigured = await checkBrowserBridgeHealth({ bridgeUrl: "" });
+    expect(unconfigured).toMatchObject({
+      ok: false,
+      reason: "browser_bridge_not_configured",
+    });
+
+    const ready = await checkBrowserBridgeHealth({
+      bridgeUrl: "http://sam-browser-bridge:4310/",
+      fetchImpl: async () =>
+        jsonResponse({
+          ok: true,
+          status: "healthy",
+          ready: true,
+          warming: false,
+          browserRunning: true,
+          activeContexts: 0,
+          maxConcurrency: 2,
+          lastLaunchDurationMs: 1450,
+        }),
+    });
+    expect(ready).toEqual({
+      ok: true,
+      ready: true,
+      warming: false,
+      browserRunning: true,
+      activeContexts: 0,
+      maxConcurrency: 2,
+      lastLaunchDurationMs: 1450,
+    });
+
+    const bad = await checkBrowserBridgeHealth({
+      bridgeUrl: "http://sam-browser-bridge:4310",
+      fetchImpl: async () => jsonResponse({ ok: false }, 503),
+    });
+    expect(bad).toMatchObject({ ok: false, reason: "invalid_response" });
   });
 
   it("exposes web_browse in standalone and research tool sets", () => {

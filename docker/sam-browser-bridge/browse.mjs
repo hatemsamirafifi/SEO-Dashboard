@@ -7,6 +7,8 @@ import { extractRenderedPage } from "./extract.mjs";
 /** @typedef {import("./request.mjs").BrowseOptions} BrowseOptions */
 
 const NETWORK_IDLE_WAIT_MS = 3_000;
+const MIN_ATTEMPT_TIMEOUT_MS = 1_000;
+const MIN_RETRY_REMAINING_MS = 3_000;
 
 export class RequestAbortedError extends Error {
   constructor() {
@@ -57,12 +59,20 @@ function isTransientNavigationError(error) {
  *   startUrl: string;
  *   options: BrowseOptions;
  *   abortSignal: AbortSignal;
+ *   attemptTimeoutMs: number;
  *   onBlocked: (isMain: boolean) => void;
  *   getBlockedCount: () => number;
  * }} input
  */
 async function runBrowseAttempt(input) {
-  const { currentBrowser, startUrl, options, abortSignal, onBlocked } = input;
+  const {
+    currentBrowser,
+    startUrl,
+    options,
+    abortSignal,
+    attemptTimeoutMs,
+    onBlocked,
+  } = input;
   const context = await currentBrowser.newContext({
     serviceWorkers: "block",
     bypassCSP: false,
@@ -112,7 +122,7 @@ async function runBrowseAttempt(input) {
         try {
           const hop = await route.fetch({
             maxRedirects: 0,
-            timeout: options.timeoutMs,
+            timeout: attemptTimeoutMs,
           });
           const status = hop.status();
           const location = hop.headers().location;
@@ -143,7 +153,7 @@ async function runBrowseAttempt(input) {
     if (abortSignal.aborted) throw new RequestAbortedError();
     const response = await page.goto(startUrl, {
       waitUntil: options.waitUntil,
-      timeout: options.timeoutMs,
+      timeout: attemptTimeoutMs,
     });
     if (abortSignal.aborted) throw new RequestAbortedError();
     try {
@@ -191,16 +201,27 @@ async function runBrowseAttempt(input) {
  * @param {string} startUrl
  * @param {BrowseOptions} options
  * @param {AbortSignal} abortSignal
+ * @param {number} [deadlineMs]
  */
 export async function executeBrowse(
   currentBrowser,
   startUrl,
   options,
   abortSignal,
+  deadlineMs,
 ) {
+  const effectiveDeadlineMs =
+    typeof deadlineMs === "number" && Number.isFinite(deadlineMs)
+      ? deadlineMs
+      : Date.now() + options.timeoutMs;
   let blockedSubrequestsCount = 0;
   for (let attempt = 0; attempt <= 1; attempt += 1) {
     if (abortSignal.aborted) return { kind: /** @type {const} */ ("aborted") };
+    const remainingMs = effectiveDeadlineMs - Date.now();
+    const attemptTimeoutMs = Math.max(
+      MIN_ATTEMPT_TIMEOUT_MS,
+      Math.min(options.timeoutMs, Math.round(remainingMs)),
+    );
     let mainBlocked = false;
     try {
       const result = await runBrowseAttempt({
@@ -208,6 +229,7 @@ export async function executeBrowse(
         startUrl,
         options,
         abortSignal,
+        attemptTimeoutMs,
         onBlocked: (isMain) => {
           blockedSubrequestsCount += 1;
           if (isMain) mainBlocked = true;
@@ -231,7 +253,14 @@ export async function executeBrowse(
           blockedSubrequestsCount,
         };
       }
-      if (attempt === 0 && isTransientNavigationError(error)) continue;
+      const remainingAfterAttemptMs = effectiveDeadlineMs - Date.now();
+      if (
+        attempt === 0 &&
+        isTransientNavigationError(error) &&
+        remainingAfterAttemptMs >= MIN_RETRY_REMAINING_MS
+      ) {
+        continue;
+      }
       if (isTimeoutError(error)) {
         return { kind: /** @type {const} */ ("timeout"), error };
       }
