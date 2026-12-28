@@ -1,0 +1,79 @@
+# Additive compose overlay for SAM's dedicated internal SearXNG search engine.
+#
+#   docker compose --env-file .env.docker \
+#     -f compose.dev.yaml -f compose.browser.yaml -f compose.searxng.yaml up -d
+#
+# Zero published host ports. Joins `sam_search_ipc` (internal-only, shared with
+# open-seo-dev) and `sam_search_egress` (isolated public egress). Keeps n8n's
+# existing searxng container completely untouched.
+#
+# Note: when a local `.dev.vars` file exists, Wrangler/workerd reads Worker
+# bindings from `.dev.vars` instead of container `process.env`. Mirror
+# SEARXNG_BASE_URL=http://sam-searxng:8080 into `.dev.vars`.
+
+services:
+  sam-searxng:
+    container_name: openseo-sam-searxng
+    image: ghcr.io/searxng/searxng:latest
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    cpus: "1.0"
+    mem_limit: "512m"
+    pids_limit: 128
+    dns:
+      - ${DOCKER_DNS:-192.168.1.1}
+      - 8.8.8.8
+      - 1.1.1.1
+    dns_opt:
+      - use-vc
+      - single-request-reopen
+      - timeout:3
+      - attempts:4
+    environment:
+      SEARXNG_SECRET: "${SEARXNG_SECRET:-sam-local-searxng-internal-secret-key}"
+      SEARXNG_SETTINGS_PATH: "/etc/searxng/settings.yml"
+      SEARXNG_GLIBC_DNS: "${SEARXNG_GLIBC_DNS:-1}"
+      SEARXNG_FORCE_IPV4: "${SEARXNG_FORCE_IPV4:-1}"
+      GRANIAN_HOST: "::"
+      GRANIAN_PORT: "8080"
+    volumes:
+      - ./docker/sam-searxng/settings.yml:/etc/searxng/settings.yml:ro
+      - ./docker/sam-searxng/sitecustomize.py:/usr/local/searxng/.venv/lib/python3.14/site-packages/sitecustomize.py:ro
+    tmpfs:
+      - /tmp:size=64m
+      - /var/cache/searxng:size=128m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4); raise SystemExit(0 if r.status==200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - sam_search_ipc
+      - sam_search_egress
+
+  open-seo-dev:
+    environment:
+      SEARXNG_BASE_URL: "http://sam-searxng:8080"
+    networks:
+      - default
+      - sam_search_ipc
+
+networks:
+  sam_search_ipc:
+    internal: true
+  sam_search_egress:
+    driver: bridge

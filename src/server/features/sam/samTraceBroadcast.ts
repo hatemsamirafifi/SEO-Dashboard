@@ -14,9 +14,12 @@ import {
   type SamTraceBus,
 } from "@/server/features/sam/samTraceBus";
 
+import type { SamTaskPublicSnapshot } from "@/shared/samTaskState";
+
 /** The DO broadcasts to its WebSocket connections via this shape. */
 export type TraceBroadcaster = {
   broadcast: (message: string) => void;
+  getTaskSnapshot?: () => SamTaskPublicSnapshot | null;
 };
 
 const FLUSH_DELAY_MS = 250;
@@ -51,11 +54,13 @@ export function createTraceFlushScheduler(
     dirty = false;
     const snap = bus.snapshot();
     if (!snap) return;
+    const task = broadcaster.getTaskSnapshot?.() ?? undefined;
     const frame: SamTraceFrame = {
       type: "sam_trace",
       turnId: snap.turnId,
       events: snap.events,
       ai: snap.ai,
+      ...(task ? { task } : {}),
     };
     try {
       broadcaster.broadcast(JSON.stringify(frame));
@@ -91,17 +96,30 @@ export function createTraceFlushScheduler(
 export function handleTraceHttpRequest(
   request: Request,
   bus: SamTraceBus = getSamTraceBus(),
+  getTaskSnapshot?: () => SamTaskPublicSnapshot | null,
 ): Response | null {
   if (request.method === "GET") {
     const url = new URL(request.url);
     if (url.pathname.endsWith("/trace")) {
       const snap = bus.snapshot();
+      const task = getTaskSnapshot?.() ?? undefined;
       if (snap) {
         const frame: SamTraceFrame = {
           type: "sam_trace",
           turnId: snap.turnId,
           events: snap.events,
           ai: snap.ai,
+          ...(task ? { task } : {}),
+        };
+        return Response.json(frame);
+      }
+      if (task) {
+        const frame: SamTraceFrame = {
+          type: "sam_trace",
+          turnId: task.generationId,
+          events: [],
+          ai: { provider: "", model: null },
+          task,
         };
         return Response.json(frame);
       }
@@ -119,6 +137,7 @@ export function handleTraceWebSocketMessage(
   connection: Connection,
   message: WSMessage,
   bus: SamTraceBus = getSamTraceBus(),
+  getTaskSnapshot?: () => SamTaskPublicSnapshot | null,
 ): boolean {
   if (typeof message === "string") {
     try {
@@ -130,12 +149,23 @@ export function handleTraceWebSocketMessage(
         parsed.type === "sam_trace_request"
       ) {
         const snap = bus.snapshot();
+        const task = getTaskSnapshot?.() ?? undefined;
         if (snap) {
           const frame: SamTraceFrame = {
             type: "sam_trace",
             turnId: snap.turnId,
             events: snap.events,
             ai: snap.ai,
+            ...(task ? { task } : {}),
+          };
+          connection.send(JSON.stringify(frame));
+        } else if (task) {
+          const frame: SamTraceFrame = {
+            type: "sam_trace",
+            turnId: task.generationId,
+            events: [],
+            ai: { provider: "", model: null },
+            task,
           };
           connection.send(JSON.stringify(frame));
         }
@@ -154,14 +184,32 @@ export function handleTraceWebSocketMessage(
 export function sendTraceSnapshotOnConnect(
   connection: Connection,
   bus: SamTraceBus = getSamTraceBus(),
+  getTaskSnapshot?: () => SamTaskPublicSnapshot | null,
 ): void {
   const snap = bus.snapshot();
-  if (snap && (snap.events.length > 0 || snap.ai.provider)) {
+  const task = getTaskSnapshot?.() ?? undefined;
+  if (snap && (snap.events.length > 0 || snap.ai.provider || task)) {
     const frame: SamTraceFrame = {
       type: "sam_trace",
       turnId: snap.turnId,
       events: snap.events,
       ai: snap.ai,
+      ...(task ? { task } : {}),
+    };
+    try {
+      connection.send(JSON.stringify(frame));
+    } catch {
+      // Connection closed
+    }
+    return;
+  }
+  if (task) {
+    const frame: SamTraceFrame = {
+      type: "sam_trace",
+      turnId: task.generationId,
+      events: [],
+      ai: { provider: "", model: null },
+      task,
     };
     try {
       connection.send(JSON.stringify(frame));

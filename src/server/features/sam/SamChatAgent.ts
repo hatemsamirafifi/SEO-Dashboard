@@ -25,9 +25,44 @@ import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository
 import { SamProjectMemoryRepository } from "@/server/features/sam/SamProjectMemoryRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import {
+  buildSam3ModeInstruction,
   buildSamSystemPrompt,
   samReplyLanguageInstruction,
 } from "@/server/features/sam/samSystemPrompt";
+import {
+  DEFAULT_SAM_EXECUTION_SETTINGS,
+  parseSamExecutionSettings,
+  resolveDefaultExecutionProfile,
+  resolveSamSegmentPolicy,
+  samStallWatchdogMs,
+  samTimeoutConfigForProfile,
+  type SamExecutionSettings,
+} from "@/shared/samExecutionProfile";
+import { createSamProgressGuard } from "@/server/features/sam/samProgressGuard";
+import {
+  createSamTaskStore,
+  inferStageKeyFromTool,
+  toSamTaskPublicSnapshot,
+} from "@/server/features/sam/samTaskLifecycle";
+import {
+  evaluateAutoContinuation,
+  extractContinuationPromptFromBody,
+  SAM_CONTINUATION_CALLBACK,
+  samScheduledContinuationPayloadSchema,
+  type SamScheduledContinuationPayload,
+} from "@/server/features/sam/samAutoContinuation";
+import type { SamTaskCheckpoint } from "@/shared/samTaskState";
+import { prepareSam3TurnBootstrap } from "@/server/features/sam/samTurnBootstrap";
+import { resolveSamKvEnv } from "@/server/features/sam/samKvBinding";
+import {
+  getStandaloneSamSession,
+  touchStandaloneSamSession,
+  type StandaloneSamSession,
+} from "@/server/features/sam/samStandaloneSessionStore";
+import {
+  extractSamToolProgress,
+  extractStepTokenUsage,
+} from "@/server/features/sam/samToolProgress";
 import {
   deriveTitle,
   firstUserText,
@@ -81,10 +116,9 @@ import {
 } from "@/server/features/sam/samToolSelection";
 import { buildSamTerminalTelemetry } from "@/server/features/sam/samTurnTelemetry";
 import {
-  DEFAULT_MAX_STEPS,
-  DEFAULT_MAX_TOOL_CALLS,
+  countToolCalls,
   parsePollConfig,
-  parsePositiveIntEnv,
+  samStepToolChoice,
 } from "@/server/features/sam/samTurnControls";
 import { resolveSamEffectiveConfig } from "@/server/features/sam/samEffectiveConfig";
 import {
@@ -130,7 +164,8 @@ function resolveToolLoadErrorClass(error: unknown): SamToolLoadErrorClass {
   return classifyToolLoadError(deepest);
 }
 
-type SamContext = {
+type ProjectSamContext = {
+  kind: "project";
   row: NonNullable<
     Awaited<ReturnType<typeof SamSessionRepository.getSessionById>>
   >;
@@ -140,7 +175,22 @@ type SamContext = {
   // The session row is normalized (project/user ids only); the creating
   // user's current email is resolved here for the billing/MCP auth context.
   userEmail: string;
+  organizationId: string;
+  userId: string;
+  projectId: string;
 };
+
+// Project-independent standalone research session (KV-backed, no project row).
+type StandaloneSamContext = {
+  kind: "standalone";
+  session: StandaloneSamSession;
+  userEmail: string;
+  organizationId: string;
+  userId: string;
+  projectId: null;
+};
+
+type SamContext = ProjectSamContext | StandaloneSamContext;
 
 /**
  * Durable Object backing the SAM in-app agent, built on Think. One DO per chat
@@ -173,6 +223,8 @@ export class SamChatAgent extends Think {
   // meters the spend. The provider id lets cost extraction and the spend
   // record follow the resolved provider instead of hardcoding OpenRouter.
   private turnCostUsd = 0;
+  private turnInputTokens = 0;
+  private turnOutputTokens = 0;
   private turnMonthlyRemaining: number | null = null;
   private turnProviderId: AiProviderId = "openrouter";
   private turnModelId: string | null = null;
@@ -191,6 +243,14 @@ export class SamChatAgent extends Think {
   private executedToolCalls = 0;
   private modelSteps = 0;
   private modelToolCalls = 0;
+  private turnExecutionSettings: SamExecutionSettings =
+    DEFAULT_SAM_EXECUTION_SETTINGS;
+  private turnAllowedSkillTools: string[] | undefined = undefined;
+  private activeTask: SamTaskCheckpoint | null = null;
+  private taskStore: ReturnType<typeof createSamTaskStore> | null = null;
+  private progressGuard = createSamProgressGuard();
+  private turnAutoContinuationPending = false;
+  private pendingContinuationPrompt: string | null = null;
 
   // Per-conversation tool dedup + logging. Created lazily on the first turn
   // (needs the session's project id); survives across turns of the same
@@ -213,9 +273,16 @@ export class SamChatAgent extends Think {
   private traceFlush = createTraceFlushScheduler(
     {
       broadcast: (message) => this.broadcast(message),
+      getTaskSnapshot: () =>
+        this.activeTask ? toSamTaskPublicSnapshot(this.activeTask) : null,
     },
     this.traceBus,
   );
+
+  private getTaskStore() {
+    this.taskStore ??= createSamTaskStore(this.ctx.storage);
+    return this.taskStore;
+  }
 
   // Record the app origin for the deep links tools attach to responses,
   // derived from the requests this DO serves instead of env config. DO storage
@@ -302,15 +369,21 @@ export class SamChatAgent extends Think {
     return {
       ...guarded,
       toUIMessageStream: (options) =>
-        requireSamCompletion(guarded.toUIMessageStream(options), arabic),
+        requireSamCompletion(guarded.toUIMessageStream(options), arabic, {
+          allowSegmentPause: this.turnExecutionSettings.autoContinue,
+        }),
     };
   }
 
   configureSession(session: Session): Session {
-    return session
-      .withContext("soul", {
-        provider: { get: () => this.buildSoulPrompt() },
-      })
+    const withSoul = session.withContext("soul", {
+      provider: { get: () => this.buildSoulPrompt() },
+    });
+    if (this.name.startsWith("standalone_")) {
+      // Standalone research sessions have no project memory rows.
+      return withSoul;
+    }
+    return withSoul
       .withContext(MEMORY_BLOCK, {
         description:
           "Durable facts about this project: business, positioning, goals, target market, competitors, settled strategy decisions. Rewrite to fold in anything that should survive this chat.",
@@ -327,6 +400,28 @@ export class SamChatAgent extends Think {
 
   private async loadSamContext(): Promise<SamContext | null> {
     if (this.samContext) return this.samContext;
+    if (this.name.startsWith("standalone_")) {
+      const session = await getStandaloneSamSession({
+        sessionId: this.name,
+        env: this.env,
+      });
+      if (!session) return null;
+      const [creator] = await db
+        .select({ email: user.email })
+        .from(user)
+        .where(eq(user.id, session.userId))
+        .limit(1);
+      if (!creator) return null;
+      this.samContext = {
+        kind: "standalone",
+        session,
+        userEmail: creator.email,
+        organizationId: session.organizationId,
+        userId: session.userId,
+        projectId: null,
+      };
+      return this.samContext;
+    }
     const row = await SamSessionRepository.getSessionById(this.name);
     if (!row) return null;
     const project = await ProjectRepository.getProjectById(row.projectId);
@@ -337,7 +432,15 @@ export class SamChatAgent extends Think {
       .where(eq(user.id, row.userId))
       .limit(1);
     if (!creator) return null;
-    this.samContext = { row, project, userEmail: creator.email };
+    this.samContext = {
+      kind: "project",
+      row,
+      project,
+      userEmail: creator.email,
+      organizationId: project.organizationId,
+      userId: row.userId,
+      projectId: project.id,
+    };
     return this.samContext;
   }
 
@@ -349,6 +452,9 @@ export class SamChatAgent extends Think {
       const ctx = await this.loadSamContext();
       if (!ctx) {
         return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
+      }
+      if (ctx.kind === "standalone") {
+        return "You are SAM, an autonomous general-purpose SEO research agent.";
       }
       const memory = evidenceOnly
         ? null
@@ -377,13 +483,13 @@ export class SamChatAgent extends Think {
       get: (): Promise<string | null> =>
         withPgClient(async () => {
           const ctx = await this.loadSamContext();
-          if (!ctx) return null;
+          if (!ctx || ctx.kind !== "project") return null;
           return SamProjectMemoryRepository.getBlock(ctx.project.id, label);
         }),
       set: (content: string): Promise<void> =>
         withPgClient(async () => {
           const ctx = await this.loadSamContext();
-          if (!ctx) return;
+          if (!ctx || ctx.kind !== "project") return;
           await SamProjectMemoryRepository.setBlock(
             ctx.project.id,
             label,
@@ -412,6 +518,8 @@ export class SamChatAgent extends Think {
 
   async beforeTurn(turnContext: TurnContext): Promise<TurnConfig> {
     this.turnCostUsd = 0;
+    this.turnInputTokens = 0;
+    this.turnOutputTokens = 0;
     this.turnMonthlyRemaining = null;
     this.turnLimits = null;
     this.turnPhase = "context";
@@ -453,13 +561,13 @@ export class SamChatAgent extends Think {
       // keys and has no Autumn balance, so it's ungated. Depletion is
       // confirmed against a second Autumn read path before refusing — a
       // stale check reading here once locked a paying customer out of chat.
-      const { organizationId } = ctx.project;
+      const { organizationId, userId, projectId } = ctx;
       if (await isHostedServerAuthMode()) {
         const { depleted, monthlyRemaining } = await checkUsageCreditsDepleted({
-          userId: ctx.row.userId,
+          userId,
           userEmail: ctx.userEmail,
           organizationId,
-          projectId: ctx.project.id,
+          ...(projectId ? { projectId } : {}),
         });
         if (depleted) {
           return this.refusalTurn(
@@ -473,7 +581,7 @@ export class SamChatAgent extends Think {
         (await this.ctx.storage.get<string>(PUBLIC_ORIGIN_KEY)) ??
         "https://app.openseo.so";
       const authContext = buildFirstPartyMcpAuthContext({
-        userId: ctx.row.userId,
+        userId,
         userEmail: ctx.userEmail,
         organizationId,
         baseUrl,
@@ -483,13 +591,16 @@ export class SamChatAgent extends Think {
       // Per-conversation tool tracker (dedup + logs), bound to this session.
       this.toolTracker ??= createToolExecutionTracker({
         sessionId: this.name,
-        projectId: ctx.project.id,
+        projectId: projectId ?? "standalone",
       });
       this.toolTracker.beginTurn();
       this.auditPolls ??= createPollCoordinator();
       // Fresh per-turn failure state: a tool that exhausted its retry budget
       // in an earlier turn is callable again now.
-      this.turnRecovery = createToolRecoveryState(this.name, ctx.project.id);
+      this.turnRecovery = createToolRecoveryState(
+        this.name,
+        projectId ?? undefined,
+      );
 
       // Debug Trace: a fresh event scope per user turn. The AI identity is
       // set right after the effective config resolves below (before any tool
@@ -506,7 +617,7 @@ export class SamChatAgent extends Think {
       // it and Think resolves getModel().
       const effective = await resolveSamEffectiveConfig({
         env: this.env,
-        projectId: ctx.project.id,
+        projectId,
         organizationId,
       });
       this.turnProviderId = effective.provider;
@@ -525,17 +636,51 @@ export class SamChatAgent extends Think {
       // displays the effective AI provider/model right away.
       this.traceFlush.flushNow();
 
-      const maxSteps = parsePositiveIntEnv(
-        getEnvValueSync(this.env, "AI_AGENT_MAX_STEPS"),
-        DEFAULT_MAX_STEPS,
-      );
-      const maxToolCalls = parsePositiveIntEnv(
-        getEnvValueSync(this.env, "AI_AGENT_MAX_TOOL_CALLS"),
-        DEFAULT_MAX_TOOL_CALLS,
-      );
       const readEnv = (key: string) => getEnvValueSync(this.env, key);
+      const defaultProfile = resolveDefaultExecutionProfile(readEnv);
+      const parsedSettings = parseSamExecutionSettings(
+        turnContext.body?.samExecutionSettings,
+        defaultProfile,
+      );
+      this.turnExecutionSettings =
+        ctx.kind === "standalone"
+          ? {
+              ...parsedSettings,
+              researchMode: "external_website",
+              targetWebsite:
+                parsedSettings.targetWebsite ?? ctx.session.targetWebsite,
+            }
+          : parsedSettings;
+      const webResearch = {
+        searxngBaseUrl:
+          readEnv("SEARXNG_BASE_URL") ?? readEnv("SEARXNG_URL") ?? null,
+        browserBridge: {
+          url: readEnv("SAM_BROWSER_BRIDGE_URL") ?? null,
+          token: readEnv("SAM_BROWSER_BRIDGE_TOKEN") ?? null,
+        },
+      };
+      this.turnAllowedSkillTools = undefined;
+      this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
+      const segmentPolicy = resolveSamSegmentPolicy(
+        this.turnExecutionSettings.profile,
+        readEnv,
+        {
+          autoContinue: this.turnExecutionSettings.autoContinue,
+          maxLogicalSegments: this.turnExecutionSettings.maxLogicalSegments,
+        },
+      );
+      const maxSteps = segmentPolicy.segmentSteps;
+      const maxToolCalls = segmentPolicy.segmentToolCalls;
       const poll = parsePollConfig(readEnv);
-      const generationLimits = samGenerationLimits(readEnv);
+      const generationLimits = samGenerationLimits(readEnv, {
+        maxTurnInput: segmentPolicy.segmentInputTokens,
+        maxTurnOutput: segmentPolicy.segmentOutputTokens,
+        maxTurnMs: segmentPolicy.totalTurnMs,
+        stepTimeoutMs: segmentPolicy.stepTimeoutMs,
+        chunkTimeoutMs: segmentPolicy.chunkTimeoutMs,
+        autoContinue: segmentPolicy.autoContinue,
+      });
 
       // Tool schemas are costly to build: samChatTools statically imports every
       // MCP tool module (each builds zod input/output schemas at module
@@ -550,18 +695,21 @@ export class SamChatAgent extends Think {
         fromCache: toolLoadFromCache,
       } = await loadSamToolsModule();
       this.turnPhase = "tool-build";
-      const tools = validateSamToolRegistry(
-        toolsModule.buildSamMcpTools(
-          authContext,
-          { id: ctx.project.id, domain: ctx.project.domain },
-          this.toolTracker,
-          {
-            poll,
-            pollCoordinator: this.auditPolls,
-            recovery: this.turnRecovery,
-          },
-        ),
-      );
+      const builtTools =
+        ctx.kind === "standalone"
+          ? toolsModule.buildSamStandaloneTools({ webResearch })
+          : toolsModule.buildSamMcpTools(
+              authContext,
+              { id: ctx.projectId, domain: ctx.project.domain },
+              this.toolTracker,
+              {
+                poll,
+                pollCoordinator: this.auditPolls,
+                recovery: this.turnRecovery,
+                webResearch,
+              },
+            );
+      const tools = validateSamToolRegistry(builtTools);
       this.turnLifecycle?.markToolRegistryReady({
         durationMs: toolLoadDurationMs,
         attempts: toolLoadAttempts,
@@ -578,56 +726,78 @@ export class SamChatAgent extends Think {
         this.turnToolNames.filter((name) => isSamMcpBackedTool(tools[name])),
       );
       const lifecycle = this.turnLifecycle;
-      for (const name of this.turnToolNames) {
-        const tool = tools[name];
-        const execute = tool.execute;
-        if (execute) {
-          tools[name] = {
-            ...tool,
-            execute: async (args, options): Promise<unknown> => {
-              const invocationIndex = lifecycle?.startToolInvocation(name);
-              try {
-                const res = await runWithSamTraceBus(
-                  this.traceBus,
-                  (): unknown => execute(args, options),
-                );
-                if (invocationIndex !== undefined) {
-                  lifecycle?.completeToolInvocation(invocationIndex, "ok");
-                }
-                return sanitizeOutboundAiValue(res);
-              } catch (error) {
-                if (invocationIndex !== undefined) {
-                  lifecycle?.completeToolInvocation(invocationIndex, "error");
-                }
-                throw error;
-              }
-            },
-          };
-        }
+      this.wrapSamToolsWithLifecycle(tools, lifecycle);
+      const boot = await prepareSam3TurnBootstrap({
+        organizationId,
+        projectId,
+        sessionId: this.name,
+        turnId,
+        userPrompt: this.turnUserPrompt,
+        continuation: Boolean(turnContext.continuation),
+        settings: this.turnExecutionSettings,
+        baseToolNames: this.turnToolNames,
+        taskStore: this.getTaskStore(),
+        segmentPolicy,
+        kvEnv: await resolveSamKvEnv(this.env),
+      });
+      if (boot.cancelled) {
+        return this.refusalTurn(
+          this.turnReplyInArabic ? "تم إلغاء المهمة." : "Task was cancelled.",
+        );
       }
-      const basePrompt = evidenceOnly
-        ? await this.buildSoulPrompt(true)
-        : turnContext.system;
+      if (boot.progressGuardReset) {
+        this.progressGuard = createSamProgressGuard({
+          maxBudgetUsd: this.turnExecutionSettings.maxBudgetUsd ?? null,
+          maxSegments: segmentPolicy.maxSegments,
+        });
+      }
+      this.activeTask = boot.activeTask;
+      this.turnAllowedSkillTools = boot.allowedSkillTools;
+      if (Object.keys(boot.externalTools).length > 0) {
+        Object.assign(tools, boot.externalTools);
+        this.turnToolNames = Object.keys(tools);
+      }
+
+      const externalMode =
+        this.turnExecutionSettings.researchMode === "external_website";
+      const basePrompt = externalMode
+        ? "You are SAM, an autonomous general-purpose SEO research agent."
+        : evidenceOnly
+          ? await this.buildSoulPrompt(true)
+          : turnContext.system;
+      const sam3Instruction = buildSam3ModeInstruction({
+        researchMode: this.turnExecutionSettings.researchMode,
+        targetWebsite: this.turnExecutionSettings.targetWebsite,
+        skillCatalogPrompt: boot.skillCatalogPrompt,
+        activeSkillPrompt: boot.activeSkillPrompt,
+        profile: this.turnExecutionSettings.profile,
+      });
+      const continuationPrompt = turnContext.continuation
+        ? extractContinuationPromptFromBody(turnContext.body)
+        : null;
       const turn: TurnConfig = {
-        system: `${basePrompt}\n\n${samReplyLanguageInstruction(replyLanguage)}`,
+        system: [
+          basePrompt,
+          sam3Instruction,
+          continuationPrompt,
+          samReplyLanguageInstruction(replyLanguage),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         ...(evidenceOnly && latestUser && !turnContext.continuation
           ? { messages: [latestUser] }
           : {}),
         tools,
-        // SAM is meant to run complex multi-step work in one turn (site-read
-        // intake plus a full research chain, multi-competitor sweeps), so give
-        // it generous headroom and reserve a final step in beforeStep.
         maxSteps,
         maxOutputTokens: SAM_FALLBACK_OUTPUT,
         maxRetries: 0,
-        timeout: generationLimits.maxTurnMs,
+        // SAM-3: Use { stepMs, chunkMs } in deep_research/unlimited modes so
+        // legitimate multi-step work is NEVER aborted at a fixed 4-min totalMs.
+        timeout: samTimeoutConfigForProfile(segmentPolicy),
         sendReasoning: false,
-        // Think's watchdog also covers tools. Let the audit poller report its
-        // own timeout before treating a silent stream as interrupted.
-        chatStreamStallTimeoutMs: Math.max(
-          180_000,
-          poll.timeoutMs + 30_000,
-          generationLimits.maxTurnMs + 5000,
+        chatStreamStallTimeoutMs: samStallWatchdogMs(
+          segmentPolicy,
+          poll.timeoutMs,
         ),
       };
 
@@ -670,8 +840,83 @@ export class SamChatAgent extends Think {
     });
   }
 
+  private wrapSamToolsWithLifecycle(
+    tools: ReturnType<typeof validateSamToolRegistry>,
+    lifecycle: ReturnType<typeof createSamGenerationLifecycle> | null,
+  ): void {
+    for (const name of this.turnToolNames) {
+      const tool = tools[name];
+      const execute = tool.execute;
+      if (!execute) continue;
+      tools[name] = {
+        ...tool,
+        execute: async (args, options): Promise<unknown> => {
+          const invocationIndex = lifecycle?.startToolInvocation(name);
+          if (this.activeTask) {
+            this.activeTask = {
+              ...this.activeTask,
+              state: "waiting_for_tool",
+              stageKey: inferStageKeyFromTool(name, this.activeTask.stageKey),
+            };
+            this.traceFlush.request();
+          }
+          try {
+            const res = await runWithSamTraceBus(this.traceBus, (): unknown =>
+              execute(args, options),
+            );
+            if (invocationIndex !== undefined) {
+              lifecycle?.completeToolInvocation(invocationIndex, "ok");
+            }
+            if (this.activeTask) {
+              const sig = `${name}:${JSON.stringify(args ?? {}).slice(0, 180)}`;
+              const progress = extractSamToolProgress({
+                toolName: name,
+                args,
+                result: res,
+              });
+              const completed = this.getTaskStore().recordToolCompletion(
+                {
+                  ...this.activeTask,
+                  state: "researching",
+                  progressCounters: {
+                    ...this.activeTask.progressCounters,
+                    totalToolCalls:
+                      this.activeTask.progressCounters.totalToolCalls + 1,
+                  },
+                },
+                sig,
+                progress.evidence ?? undefined,
+              );
+              this.activeTask = progress.datasetCursor
+                ? this.getTaskStore().updateDatasetCursor(
+                    completed,
+                    progress.datasetCursor,
+                  )
+                : completed;
+              this.traceFlush.request();
+            }
+            return sanitizeOutboundAiValue(res);
+          } catch (error) {
+            if (invocationIndex !== undefined) {
+              lifecycle?.completeToolInvocation(invocationIndex, "error");
+            }
+            throw error;
+          }
+        },
+      };
+    }
+  }
+
   override beforeStep(ctx: PrepareStepContext) {
     if (!this.turnLimits || !this.generation) return;
+    const stepBudgetHit = Boolean(samStepToolChoice(ctx, this.turnLimits));
+    if (stepBudgetHit && this.turnExecutionSettings.autoContinue) {
+      this.generation.markSegmentPause(
+        countToolCalls(ctx.steps) >= this.turnLimits.maxToolCalls
+          ? "tool_budget"
+          : "step_budget",
+      );
+    }
     const { reserved, stage } = samGenerationStep(
       ctx,
       this.turnLimits,
@@ -691,6 +936,9 @@ export class SamChatAgent extends Think {
           task: this.turnTask,
           stage,
           allToolNames: this.turnToolNames,
+          researchMode: this.turnExecutionSettings.researchMode,
+          allowExternalMcp: this.turnExecutionSettings.allowExternalMcp,
+          allowedSkillTools: this.turnAllowedSkillTools,
         });
     return {
       ...reserved,
@@ -702,10 +950,14 @@ export class SamChatAgent extends Think {
   override beforeToolCall(): ToolCallDecision | void {
     if (!this.turnLimits) return;
     if (this.executedToolCalls >= this.turnLimits.maxToolCalls) {
+      if (this.turnExecutionSettings.autoContinue) {
+        this.generation?.markSegmentPause("tool_budget");
+      }
       return {
         action: "block",
-        reason:
-          "The turn reached its tool budget. Synthesize the available evidence and state any material gaps.",
+        reason: this.turnExecutionSettings.autoContinue
+          ? "Segment tool budget reached; checkpointing for automatic continuation."
+          : "The turn reached its tool budget. Synthesize the available evidence and state any material gaps.",
       };
     }
     this.executedToolCalls += 1;
@@ -716,6 +968,9 @@ export class SamChatAgent extends Think {
       this.turnProviderId,
       ctx.providerMetadata,
     );
+    const usage = extractStepTokenUsage(ctx.usage);
+    this.turnInputTokens += usage.inputTokens;
+    this.turnOutputTokens += usage.outputTokens;
     this.modelSteps += 1;
     this.modelToolCalls += ctx.toolCalls.length;
     // Debug Trace: steps are the natural mid-turn flush point — each model
@@ -733,6 +988,90 @@ export class SamChatAgent extends Think {
       persistedMessages: this.messages,
     });
     lifecycle?.markPersistenceCompleted(persistenceStatus);
+
+    // SAM-3: Update durable task checkpoint & evaluate automatic continuation
+    const taskStore = this.getTaskStore();
+    if (this.activeTask) {
+      const partialText = result.message.parts
+        .filter(
+          (part): part is { type: "text"; text: string } =>
+            part.type === "text",
+        )
+        .map((part) => part.text)
+        .join("");
+      const updatedTask: SamTaskCheckpoint = {
+        ...this.activeTask,
+        partialOutputTail: partialText.slice(-800),
+        partialOutputChars:
+          this.activeTask.partialOutputChars + partialText.length,
+        providerSpendUsd: this.activeTask.providerSpendUsd + this.turnCostUsd,
+        progressCounters: {
+          ...this.activeTask.progressCounters,
+          totalSteps:
+            this.activeTask.progressCounters.totalSteps + this.modelSteps,
+          totalInputTokens:
+            this.activeTask.progressCounters.totalInputTokens +
+            this.turnInputTokens,
+          totalOutputTokens:
+            this.activeTask.progressCounters.totalOutputTokens +
+            this.turnOutputTokens,
+          elapsedMs:
+            this.activeTask.progressCounters.elapsedMs +
+            Math.max(0, Date.now() - this.turnStartedAt),
+        },
+      };
+      const pauseReason = this.generation?.segmentPauseReason() ?? null;
+      const progressDecision = this.progressGuard.recordSegment({
+        completedToolCount: updatedTask.completedToolKeys.length,
+        evidenceCount: updatedTask.evidenceRefs.length,
+        cursorTotal: updatedTask.progressCounters.datasetRetrieved,
+        visibleOutputChars: updatedTask.partialOutputChars,
+        stageKey: updatedTask.stageKey,
+        spendUsd: updatedTask.providerSpendUsd,
+        segmentIndex: updatedTask.segmentIndex,
+      });
+      const cont = evaluateAutoContinuation({
+        checkpoint: updatedTask,
+        outcome: {
+          status:
+            result.status === "aborted"
+              ? "aborted"
+              : result.status === "error"
+                ? "error"
+                : "completed",
+          pauseReason,
+          awaitingApproval: false,
+          hasVisibleText: partialText.trim().length > 0,
+          partialText,
+          inputTokens: this.turnInputTokens,
+          outputTokens: this.turnOutputTokens,
+          steps: this.modelSteps,
+          toolCalls: this.modelToolCalls,
+          elapsedMs: Math.max(0, Date.now() - this.turnStartedAt),
+          spendUsd: this.turnCostUsd,
+        },
+        progressDecision,
+        settings: this.turnExecutionSettings,
+        arabic: this.turnReplyInArabic,
+      });
+      if (cont.shouldContinue) {
+        this.activeTask = await taskStore.transitionState(
+          { ...updatedTask, segmentIndex: cont.nextSegmentIndex },
+          "checkpointed",
+          { pauseReason: cont.pauseReason },
+        );
+        this.turnAutoContinuationPending = true;
+        this.pendingContinuationPrompt = cont.continuationPrompt;
+      } else {
+        this.activeTask = await taskStore.transitionState(
+          updatedTask,
+          cont.terminalState,
+          { blockReason: cont.detail ?? null, pauseReason: null },
+        );
+        this.pendingContinuationPrompt = null;
+      }
+    }
+
     const requestedState: SamAuthoritativeTerminalState =
       result.status === "aborted"
         ? "aborted"
@@ -780,17 +1119,27 @@ export class SamChatAgent extends Think {
       if (this.turnMonthlyRemaining !== null) {
         await trackUsageCreditSpend({
           customer: {
-            userId: ctx.row.userId,
+            userId: ctx.userId,
             userEmail: ctx.userEmail,
-            organizationId: ctx.project.organizationId,
-            projectId: ctx.project.id,
+            organizationId: ctx.organizationId,
+            ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
           },
-          customerId: ctx.project.organizationId,
+          customerId: ctx.organizationId,
           creditFeature: "agent",
           costUsd: this.turnCostUsd,
           monthlyRemaining: this.turnMonthlyRemaining,
           properties: { provider: this.turnProviderId },
         });
+      }
+
+      if (ctx.kind === "standalone") {
+        await touchStandaloneSamSession({
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          sessionId: ctx.session.id,
+          env: this.env,
+        });
+        return;
       }
 
       // Name the session from its first message so the side-panel is readable.
@@ -816,6 +1165,61 @@ export class SamChatAgent extends Think {
         },
       );
     }
+
+    // SAM-3: Schedule automatic continuation OUTSIDE Think's admitted turn
+    // context so `_assertNotInsideAdmittedTurn` never rejects it.
+    if (this.turnAutoContinuationPending && this.activeTask) {
+      const taskId = this.activeTask.taskId;
+      const continuationPrompt = this.pendingContinuationPrompt ?? "";
+      this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
+      const cancelled = await this.getTaskStore().isTaskCancelled(taskId);
+      if (!cancelled) {
+        const payload: SamScheduledContinuationPayload = {
+          taskId,
+          executionSettings: this.turnExecutionSettings,
+          replyLanguage: this.turnReplyInArabic ? "ar" : "auto",
+          continuationPrompt: continuationPrompt.slice(0, 4_000),
+        };
+        await this.schedule(
+          new Date(Date.now() + 250),
+          SAM_CONTINUATION_CALLBACK,
+          payload,
+        ).catch((error: unknown) => {
+          console.error("[sam] failed to schedule auto-continuation", error);
+        });
+      }
+    }
+  }
+
+  /**
+   * Alarm callback that executes a checkpointed SAM-3 continuation outside the
+   * previous admitted turn. Idempotent: skips if cancelled, missing, or no
+   * longer in the `checkpointed` state for the exact `taskId`.
+   */
+  async runScheduledContinuation(payload: unknown): Promise<void> {
+    const parsed = samScheduledContinuationPayloadSchema.safeParse(payload);
+    if (!parsed.success) return;
+    const { taskId, executionSettings, replyLanguage, continuationPrompt } =
+      parsed.data;
+    const store = this.getTaskStore();
+    if (await store.isTaskCancelled(taskId)) return;
+    const active = await store.loadActiveTask();
+    if (
+      !active ||
+      active.taskId !== taskId ||
+      active.state !== "checkpointed" ||
+      active.cancelledAt !== null
+    ) {
+      return;
+    }
+    await this.continueLastTurn({
+      samExecutionSettings: executionSettings,
+      samReplyLanguage: replyLanguage,
+      samContinuationPrompt: continuationPrompt,
+    }).catch((error: unknown) => {
+      console.error("[sam] scheduled auto-continuation failed", error);
+    });
   }
 
   /**
@@ -931,7 +1335,10 @@ export class SamChatAgent extends Think {
         ? "تعذّر تحميل أدوات سام. أعد المحاولة بعد لحظة."
         : "SAM could not load the SEO tools. Wait a moment and try again."
       : normalized.message;
-    if (ctx?.messagesPersisted) {
+    const isPlannedSegmentPause =
+      this.turnExecutionSettings.autoContinue &&
+      this.generation?.segmentPauseReason() !== null;
+    if (ctx?.messagesPersisted && !isPlannedSegmentPause) {
       void this.addMessages([
         {
           id: crypto.randomUUID(),
@@ -966,19 +1373,46 @@ export class SamChatAgent extends Think {
     return sanitizeTranscript(super.messages);
   }
 
+  private currentTaskSnapshot = () =>
+    this.activeTask ? toSamTaskPublicSnapshot(this.activeTask) : null;
+
+  private async cancelScheduledContinuations(): Promise<void> {
+    try {
+      for (const sched of this.getSchedules()) {
+        if (sched.callback === SAM_CONTINUATION_CALLBACK) {
+          await this.cancelSchedule(sched.id);
+        }
+      }
+    } catch {
+      // Best-effort cleanup of pending continuation alarms.
+    }
+  }
+
   override async onConnect(
     connection: Connection,
     ctx: ConnectionContext,
   ): Promise<void> {
     await super.onConnect?.(connection, ctx);
-    sendTraceSnapshotOnConnect(connection, this.traceBus);
+    sendTraceSnapshotOnConnect(
+      connection,
+      this.traceBus,
+      this.currentTaskSnapshot,
+    );
   }
 
   override async onMessage(
     connection: Connection,
     message: WSMessage,
   ): Promise<void> {
-    if (handleTraceWebSocketMessage(connection, message, this.traceBus)) return;
+    if (
+      handleTraceWebSocketMessage(
+        connection,
+        message,
+        this.traceBus,
+        this.currentTaskSnapshot,
+      )
+    )
+      return;
     await super.onMessage?.(connection, message);
   }
 
@@ -989,7 +1423,55 @@ export class SamChatAgent extends Think {
   // /get-messages before delegating here. The implementation lives in
   // samRewind.ts (lint budget).
   async onRequest(request: Request): Promise<Response> {
-    const trace = handleTraceHttpRequest(request, this.traceBus);
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname.endsWith("/task")) {
+      const task =
+        this.activeTask ?? (await this.getTaskStore().loadActiveTask());
+      return Response.json(task ? toSamTaskPublicSnapshot(task) : null);
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/task/cancel")) {
+      this.turnAutoContinuationPending = false;
+      this.pendingContinuationPrompt = null;
+      await this.cancelScheduledContinuations();
+      const cancelled = await this.getTaskStore().markCancelled(
+        this.activeTask?.taskId,
+      );
+      this.activeTask = cancelled;
+      this.cancelAllChats();
+      this.traceFlush.flushNow();
+      return Response.json(
+        cancelled ? toSamTaskPublicSnapshot(cancelled) : { cancelled: true },
+      );
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/task/resume")) {
+      const task = await this.getTaskStore().loadActiveTask();
+      if (!task || task.cancelledAt !== null) {
+        return Response.json(
+          { ok: false, reason: "not_resumable" },
+          { status: 409 },
+        );
+      }
+      this.activeTask = await this.getTaskStore().transitionState(
+        task,
+        "resuming",
+        { stageKey: "resuming_checkpoint", pauseReason: null },
+      );
+      this.traceFlush.flushNow();
+      void this.continueLastTurn({
+        samExecutionSettings: this.turnExecutionSettings,
+      }).catch((error: unknown) => {
+        console.error("[sam] manual resume failed", error);
+      });
+      return Response.json({
+        ok: true,
+        task: toSamTaskPublicSnapshot(this.activeTask),
+      });
+    }
+    const trace = handleTraceHttpRequest(
+      request,
+      this.traceBus,
+      this.currentTaskSnapshot,
+    );
     if (trace) return trace;
     // The rewind helper needs the protected waitUntilStable; bind it here so
     // the helper sees a plain async function (lint-safe structural typing).

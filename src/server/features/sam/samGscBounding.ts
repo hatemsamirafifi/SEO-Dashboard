@@ -91,16 +91,30 @@ export function boundAgentGscOutput(output: unknown): unknown {
   if (rowCount <= SAM_GSC_AGENT_ROW_LIMIT) return output;
 
   const bounded = rows.slice(0, SAM_GSC_AGENT_ROW_LIMIT);
-  const nextStartRow =
-    typeof data.nextStartRow === "number" ? data.nextStartRow : bounded.length;
+  // Fix SAM-3 cursor gap: advance by the rows ACTUALLY returned to the agent,
+  // never by the upstream tool's un-truncated page size (e.g., 1000).
+  const startRow = typeof data.startRow === "number" ? data.startRow : 0;
+  const nextStartRow = startRow + bounded.length;
+  const omittedRows = Math.max(0, rowCount - bounded.length);
+  const coveragePercent =
+    rowCount > 0 ? Math.round((bounded.length / rowCount) * 1000) / 10 : 100;
+  const datasetCoverage = {
+    totalAvailableRows: rowCount,
+    retrievedRows: rows.length,
+    processedRows: bounded.length,
+    uniqueRows: bounded.length,
+    duplicateRows: 0,
+    omittedRows,
+    remainingRows: omittedRows,
+    coveragePercent,
+  };
 
   const note =
     `[agent context bound] The full result had ${rowCount} rows; the top ${bounded.length} ` +
-    `by GSC's clicks-descending order are included. The ${bounded.length} returned rows ` +
-    `sum to ${sumField(bounded, "clicks")} clicks and ${sumField(bounded, "impressions")} impressions ` +
-    `(totals of the returned rows only, not the whole property). For deeper rows, call again ` +
-    `with startRow=${nextStartRow} or narrower filters/dates; the full dataset is in the ` +
-    `product's Search Console page.`;
+    `by GSC's clicks-descending order are included (${coveragePercent}% coverage; ${omittedRows} rows remaining). ` +
+    `The ${bounded.length} returned rows sum to ${sumField(bounded, "clicks")} clicks and ` +
+    `${sumField(bounded, "impressions")} impressions (totals of the returned rows only, not the whole property). ` +
+    `For complete dataset coverage, call process_complete_dataset or paginate with startRow=${nextStartRow}.`;
 
   const header =
     `site: ${typeof data.siteUrl === "string" ? data.siteUrl : ""} · ` +
@@ -120,6 +134,9 @@ export function boundAgentGscOutput(output: unknown): unknown {
       rows: bounded,
       agentTruncated: true,
       agentRowCount: bounded.length,
+      nextStartRow,
+      hasMore: true,
+      datasetCoverage,
     },
   };
 }

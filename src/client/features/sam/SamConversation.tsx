@@ -5,9 +5,11 @@ import {
 import {
   resolveSamArabicFeedback,
   rewindSamMessages,
+  useSamTaskState,
   useSamTerminalReconciliation,
 } from "./useSamReconciliation";
 import { SamDebugTraceToolbar, SamSuggestions } from "./SamConversationParts";
+import { SamResearchProgress } from "./SamResearchProgress";
 import { useAgent } from "agents/react";
 import type { UIMessage } from "ai";
 // Think speaks the same chat protocol as @cloudflare/ai-chat, but its hook
@@ -19,6 +21,7 @@ import { invalidateSamSessions } from "@/client/features/sam/samQueries";
 import { parseTraceFrame } from "@/client/features/sam/samTraceFormat";
 import type { TextDirection } from "@/client/components/chat/bidiText";
 import type { SamReplyLanguage } from "@/shared/samReplyLanguage";
+import type { SamExecutionSettings } from "@/shared/samExecutionProfile";
 import type { SamTraceFrame } from "@/shared/samToolTraceTypes";
 import {
   ChatMessage,
@@ -38,11 +41,13 @@ export function SamConversation({
   sessionId,
   direction,
   replyLanguage,
+  executionSettings,
 }: {
-  projectId: string;
+  projectId?: string;
   sessionId: string;
   direction: TextDirection;
   replyLanguage: SamReplyLanguage;
+  executionSettings?: SamExecutionSettings;
 }) {
   // The conversation lives in the SamChatAgent Durable Object, keyed by the
   // session id. The WebSocket is authorized in the Worker (src/server.ts) before
@@ -50,8 +55,11 @@ export function SamConversation({
   const agent = useAgent({ agent: "sam-chat", name: sessionId });
   // Keep `body` referentially stable across throttled streaming commits.
   const chatBody = useMemo(
-    () => ({ samReplyLanguage: replyLanguage }),
-    [replyLanguage],
+    () => ({
+      samReplyLanguage: replyLanguage,
+      ...(executionSettings ? { samExecutionSettings: executionSettings } : {}),
+    }),
+    [replyLanguage, executionSettings],
   );
   // Multi-tool turns stream hundreds of WS chunks per assistant message (and a
   // single tool part can carry hundreds of KB). Each chunk replaces the whole
@@ -93,6 +101,8 @@ export function SamConversation({
     status === "submitted" || status === "streaming" || Boolean(isStreaming);
   const [lifecycle] = useState(createSamBrowserLifecycle);
   const [stopped, setStopped] = useState(false);
+  const { taskSnapshot, applyTraceTask, cancelTask, resumeTask } =
+    useSamTaskState(sessionId);
   const {
     terminalFailure,
     terminalSettled,
@@ -113,7 +123,12 @@ export function SamConversation({
   };
   const stopTurn = () => {
     setStopped(true);
+    cancelTask();
     void stop();
+  };
+  const handleResumeTask = () => {
+    setStopped(false);
+    resumeTask();
   };
   const arabicFeedback = resolveSamArabicFeedback(
     replyLanguage,
@@ -130,11 +145,12 @@ export function SamConversation({
   const traceFrameRef = useRef<SamTraceFrame | null>(null);
   const tracePanelOpenRef = useRef(tracePanelOpen);
   tracePanelOpenRef.current = tracePanelOpen;
+  const applyTraceTaskRef = useRef(applyTraceTask);
+  applyTraceTaskRef.current = applyTraceTask;
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let pendingFrame: SamTraceFrame | null = null;
-
     const flushThrottled = () => {
       timer = null;
       if (
@@ -146,21 +162,18 @@ export function SamConversation({
         pendingFrame = null;
       }
     };
-
     const onMessage = (event: MessageEvent) => {
-      if (typeof event.data === "string") {
-        const parsed = parseTraceFrame(event.data);
-        if (parsed && lifecycle.accept(parsed)) {
-          traceFrameRef.current = parsed;
-          reconcileIfNeededRef.current();
-          if (tracePanelOpenRef.current) {
-            pendingFrame = parsed;
-            if (!timer) {
-              setTraceFrame(parsed);
-              timer = setTimeout(flushThrottled, 200);
-            }
-          }
-        }
+      if (typeof event.data !== "string") return;
+      const parsed = parseTraceFrame(event.data);
+      if (!parsed || !lifecycle.accept(parsed)) return;
+      traceFrameRef.current = parsed;
+      applyTraceTaskRef.current(parsed.task);
+      reconcileIfNeededRef.current();
+      if (!tracePanelOpenRef.current) return;
+      pendingFrame = parsed;
+      if (!timer) {
+        setTraceFrame(parsed);
+        timer = setTimeout(flushThrottled, 200);
       }
     };
     agent.addEventListener("message", onMessage);
@@ -239,7 +252,7 @@ export function SamConversation({
     }
     if (wasBusyRef.current) {
       wasBusyRef.current = false;
-      invalidateSamSessions(projectId);
+      if (projectId) invalidateSamSessions(projectId);
     }
   }, [isBusy, projectId]);
 
@@ -368,6 +381,12 @@ export function SamConversation({
       </div>
 
       <div className="flex-shrink-0 border-t border-base-300 px-5 py-3">
+        <SamResearchProgress
+          task={taskSnapshot}
+          arabic={arabicFeedback}
+          onCancel={stopTurn}
+          onResume={handleResumeTask}
+        />
         <div className="mx-auto w-full max-w-2xl">
           {isBusy && !stopped ? (
             <button

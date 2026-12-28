@@ -6,7 +6,7 @@ import {
 import { routeAgentRequest } from "agents";
 import { resolveUserContextFromHeaders } from "@/middleware/ensure-user/resolve";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
-import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
+import { authorizeSamChat } from "@/server/features/sam/samChatAuth";
 import { runScheduledRankChecks } from "@/server/features/rank-tracking/services/scheduledRankChecks";
 import { runScheduledGscSync } from "@/server/features/gsc/services/scheduledGscSync";
 import { runScheduledGa4Sync } from "@/server/features/ga4/services/scheduledGa4Sync";
@@ -80,53 +80,17 @@ async function authorizeOnboardingChat(
   return undefined;
 }
 
-// Authorize a SAM agent connection in the Worker, before it reaches the Durable
-// Object. The DO instance name is the sessionId (set client-side); we resolve
-// the session here and authorize the caller against the session's project via
-// the same canonical project-access check the rest of the app uses, so the DO
-// can trust its `name` and derive org/project/user from the session row.
-async function authorizeSamChat(
-  request: Request,
-  sessionId: string,
-): Promise<Response | undefined> {
-  let context;
-  try {
-    context = await resolveUserContextFromHeaders(request.headers);
-  } catch {
-    return new Response("Unauthorized", { status: 401 });
-  }
-  const session = await SamSessionRepository.getActiveSession(
-    sessionId,
-    context.userId,
-  );
-  const project = session
-    ? await ProjectRepository.getProjectForOrganization(
-        session.projectId,
-        context.organizationId,
-      )
-    : null;
-  if (!session || !project) {
-    return new Response("Forbidden", { status: 403 });
-  }
-  // Same as onboarding above: make sure the Autumn customer (and its default
-  // free-plan credits) exists before the DO's balance gate runs, or a brand-new
-  // org's first message hits a false "out of credits".
-  if (await isHostedServerAuthMode()) {
-    await getOrCreateOrganizationCustomer(context);
-  }
-  return undefined;
-}
-
 // Both chat DOs live behind /agents/*. Dispatch on the DO binding partyserver
 // resolved for the request (rather than re-parsing the path), and fail closed
 // on anything unrecognized.
 function authorizeChatAgent(
   request: Request,
   lobby: { className: string; name: string },
+  env: Env,
 ): Promise<Response | undefined> | Response {
   switch (lobby.className) {
     case "SAM_CHAT":
-      return authorizeSamChat(request, lobby.name);
+      return authorizeSamChat(request, lobby.name, env);
     case "ONBOARDING_CHAT":
       return authorizeOnboardingChat(request, lobby.name);
     default:
@@ -139,8 +103,8 @@ function authorizeChatAgent(
 // wrapper and TanStack route guard below.
 async function routeChatAgents(request: Request, env: Env): Promise<Response> {
   const response = await routeAgentRequest(request, env, {
-    onBeforeConnect: (req, lobby) => authorizeChatAgent(req, lobby),
-    onBeforeRequest: (req, lobby) => authorizeChatAgent(req, lobby),
+    onBeforeConnect: (req, lobby) => authorizeChatAgent(req, lobby, env),
+    onBeforeRequest: (req, lobby) => authorizeChatAgent(req, lobby, env),
   });
   return response ?? new Response("Not found", { status: 404 });
 }

@@ -12,6 +12,7 @@ import {
 function fakeModule(): SamChatToolsModule {
   return {
     buildSamMcpTools: () => ({}),
+    buildSamStandaloneTools: () => ({}),
     isSamMcpBackedTool: () => false,
   };
 }

@@ -18,10 +18,22 @@ import {
   type samGenerationLimits,
   type SamGenerationDecision,
   type SamGenerationStage,
+  type SamSegmentPauseReason,
   type SamTask,
 } from "./samGenerationPolicy";
 import { buildSynthesisPrompt } from "./samContextDigest";
 import { optimizeSamPromptContext } from "./samContextOptimizer";
+import {
+  canRecoverLengthFinish,
+  createProviderChunkStream,
+  isBudgetRejectedError,
+  isSamToolEvent,
+  readStreamParts,
+  shouldSkipFinalToolNoise,
+  type SamChunkState,
+  type SamStreamFinish,
+  type SamStreamPart,
+} from "./samGenerationStreamHelpers";
 import type { SamGenerationTrace } from "./samTurnTelemetry";
 
 export type { SamGenerationTrace } from "./samTurnTelemetry";
@@ -29,71 +41,6 @@ export type { SamGenerationTrace } from "./samTurnTelemetry";
 type StreamHook = NonNullable<LanguageModelMiddleware["wrapStream"]>;
 type StreamInput = Parameters<StreamHook>[0];
 type StreamResult = Awaited<ReturnType<StreamHook>>;
-type Part = StreamResult["stream"] extends ReadableStream<infer T> ? T : never;
-type Finish = Extract<Part, { type: "finish" }>;
-
-function budgetRejected(error: unknown): boolean {
-  if (
-    !error ||
-    typeof error !== "object" ||
-    !("statusCode" in error) ||
-    (error.statusCode !== 400 && error.statusCode !== 422)
-  )
-    return false;
-  const detail = [
-    "message" in error && typeof error.message === "string"
-      ? error.message
-      : "",
-    "responseBody" in error && typeof error.responseBody === "string"
-      ? error.responseBody
-      : "",
-  ].join(" ");
-  return /max[_ -]?(?:completion[_ -]?)?(?:output[_ -]?)?tokens|(?:output|completion).{0,30}(?:token limit|budget)/i.test(
-    detail,
-  );
-}
-
-function providerChunks(
-  chunks: AsyncGenerator<Part, void>,
-  abort: AbortController,
-) {
-  let cancelled = false;
-  return new ReadableStream<Part>({
-    async pull(controller) {
-      try {
-        const item = await chunks.next();
-        if (cancelled) return;
-        if (item.done) controller.close();
-        else controller.enqueue(item.value);
-      } catch (error) {
-        if (cancelled) return;
-        controller.enqueue({ type: "error", error });
-        controller.close();
-      }
-    },
-    async cancel() {
-      cancelled = true;
-      abort.abort();
-      await chunks.return();
-    },
-  });
-}
-
-async function* readParts(
-  stream: ReadableStream<Part>,
-): AsyncGenerator<Part, void> {
-  const reader = stream.getReader();
-  try {
-    while (true) {
-      const item = await reader.read();
-      if (item.done) return;
-      yield item.value;
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-}
 
 type ModelTiming =
   | "model_dispatch"
@@ -108,16 +55,11 @@ export function createSamGeneration(input: {
   model: string | null;
   task: SamTask;
   limits: ReturnType<typeof samGenerationLimits>;
-  /** SAM-2F: names of this turn's MCP-backed tools, taken from the actual
-   *  runtime tool registration (the markers samChatTools puts on its
-   *  MCP-registry adapters). Never the full external MCP registry. Omitted
-   *  ⇒ nothing in a request is classified as MCP. */
   mcpToolNames?: ReadonlySet<string>;
   trace: (trace: SamGenerationTrace) => void;
-  billRecovery: (metadata: Finish["providerMetadata"]) => void;
+  billRecovery: (metadata: SamStreamFinish["providerMetadata"]) => void;
 }) {
-  const { limits, task } = input;
-  const { onTiming } = input;
+  const { limits, task, onTiming } = input;
   let receivedText = false;
   const capability = samGenerationCapability(
     input.provider,
@@ -129,6 +71,7 @@ export function createSamGeneration(input: {
   let recoveryAttempts = 0;
   let visibleText = false;
   let endpointCap = capability.outputCap;
+  let segmentPauseReason: SamSegmentPauseReason | null = null;
 
   const remainingOutput = () => Math.max(0, limits.maxTurnOutput - outputUsed);
 
@@ -166,16 +109,10 @@ export function createSamGeneration(input: {
     function requestConfig(decision: SamGenerationDecision) {
       const isFinal =
         decision.stage === "recover" || decision.stage === "synthesize";
-      // Deduplicate and compact the context BEFORE estimating tokens and
-      // calling the provider, on both the live (gather/analyze) prompt and
-      // the synthesis prompt. Identical reference when nothing changed.
       const { prompt, metrics } = optimizeSamPromptContext(
         isFinal ? buildSynthesisPrompt(params.prompt) : params.prompt,
       );
       const tools = isFinal ? undefined : params.tools;
-      // UTF-8 bytes divided by 3 is a conservative token estimate for mixed
-      // Arabic/English JSON + tool schemas (3 bytes ≈ 1 token worst case).
-      // Include tool schemas and a margin for the provider template.
       const estimatedInput = Math.ceil(
         new TextEncoder().encode(JSON.stringify([prompt, tools])).length / 3,
       );
@@ -190,7 +127,6 @@ export function createSamGeneration(input: {
         room,
         contextRoom,
       );
-
       const providerOptions = decision.effort
         ? {
             ...params.providerOptions,
@@ -218,6 +154,9 @@ export function createSamGeneration(input: {
       };
     }
 
+    const decisionFor = (next: SamGenerationStage) =>
+      samGenerationDecision({ task, stage: next, glm: capability.glm });
+
     async function open(decision: SamGenerationDecision): Promise<{
       result: StreamResult;
       metadata: SamGenerationTrace["metadata"];
@@ -228,6 +167,12 @@ export function createSamGeneration(input: {
         requestConfig(decision);
       if (requested < 256 || inputUsed + estimatedInput > limits.maxTurnInput) {
         if (!isFinal) return open(decisionFor("synthesize"));
+        if (limits.autoContinue) {
+          segmentPauseReason =
+            inputUsed + estimatedInput > limits.maxTurnInput
+              ? "context_compaction"
+              : "output_window";
+        }
         throw new Error(SAM_BUDGET_EXHAUSTED);
       }
       const toolsTotal = options.tools?.length ?? 0;
@@ -288,7 +233,7 @@ export function createSamGeneration(input: {
         onTiming?.("provider_response", Date.now());
         return { result, metadata, estimatedInput, startedAt };
       } catch (error) {
-        if (!budgetRejected(error)) throw error;
+        if (!isBudgetRejectedError(error)) throw error;
         inputUsed -= estimatedInput;
         outputUsed -= requested;
         input.trace({
@@ -311,10 +256,8 @@ export function createSamGeneration(input: {
       }
     }
 
-    const decisionFor = (next: SamGenerationStage) =>
-      samGenerationDecision({ task, stage: next, glm: capability.glm });
     function observe(
-      chunk: Finish,
+      chunk: SamStreamFinish,
       { metadata, estimatedInput, startedAt }: Awaited<ReturnType<typeof open>>,
     ) {
       if (chunk.usage.inputTokens.total !== undefined) {
@@ -348,67 +291,58 @@ export function createSamGeneration(input: {
 
     async function* chunks(
       initial: Awaited<ReturnType<typeof open>>,
-    ): AsyncGenerator<Part, void> {
+    ): AsyncGenerator<SamStreamPart, void> {
       let attempt = initial;
       while (true) {
-        let retry = false;
-        let toolsStarted = false;
-        let errored = false;
-        for await (const chunk of readParts(attempt.result.stream)) {
+        const state: SamChunkState = {
+          retry: false,
+          toolsStarted: false,
+          errored: false,
+        };
+        for await (const chunk of readStreamParts(attempt.result.stream)) {
           if (chunk.type === "text-delta" && chunk.delta) {
             if (!receivedText) onTiming?.("first_text", Date.now());
             receivedText = true;
             onTiming?.("last_text", Date.now());
             visibleText ||= Boolean(chunk.delta.trim());
           }
-          if (
-            chunk.type === "tool-input-start" ||
-            chunk.type === "tool-call" ||
-            chunk.type === "tool-result" ||
-            chunk.type === "tool-approval-request"
-          ) {
-            toolsStarted = true;
-            // A recovery step never runs tools, even if a gateway ignores toolChoice.
-            if (
-              attempt.metadata.stage === "recover" ||
-              attempt.metadata.stage === "synthesize"
-            )
-              continue;
-          }
-          if (
-            (attempt.metadata.stage === "recover" ||
-              attempt.metadata.stage === "synthesize") &&
-            (chunk.type === "tool-input-delta" ||
-              chunk.type === "tool-input-end")
-          )
+          if (isSamToolEvent(chunk.type)) state.toolsStarted = true;
+          if (shouldSkipFinalToolNoise(attempt.metadata.stage, chunk.type)) {
             continue;
-          if (chunk.type === "error") errored = true;
+          }
+          if (chunk.type === "error") state.errored = true;
           if (chunk.type === "finish") {
             observe(chunk, attempt);
+            const reason = chunk.finishReason.unified;
             if (
-              chunk.finishReason.unified === "length" &&
-              !visibleText &&
-              !toolsStarted &&
-              !errored &&
-              !signal.aborted &&
-              recoveryAttempts < limits.maxRecoveryAttempts &&
-              remainingOutput() >= 256
+              canRecoverLengthFinish({
+                finishReason: reason,
+                aborted: signal.aborted,
+                visibleText,
+                state,
+                recoveryAttempts,
+                maxRecoveryAttempts: limits.maxRecoveryAttempts,
+                remainingOutput: remainingOutput(),
+              })
             ) {
               input.billRecovery(chunk.providerMetadata);
-              retry = true;
+              state.retry = true;
               break;
             }
+            if (reason === "length" && !signal.aborted && limits.autoContinue) {
+              segmentPauseReason = "output_window";
+            }
           }
-          // Think withholds reasoning from the UI. Preserve signed parts for providers that need them.
           if (
             attempt !== initial &&
             (chunk.type === "stream-start" ||
               chunk.type === "response-metadata")
-          )
+          ) {
             continue;
+          }
           yield chunk;
         }
-        if (!retry) return;
+        if (!state.retry) return;
         recoveryAttempts += 1;
         attempt = await open(decisionFor("recover"));
       }
@@ -417,9 +351,17 @@ export function createSamGeneration(input: {
     const initial = await open(decisionFor(stage));
     return {
       ...initial.result,
-      stream: providerChunks(chunks(initial), abort),
+      stream: createProviderChunkStream(chunks(initial), abort),
     };
   }
 
-  return { wrap, remainingOutput, recoveryAttempts: () => recoveryAttempts };
+  return {
+    wrap,
+    remainingOutput,
+    recoveryAttempts: () => recoveryAttempts,
+    segmentPauseReason: () => segmentPauseReason,
+    markSegmentPause: (reason: SamSegmentPauseReason) => {
+      segmentPauseReason ??= reason;
+    },
+  };
 }

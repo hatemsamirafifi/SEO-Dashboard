@@ -14,8 +14,13 @@ import {
   SamLanguageSettings,
   useSamLanguageSettings,
 } from "./SamLanguageSettings";
+import {
+  SamExecutionSettingsBar,
+  useSamExecutionSettings,
+} from "./SamExecutionSettings";
 import { SamConversation } from "./SamConversation";
 import { SamActionPlansTab } from "./actions/SamActionPlansTab";
+import { SamSkillsTab } from "./skills/SamSkillsTab";
 
 /**
  * The SAM route's content: the active conversation, full-width. The chat
@@ -30,14 +35,15 @@ export function SamChat({
 }: {
   projectId: string;
   activeSessionId: string | undefined;
-  activeTab?: "chat" | "actions" | "autopilot";
+  activeTab?: "chat" | "actions" | "autopilot" | "skills";
 }) {
   const preferences = useSamLanguageSettings();
+  const execution = useSamExecutionSettings();
   const { direction, replyLanguage } = preferences;
   const navigate = useNavigate();
   const access = useSamAccess(projectId);
   const tab = activeTab ?? "chat";
-  const setTab = (nextTab: "chat" | "actions" | "autopilot") =>
+  const setTab = (nextTab: "chat" | "actions" | "autopilot" | "skills") =>
     void navigate({
       to: "/p/$projectId/sam",
       params: { projectId },
@@ -47,6 +53,20 @@ export function SamChat({
       }),
       replace: true,
     });
+  const toggleActiveSkill = (slug: string) => {
+    const current = execution.settings.activeSkillSlugs ?? [];
+    const next = current.includes(slug)
+      ? current.filter((item) => item !== slug)
+      : [...current, slug];
+    execution.updateSettings({ activeSkillSlugs: next });
+  };
+  const runSkillInChat = (slug: string) => {
+    const current = execution.settings.activeSkillSlugs ?? [];
+    if (!current.includes(slug)) {
+      execution.updateSettings({ activeSkillSlugs: [...current, slug] });
+    }
+    setTab("chat");
+  };
   const sessionsQuery = useQuery(samSessionsQueryOptions(projectId));
   const sessions = sessionsQuery.data ?? [];
 
@@ -80,29 +100,52 @@ export function SamChat({
   const tabBar = (
     <div
       dir={direction}
-      className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-b border-base-300 px-4 py-2"
+      className="flex flex-col gap-1.5 border-b border-base-300 px-4 py-2"
     >
-      <div className="flex flex-wrap justify-center gap-1">
-        {(
-          [
-            { key: "chat", label: "Chat" },
-            { key: "actions", label: "Action Plans" },
-            { key: "autopilot", label: "Autopilot" },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`btn btn-xs ${tab === item.key ? "btn-primary" : "btn-ghost"}`}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+        <div className="flex flex-wrap justify-center gap-1">
+          {(
+            [
+              { key: "chat", label: "Chat" },
+              { key: "actions", label: "Action Plans" },
+              { key: "autopilot", label: "Autopilot" },
+              { key: "skills", label: "Skills & MCP" },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`btn btn-xs ${tab === item.key ? "btn-primary" : "btn-ghost"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <SamLanguageSettings {...preferences} />
       </div>
-      <SamLanguageSettings {...preferences} />
+      <SamExecutionSettingsBar
+        settings={execution.settings}
+        updateSettings={execution.updateSettings}
+        arabic={replyLanguage === "ar" || direction === "rtl"}
+      />
     </div>
   );
+
+  if (tab === "skills") {
+    return (
+      <div dir={direction} className="flex h-full flex-col">
+        {tabBar}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <SamSkillsTab
+            onRunSkillInChat={runSkillInChat}
+            activeSkillSlugs={execution.settings.activeSkillSlugs ?? []}
+            onToggleActiveSkill={toggleActiveSkill}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (tab === "actions") {
     return (
@@ -171,6 +214,7 @@ export function SamChat({
               sessionId={activeSessionId}
               direction={direction}
               replyLanguage={replyLanguage}
+              executionSettings={execution.settings}
             />
           </Suspense>
         </div>

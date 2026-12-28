@@ -104,11 +104,11 @@ describe("boundAgentGscOutput", () => {
     expect(summary).toContain("totals of the returned rows only");
   });
 
-  it("points the model at the next slice using the tool's own nextStartRow", () => {
+  it("advances nextStartRow by the actually returned bounded count (never skips rows 50..199)", () => {
     const rows = Array.from({ length: 200 }, (_, i) => row(i));
     expect(
       summaryOf(boundAgentGscOutput(okOutput(rows, { nextStartRow: 200 }))),
-    ).toContain("startRow=200");
+    ).toContain(`startRow=${SAM_GSC_AGENT_ROW_LIMIT}`);
   });
 
   it("falls back to the bounded length when nextStartRow is absent", () => {

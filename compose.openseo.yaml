@@ -1,0 +1,201 @@
+# Canonical unified Docker Compose configuration for OpenSEO (INFRA-01).
+#
+# Three primary containers:
+#   1. open-seo-dev (openseo-dev-app): unified OpenSEO + SAM + Skills + MCP + Workflows
+#   2. sam-browser-bridge (openseo-sam-browser-bridge): isolated Chromium/Playwright renderer
+#   3. sam-searxng (openseo-sam-searxng): isolated SearXNG web search engine
+#
+# Authoritative repository & persistent state:
+#   repository root (persistent Wrangler state in ./.wrangler)
+#
+# Usage:
+#   docker compose --env-file .env.docker -f compose.openseo.yaml up -d
+#   docker compose --env-file .env.docker -f compose.openseo.yaml ps
+#   docker compose --env-file .env.docker -f compose.openseo.yaml restart
+#   docker compose --env-file .env.docker -f compose.openseo.yaml down
+#   docker compose --env-file .env.docker -f compose.openseo.yaml logs -f open-seo-dev
+#
+# Note: when a local `.dev.vars` file exists, Wrangler/workerd reads Worker
+# bindings from `.dev.vars` instead of container `process.env`. Mirror
+# SEARXNG_BASE_URL, SAM_BROWSER_BRIDGE_URL, and SAM_BROWSER_BRIDGE_TOKEN into `.dev.vars`.
+
+name: openseo
+
+services:
+  open-seo-dev:
+    container_name: openseo-dev-app
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: open-seo-dev:local
+    restart: unless-stopped
+    init: true
+    dns:
+      - ${DOCKER_DNS:-192.168.1.1}
+      - 8.8.8.8
+      - 8.8.4.4
+    dns_opt:
+      - single-request-reopen
+      - timeout:2
+      - attempts:3
+    env_file:
+      - path: .env.docker
+        required: false
+      - path: .env.browser-bridge
+        required: false
+    environment:
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: "true"
+      AUTH_MODE: ${AUTH_MODE:-local_noauth}
+      PORT: ${PORT:-3101}
+      OPENSEO_ALLOW_AUTO_MIGRATE: ${OPENSEO_ALLOW_AUTO_MIGRATE:-false}
+      GOOGLE_ADS_ENABLED: ${GOOGLE_ADS_ENABLED:-false}
+      BING_WEBMASTER_ENABLED: ${BING_WEBMASTER_ENABLED:-false}
+      LOCAL_CRAWLER_ENABLED: ${LOCAL_CRAWLER_ENABLED:-true}
+      VITE_SHOW_DEVTOOLS: ${VITE_SHOW_DEVTOOLS:-false}
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-false}
+      WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
+      SCHEDULED_PILOT_CONFIG_ALLOWLIST: ${SCHEDULED_PILOT_CONFIG_ALLOWLIST:-2971425d-d350-4ee3-89b2-c83567c87713}
+      # SAM supporting service endpoints (SAM_BROWSER_BRIDGE_TOKEN flows from
+      # .env.browser-bridge without an empty override that would mask env_file).
+      SAM_BROWSER_BRIDGE_URL: "http://sam-browser-bridge:4310"
+      SEARXNG_BASE_URL: "http://sam-searxng:8080"
+    ports:
+      - "127.0.0.1:${PORT:-3101}:${PORT:-3101}"
+    volumes:
+      - .:/app
+      - open_seo_dev_node_modules:/app/node_modules
+      - ./.wrangler:/app/.wrangler
+      - open_seo_dev_pnpm_store:/pnpm/store
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://127.0.0.1:'' + (process.env.PORT || ''3101'') + ''/api/internal/cron/status'', { headers: { ''x-local-scheduler-key'': process.env.LOCAL_SCHEDULER_SECRET || '''' } }).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 25
+      start_period: 120s
+    stdin_open: true
+    tty: false
+    networks:
+      - default
+      - sam_browser_ipc
+      - sam_search_ipc
+
+  sam-browser-bridge:
+    container_name: openseo-sam-browser-bridge
+    build: ./docker/sam-browser-bridge
+    image: open-seo-sam-browser-bridge:local
+    restart: unless-stopped
+    user: "pwuser"
+    read_only: true
+    shm_size: "256m"
+    tmpfs:
+      - /tmp:size=256m
+      - /home/pwuser/.cache:size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: "1.5"
+    mem_limit: "1536m"
+    pids_limit: 256
+    dns:
+      - ${DOCKER_DNS:-192.168.1.1}
+      - 8.8.8.8
+      - 8.8.4.4
+    env_file:
+      - path: .env.browser-bridge
+        required: false
+    environment:
+      PORT: "4310"
+      NODE_OPTIONS: "--dns-result-order=ipv4first"
+      SAM_BROWSER_MAX_CONCURRENCY: "${SAM_BROWSER_MAX_CONCURRENCY:-2}"
+      SAM_BROWSER_PREWARM: "${SAM_BROWSER_PREWARM:-true}"
+      SAM_BROWSER_LAUNCH_TIMEOUT_MS: "${SAM_BROWSER_LAUNCH_TIMEOUT_MS:-20000}"
+      SAM_BROWSER_IDLE_SHUTDOWN_MS: "${SAM_BROWSER_IDLE_SHUTDOWN_MS:-600000}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4310/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - sam_browser_ipc
+      - sam_browser_egress
+
+  sam-searxng:
+    container_name: openseo-sam-searxng
+    # Resolved digest at INFRA-02:
+    # ghcr.io/searxng/searxng@sha256:2c7656ab9a5f6d50783c9345174d126c070de859ac784045b603b90db7effcd0
+    image: ghcr.io/searxng/searxng:latest
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    cpus: "1.0"
+    mem_limit: "512m"
+    pids_limit: 128
+    dns:
+      - ${DOCKER_DNS:-192.168.1.1}
+      - 8.8.8.8
+      - 1.1.1.1
+    dns_opt:
+      - use-vc
+      - single-request-reopen
+      - timeout:3
+      - attempts:4
+    environment:
+      SEARXNG_SECRET: "${SEARXNG_SECRET:-sam-local-searxng-internal-secret-key}"
+      SEARXNG_SETTINGS_PATH: "/etc/searxng/settings.yml"
+      SEARXNG_GLIBC_DNS: "${SEARXNG_GLIBC_DNS:-1}"
+      SEARXNG_FORCE_IPV4: "${SEARXNG_FORCE_IPV4:-1}"
+      GRANIAN_HOST: "::"
+      GRANIAN_PORT: "8080"
+    volumes:
+      - ./docker/sam-searxng/settings.yml:/etc/searxng/settings.yml:ro
+      - ./docker/sam-searxng/sitecustomize.py:/usr/local/searxng/.venv/lib/python3.14/site-packages/sitecustomize.py:ro
+    tmpfs:
+      - /tmp:size=64m
+      - /var/cache/searxng:size=128m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4); raise SystemExit(0 if r.status==200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - sam_search_ipc
+      - sam_search_egress
+
+networks:
+  sam_browser_ipc:
+    internal: true
+  sam_browser_egress:
+    driver: bridge
+  sam_search_ipc:
+    internal: true
+  sam_search_egress:
+    driver: bridge
+
+volumes:
+  open_seo_dev_node_modules:
+  open_seo_dev_pnpm_store:
