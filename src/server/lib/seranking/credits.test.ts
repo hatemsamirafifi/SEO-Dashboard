@@ -14,7 +14,10 @@ import {
   SERANKING_INDEPENDENT_URL_COMBINED_CREDITS_PER_TARGET,
   SERANKING_BACKLINKS_BATCH_MAX_TARGETS,
 } from "./credits";
-import { SeRankingCreditExhaustedError } from "./errors";
+import {
+  SeRankingCreditExhaustedError,
+  SeRankingLocalBudgetError,
+} from "./errors";
 import type { SeRankingClient } from "./client";
 
 describe("Credit Budget Protection — Priority 3", () => {
@@ -515,6 +518,101 @@ describe("Credit Budget Protection — Priority 3", () => {
         100,
       );
       expect(getOrganizationSeRankingSpend("iso-org")).toBe(200);
+    });
+
+    it("authorizes active subscription credits (99,600) even when verified wallet balance is zero", async () => {
+      getSubscriptionMock.mockResolvedValue({
+        status: "active",
+        units_left: 99600,
+        units_limit: 100000,
+        expiration_date: "2027-01-06 00:53:06",
+      });
+
+      const res = await reserveSeRankingCredits({
+        organizationId: "zero-wallet-org",
+        operation: "keyword_ideas",
+        count: 5,
+        client: mockClient,
+        accountKey: "active-trial-zero-wallet",
+        wallet: {
+          status: "empty",
+          unitsLeft: 0,
+          verificationSource: "manual_dashboard_attestation",
+        },
+      });
+      await res.commit();
+
+      expect(
+        getSeRankingAccountSpend("zero-wallet-org", "active-trial-zero-wallet"),
+      ).toBe(50);
+    });
+
+    it("distinguishes local budget cap errors from provider credit exhaustion", async () => {
+      getSubscriptionMock.mockResolvedValue({
+        status: "active",
+        units_left: 99600,
+        units_limit: 100000,
+      });
+
+      // 1. Per-request local cap
+      await expect(
+        reserveSeRankingCredits({
+          organizationId: "taxonomy-org",
+          operation: "keyword_ideas",
+          count: 10,
+          customRequestCap: 50,
+          client: mockClient,
+          accountKey: "taxonomy-acct",
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        return (
+          err instanceof SeRankingLocalBudgetError &&
+          err instanceof SeRankingCreditExhaustedError &&
+          err.limitScope === "local_budget" &&
+          err.upstreamStatus === undefined
+        );
+      });
+
+      // 2. Monthly local cap
+      await expect(
+        reserveSeRankingCredits({
+          organizationId: "taxonomy-org",
+          operation: "keyword_ideas",
+          count: 10,
+          customMonthlyCap: 50,
+          client: mockClient,
+          accountKey: "taxonomy-acct",
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        return (
+          err instanceof SeRankingLocalBudgetError &&
+          err.limitScope === "local_budget" &&
+          err.upstreamStatus === undefined
+        );
+      });
+
+      // 3. Actual provider credit exhaustion
+      getSubscriptionMock.mockResolvedValueOnce({
+        status: "active",
+        units_left: 50,
+        units_limit: 100000,
+      });
+      await expect(
+        reserveSeRankingCredits({
+          organizationId: "taxonomy-org",
+          operation: "keyword_ideas",
+          count: 10,
+          client: mockClient,
+          accountKey: "taxonomy-exhausted-acct",
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        return (
+          err instanceof SeRankingCreditExhaustedError &&
+          !(err instanceof SeRankingLocalBudgetError) &&
+          err.limitScope === "provider_credits" &&
+          err.upstreamStatus === 402
+        );
+      });
     });
   });
 });

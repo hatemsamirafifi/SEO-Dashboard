@@ -10,13 +10,28 @@ import {
 } from "./keywords";
 
 describe("SE Ranking Keywords Endpoints", () => {
-  it("distinguishes HTTP 429 rate limits from exhausted credits", () => {
+  it("distinguishes HTTP 429, 402, 401, and 403 error classifications", () => {
     expect(
       classifySeRankingHttpError(429, { message: "Rate limit exceeded" }).name,
     ).toBe("SeRankingRateLimitError");
-    expect(
-      classifySeRankingHttpError(402, { message: "Insufficient credits" }).name,
-    ).toBe("SeRankingCreditExhaustedError");
+    const creditErr = classifySeRankingHttpError(402, {
+      message: "Insufficient credits",
+    });
+    expect(creditErr.name).toBe("SeRankingCreditExhaustedError");
+    expect("limitScope" in creditErr ? creditErr.limitScope : null).toBe(
+      "provider_credits",
+    );
+    const authErr = classifySeRankingHttpError(401, {
+      message: "Invalid API key",
+    });
+    expect(authErr.name).toBe("SeRankingAuthError");
+    expect(authErr.upstreamStatus).toBe(401);
+    const permErr = classifySeRankingHttpError(403, {
+      message: "Forbidden endpoint",
+    });
+    expect(permErr.name).toBe("SeRankingPermissionError");
+    expect(permErr.upstreamStatus).toBe(403);
+    expect(permErr.statusCode).toBe(403);
   });
 
   const createMockClient = (responseData: unknown) => {

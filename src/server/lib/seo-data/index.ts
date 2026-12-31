@@ -36,6 +36,7 @@ export {
   ProviderUnsupportedError,
   BudgetExceededError,
   AuthenticationError,
+  PermissionDeniedError,
   RateLimitError,
   toAppError,
 } from "./errors";

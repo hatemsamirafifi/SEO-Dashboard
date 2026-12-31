@@ -97,14 +97,9 @@ export class CloudflareDoRateLimiterCoordinator implements RateLimiterCoordinato
     const id = this.namespace.idFromName(keyFingerprint);
     const stub = this.namespace.get(id);
 
-    if (typeof stub.acquire === "function") {
-      await stub.acquire({
-        rps: options?.rps,
-        timeoutMs: options?.timeoutMs,
-      });
-      return;
-    }
-
+    // Always invoke via fetch() rather than RPC: DurableObjectStub is a Proxy
+    // where `typeof stub.acquire === "function"` is always true even when the
+    // DO class does not extend `DurableObject` (kept dependency-free for Vitest).
     const response = await stub.fetch("https://rate-limiter/acquire", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

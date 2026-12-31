@@ -16,6 +16,7 @@ import {
 } from "./errors";
 import { getProviderFeatureFlags } from "./config";
 import { traceCacheDecision, traceProviderCall } from "./trace";
+import { isTransientOutageError } from "./transient-outage";
 import type {
   SEODataDiagnostics,
   SEODataProvider,
@@ -223,114 +224,156 @@ export class DataRouter {
     // envelope's fetch timestamp (0 = always fresh; undefined falls back to
     // the data-type TTL). Non-keyword flows pass undefined and keep the
     // configured TTL behavior.
-    const cacheResult = await SeoCacheService.getOrFetch<T>(
-      request,
-      schema,
-      async (cacheKey) => {
-        const priority = request.onlyProvider
-          ? [request.onlyProvider]
-          : PROVIDER_PRIORITY[request.dataType];
-        let lastError: unknown = null;
-        // The FIRST provider's real failure (402/429/5xx/network) must survive
-        // the walk: when a later fallback provider merely has no data
-        // (ProviderUnsupportedError), that "no data" signal must not mask
-        // the primary's error — otherwise a DataForSEO 402 with an empty
-        // internal snapshot would surface as a generic unavailable error
-        // and break the recovery policy (no-retry on credits).
-        let primaryError: unknown = null;
+    let cacheResult;
+    try {
+      cacheResult = await SeoCacheService.getOrFetch<T>(
+        request,
+        schema,
+        async (cacheKey) => {
+          const priority = request.onlyProvider
+            ? [request.onlyProvider]
+            : PROVIDER_PRIORITY[request.dataType];
+          let lastError: unknown = null;
+          // The FIRST provider's real failure (402/429/5xx/network) must survive
+          // the walk: when a later fallback provider merely has no data
+          // (ProviderUnsupportedError), that "no data" signal must not mask
+          // the primary's error — otherwise a DataForSEO 402 with an empty
+          // internal snapshot would surface as a generic unavailable error
+          // and break the recovery policy (no-retry on credits).
+          let primaryError: unknown = null;
 
-        for (const providerName of priority) {
-          if (request.excludeDataforseo && providerName === "dataforseo")
-            continue;
-          // Skip disabled providers
-          if (!isProviderEnabled(providerName, flags)) continue;
+          for (const providerName of priority) {
+            if (request.excludeDataforseo && providerName === "dataforseo")
+              continue;
+            // Skip disabled providers
+            if (!isProviderEnabled(providerName, flags)) continue;
 
-          const provider = this.providers.get(providerName);
-          if (!provider) continue;
-          if (!provider.supports(request)) continue;
+            const provider = this.providers.get(providerName);
+            if (!provider) continue;
+            if (!provider.supports(request)) continue;
 
-          try {
-            const data = await singleFlight(cacheKey, async () => {
-              serving.attemptedProviders.push(providerName);
-              const payload = await traceProviderCall(providerName, () =>
-                provider.get(request),
-              );
-              if (
-                providerName !== "dataforseo" &&
-                providerName !== "seranking"
-              ) {
-                recordFreeProviderCall(providerName);
+            try {
+              const data = await singleFlight(cacheKey, async () => {
+                serving.attemptedProviders.push(providerName);
+                const payload = await traceProviderCall(providerName, () =>
+                  provider.get(request),
+                );
+                if (
+                  providerName !== "dataforseo" &&
+                  providerName !== "seranking"
+                ) {
+                  recordFreeProviderCall(providerName);
+                }
+                await SeoCacheService.set(request, cacheKey, payload, {
+                  provider: providerName,
+                  fetchedAt:
+                    payloadFetchedAt(payload) ?? new Date().toISOString(),
+                  diagnostics: getProviderDiagnostics(payload),
+                });
+                return payload;
+              });
+
+              serving.provider = providerName;
+              serving.fetchedAt =
+                payloadFetchedAt(data) ?? new Date().toISOString();
+              serving.diagnostics = getProviderDiagnostics(data);
+
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- provider returns unknown; caller types it
+              return data as T;
+            } catch (error) {
+              if (isKeywordFlow) {
+                const meta = firstPartyMetaFromError(error);
+                if (meta) serving.firstPartyFailure = meta;
               }
-              await SeoCacheService.set(request, cacheKey, payload, {
-                provider: providerName,
-                fetchedAt:
-                  payloadFetchedAt(payload) ?? new Date().toISOString(),
-                diagnostics: getProviderDiagnostics(payload),
-              });
-              return payload;
-            });
-
-            serving.provider = providerName;
-            serving.fetchedAt =
-              payloadFetchedAt(data) ?? new Date().toISOString();
-            serving.diagnostics = getProviderDiagnostics(data);
-
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- provider returns unknown; caller types it
-            return data as T;
-          } catch (error) {
-            if (isKeywordFlow) {
-              const meta = firstPartyMetaFromError(error);
-              if (meta) serving.firstPartyFailure = meta;
-            }
-            if (error instanceof ProviderUnsupportedError) {
-              // Expected — try the next provider
-              if (primaryError === null) lastError = error;
+              if (error instanceof ProviderUnsupportedError) {
+                // Expected — try the next provider
+                if (primaryError === null) lastError = error;
+                continue;
+              }
+              if (error instanceof ProviderUnavailableError) {
+                // Expected — try the next provider, record reason
+                if (primaryError === null) lastError = error;
+                continue;
+              }
+              if (error instanceof BudgetExceededError) {
+                // Budget exceeded — do NOT try DataForSEO, return structured error
+                logRequest({
+                  requestId,
+                  dataType: request.dataType,
+                  provider: providerName,
+                  cacheStatus: "miss",
+                  fallback: false,
+                  fallbackReason: "budget_exceeded",
+                  durationMs: Date.now() - startTime,
+                  success: false,
+                });
+                throw error;
+              }
+              // A real provider failure (billing, rate limit, upstream). Record
+              // it as the primary error the walk should surface if no fallback
+              // succeeds; later "no data" misses never overwrite it.
+              if (primaryError === null) {
+                primaryError = error;
+                lastError = error;
+              }
               continue;
             }
-            if (error instanceof ProviderUnavailableError) {
-              // Expected — try the next provider, record reason
-              if (primaryError === null) lastError = error;
-              continue;
-            }
-            if (error instanceof BudgetExceededError) {
-              // Budget exceeded — do NOT try DataForSEO, return structured error
-              logRequest({
-                requestId,
-                dataType: request.dataType,
-                provider: providerName,
-                cacheStatus: "miss",
-                fallback: false,
-                fallbackReason: "budget_exceeded",
-                durationMs: Date.now() - startTime,
-                success: false,
-              });
-              throw error;
-            }
-            // A real provider failure (billing, rate limit, upstream). Record
-            // it as the primary error the walk should surface if no fallback
-            // succeeds; later "no data" misses never overwrite it.
-            if (primaryError === null) {
-              primaryError = error;
-              lastError = error;
-            }
-            continue;
           }
-        }
 
-        // No provider succeeded
-        if (lastError) {
-          throw lastError;
-        }
-        throw new ProviderUnavailableError(
-          "router",
-          `No provider available for ${request.dataType}`,
+          // No provider succeeded
+          if (lastError) {
+            throw lastError;
+          }
+          throw new ProviderUnavailableError(
+            "router",
+            `No provider available for ${request.dataType}`,
+          );
+        },
+        // The planner flows declare their own freshness; an envelope older
+        // than the caller's max age reads as a cache miss on the envelope
+        // layer and the walk below picks a provider instead.
+        isKeywordFlow ? request.maxAgeSeconds : undefined,
+      );
+    } catch (error) {
+      if (
+        isKeywordFlow &&
+        request.maxAgeSeconds !== 0 &&
+        isTransientOutageError(error)
+      ) {
+        const stale = await SeoCacheService.getStaleKeywordEnvelope<T>(
+          request,
+          schema,
         );
-      },
-      // The planner flows declare their own freshness; an envelope older
-      // than the caller's max age reads as a cache miss on the envelope
-      // layer and the walk below picks a provider instead.
-      isKeywordFlow ? request.maxAgeSeconds : undefined,
-    );
+        if (stale) {
+          recordCacheHit();
+          traceCacheDecision(true);
+          const response: SEODataResponse<T> = {
+            dataType: request.dataType,
+            provider: stale.cacheProvider,
+            data: stale.data,
+            fromCache: true,
+            isStale: true,
+            fallbackReason: "stale_cache_on_outage",
+            durationMs: Date.now() - startTime,
+            attemptedProviders: serving.attemptedProviders,
+            diagnostics: stale.diagnostics,
+            fetchedAt: stale.fetchedAt,
+          };
+          logRequest({
+            requestId,
+            dataType: request.dataType,
+            provider: stale.cacheProvider,
+            cacheStatus: "hit",
+            fallback: true,
+            fallbackReason: "stale_cache_on_outage",
+            durationMs: response.durationMs,
+            success: true,
+          });
+          return response;
+        }
+      }
+      throw error;
+    }
 
     if (cacheResult.fromCache) {
       recordCacheHit();

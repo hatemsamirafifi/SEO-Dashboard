@@ -79,6 +79,20 @@ export class AuthenticationError extends Error {
 }
 
 /**
+ * Provider denied access to the requested endpoint, resource, or market
+ * (HTTP 403 / permission denied), distinct from invalid credentials (401).
+ */
+export class PermissionDeniedError extends Error {
+  constructor(
+    public readonly provider: string,
+    message?: string,
+  ) {
+    super(message ?? `Permission denied for ${provider}`);
+    this.name = "PermissionDeniedError";
+  }
+}
+
+/**
  * Provider rate limit was hit. The router may retry or fall back.
  */
 export class RateLimitError extends Error {
@@ -99,6 +113,9 @@ export class RateLimitError extends Error {
 export function toAppError(error: unknown): AppError | null {
   if (error instanceof BudgetExceededError) {
     return new AppError("PAYMENT_REQUIRED", error.message);
+  }
+  if (error instanceof PermissionDeniedError) {
+    return new AppError("FORBIDDEN", error.message);
   }
   if (error instanceof AuthenticationError) {
     if (error.provider === "dataforseo") {

@@ -1,5 +1,5 @@
 import { resolveSeRankingBillingAccountIdentity } from "./account-identity";
-import { SeRankingCreditExhaustedError } from "./errors";
+import { SeRankingLocalBudgetError } from "./errors";
 import type {
   BillingReconciliationStorage,
   SeRankingBillingReconciliationOutcome,
@@ -127,7 +127,7 @@ export async function reserveSeRankingCredits(
 
   const protectiveBlockReason = protectiveBlockByAccount.get(spendKey);
   if (protectiveBlockReason) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       `SE Ranking Data API protective block active for organization ${options.organizationId}: ${protectiveBlockReason}`,
     );
   }
@@ -141,7 +141,7 @@ export async function reserveSeRankingCredits(
 
   const requestCap = options.customRequestCap ?? (await getRequestCreditCap());
   if (estimatedUnits > requestCap) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       `SE Ranking operation '${options.operation}' estimated cost (${estimatedUnits} units) exceeds per-request cap (${requestCap} units)`,
     );
   }
@@ -170,7 +170,7 @@ export async function reserveSeRankingCredits(
   });
 
   if (monthlyCapCommittedSpend + estimatedUnits > monthlyCap) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       `SE Ranking monthly credit limit reached for organization ${options.organizationId} (${monthlyCapCommittedSpend} committed/pending of ${monthlyCap} units)`,
     );
   }
@@ -190,7 +190,7 @@ export async function reserveSeRankingCredits(
   }
   if (options.scopedAuthorization) {
     if (!baselineEventId) {
-      throw new SeRankingCreditExhaustedError(
+      throw new SeRankingLocalBudgetError(
         "Scoped live authorization requires a persisted aggregate balance baseline; failing closed.",
       );
     }

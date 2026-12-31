@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SeRankingClient } from "./client";
-import { SeRankingError } from "./errors";
+import { SeRankingError, SeRankingValidationError } from "./errors";
 import {
   seRankingAuthorityHistoryItemSchema,
   seRankingBacklinkItemSchema,
@@ -64,6 +64,55 @@ function requireNonEmptyBacklinkTarget(
   return trimmed;
 }
 
+const BACKLINKS_SUMMARY_METRIC_KEYS = [
+  "total_backlinks",
+  "backlinks",
+  "referring_domains",
+  "refdomains",
+  "referring_ips",
+  "ips",
+  "referring_subnets",
+  "subnets",
+  "dofollow",
+  "dofollow_backlinks",
+  "nofollow",
+  "nofollow_backlinks",
+  "domain_inlink_rank",
+  "inlink_rank",
+];
+
+function extractSummaryFallbackCandidate(
+  raw: unknown,
+  requestedTarget: string,
+): Record<string, unknown> | null {
+  let candidate: unknown = raw;
+  if (Array.isArray(raw)) {
+    candidate = raw.length > 0 ? raw[0] : null;
+  } else if (typeof raw === "object" && raw !== null) {
+    const rec = raw as Record<string, unknown>;
+    if (Array.isArray(rec.summary)) {
+      candidate = rec.summary.length > 0 ? rec.summary[0] : null;
+    } else if (Array.isArray(rec.data)) {
+      candidate = rec.data.length > 0 ? rec.data[0] : null;
+    } else {
+      return null;
+    }
+  }
+  if (
+    typeof candidate !== "object" ||
+    candidate === null ||
+    Array.isArray(candidate)
+  ) {
+    return null;
+  }
+  const item = candidate as Record<string, unknown>;
+  const hasMetric = BACKLINKS_SUMMARY_METRIC_KEYS.some((key) => key in item);
+  if (!hasMetric) return null;
+  const hasTarget =
+    typeof item.target === "string" && item.target.trim().length > 0;
+  return hasTarget ? item : { ...item, target: requestedTarget };
+}
+
 export async function getBacklinksSummary(
   client: SeRankingClient,
   options: BacklinksSummaryOptions,
@@ -81,7 +130,25 @@ export async function getBacklinksSummary(
     },
   });
 
-  return seRankingBacklinksSummarySchema.parse(raw);
+  const parsed = seRankingBacklinksSummarySchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+
+  const fallbackCandidate = extractSummaryFallbackCandidate(raw, target);
+  if (fallbackCandidate) {
+    const fallbackParsed =
+      seRankingBacklinksSummarySchema.safeParse(fallbackCandidate);
+    if (fallbackParsed.success) return fallbackParsed.data;
+  }
+
+  const issueSummary = parsed.error.issues
+    .slice(0, 3)
+    .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+    .join("; ");
+  throw new SeRankingValidationError(
+    `SE Ranking /backlinks/summary returned an unexpected response shape (${issueSummary})`,
+    undefined,
+    200,
+  );
 }
 
 export type BacklinksListOptions = {

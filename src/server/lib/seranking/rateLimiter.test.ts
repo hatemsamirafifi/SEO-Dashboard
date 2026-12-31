@@ -244,6 +244,32 @@ describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () =
       const json = (await res.json()) as any;
       expect(json.success).toBe(true);
     });
+
+    it("CloudflareDoRateLimiterCoordinator invokes stub.fetch instead of RPC acquire", async () => {
+      const { CloudflareDoRateLimiterCoordinator } =
+        await import("./rateLimiter");
+      const acquireRpc = vi
+        .fn()
+        .mockRejectedValue(
+          new TypeError("Expected subclass of DurableObject for RPC."),
+        );
+      const fetchStub = vi
+        .fn()
+        .mockResolvedValue(Response.json({ success: true, waitMs: 0 }));
+      const namespace = {
+        idFromName: vi.fn().mockReturnValue("id-1"),
+        get: vi.fn().mockReturnValue({ acquire: acquireRpc, fetch: fetchStub }),
+      };
+
+      const coordinator = new CloudflareDoRateLimiterCoordinator(namespace);
+      await coordinator.acquire("key-fp", { rps: 1, timeoutMs: 5000 });
+
+      expect(acquireRpc).not.toHaveBeenCalled();
+      expect(fetchStub).toHaveBeenCalledWith(
+        "https://rate-limiter/acquire",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
   });
 
   describe("Phase 4D Account-Aware Serialized Lease & Retry-After Coordination", () => {
@@ -346,12 +372,22 @@ describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () =
           maxRetries: 0,
         });
 
+        const sharedFp = await getApiKeyFingerprint("shared-trial-key");
+
         const pSub = clientA1.getSubscription();
         const pIsolated = clientB.getSubscription();
-        // Let clientA1 enter turn first, then queue clientA2 (429 Retry-After=3), then clientA1 summary
-        await new Promise<void>((r) => {
-          REAL_SET_TIMEOUT(r, 1);
-        });
+        // Wait deterministically until clientA1's /account/subscription request has dispatched
+        for (let i = 0; i < 50; i += 1) {
+          const dispatchedSub = (
+            globalThis.fetch as ReturnType<typeof vi.fn>
+          ).mock.calls.some(([input]) =>
+            String(input).includes("/account/subscription"),
+          );
+          if (dispatchedSub) break;
+          await new Promise<void>((r) => {
+            REAL_SET_TIMEOUT(r, 1);
+          });
+        }
         const pKw = clientA2
           .request("/keywords/similar", {
             method: "POST",
@@ -359,9 +395,13 @@ describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () =
             noRetry: true,
           })
           .catch((e) => e);
-        await new Promise<void>((r) => {
-          REAL_SET_TIMEOUT(r, 1);
-        });
+        // Wait deterministically until clientA2 is queued behind clientA1 on the shared fingerprint
+        for (let i = 0; i < 50; i += 1) {
+          if (coordinator.getQueueLength(sharedFp) >= 1) break;
+          await new Promise<void>((r) => {
+            REAL_SET_TIMEOUT(r, 1);
+          });
+        }
         const pDomainAfterRetryAfter = clientA1.request("/backlinks/summary", {
           params: { target: "example.com" },
         });
@@ -442,6 +482,205 @@ describe("Rate Limiting — Priority 1: Distributed & Shared Rate Limiter", () =
       const lease2 = await lease2Promise;
       expect(lease2.waitedMs).toBeGreaterThanOrEqual(1000);
       lease2.release();
+    });
+
+    it("times out waiters cleanly and reclaims leaked in-flight turns without deadlocking", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const leakedLease = await coordinator.acquireLease("leaked-turn-key", {
+        planClass: "trial",
+        timeoutMs: 1000,
+      });
+
+      const waiterPromise = coordinator.acquireLease("leaked-turn-key", {
+        planClass: "trial",
+        timeoutMs: 1000,
+      });
+      const waiterAssertion = expect(waiterPromise).rejects.toThrow(
+        /timed out waiting for in-flight turn/i,
+      );
+
+      await vi.advanceTimersByTimeAsync(1000);
+      await waiterAssertion;
+      expect(coordinator.getQueueLength("leaked-turn-key")).toBe(0);
+
+      // Once the leaked holder's lease expires (timeoutMs + 5000ms grace), a new caller reclaims it.
+      await vi.advanceTimersByTimeAsync(6000);
+      const reclaimedLease = await coordinator.acquireLease("leaked-turn-key", {
+        planClass: "trial",
+        timeoutMs: 1000,
+      });
+
+      // Late release from the stale holder must not release the reclaimed holder's turn.
+      leakedLease.release();
+
+      const blockedWhileReclaimed = coordinator.acquireLease(
+        "leaked-turn-key",
+        {
+          planClass: "trial",
+          timeoutMs: 500,
+        },
+      );
+      const blockedAssertion = expect(blockedWhileReclaimed).rejects.toThrow(
+        /timed out waiting for in-flight turn/i,
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await blockedAssertion;
+
+      reclaimedLease.release();
+    });
+
+    it("never replays a noRetry request on 429 or 500", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const originalFetch = globalThis.fetch;
+      let noRetryCalls = 0;
+
+      try {
+        globalThis.fetch = vi.fn(async () => {
+          noRetryCalls += 1;
+          return new Response(JSON.stringify({ message: "error" }), {
+            status: noRetryCalls === 1 ? 429 : 500,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "2",
+            },
+          });
+        }) as typeof fetch;
+
+        const client = new SeRankingClient({
+          apiKey: "noretry-key",
+          rateLimiter: coordinator,
+          planClass: "trial",
+          maxRetries: 2,
+          minPostCompletionMs: 0,
+        });
+
+        await expect(
+          client.request("/keywords/similar", {
+            method: "GET",
+            params: { keyword: "test", source: "eg" },
+            noRetry: true,
+          }),
+        ).rejects.toBeInstanceOf(SeRankingRateLimitError);
+        expect(noRetryCalls).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(3000);
+        await expect(
+          client.request("/keywords/export", {
+            method: "POST",
+            body: { keywords: ["test"] },
+            noRetry: true,
+          }),
+        ).rejects.toThrow(/error/i);
+        expect(noRetryCalls).toBe(2);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("honors Retry-After on retryable GET 429 before retrying", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const originalFetch = globalThis.fetch;
+      const retryTimestamps: number[] = [];
+
+      try {
+        globalThis.fetch = vi.fn(async () => {
+          retryTimestamps.push(nowMonotonicMs());
+          if (retryTimestamps.length === 1) {
+            return new Response(JSON.stringify({ message: "rate limited" }), {
+              status: 429,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": "3",
+              },
+            });
+          }
+          return Response.json({
+            status: "active",
+            units_limit: 100000,
+            units_left: 99600,
+          });
+        }) as typeof fetch;
+
+        const retryClient = new SeRankingClient({
+          apiKey: "retry-get-key",
+          rateLimiter: coordinator,
+          planClass: "standard",
+          rps: 5,
+          maxRetries: 1,
+          minPostCompletionMs: 0,
+        });
+
+        let done = false;
+        const retryPromise = retryClient.getSubscription().finally(() => {
+          done = true;
+        });
+        for (let i = 0; i < 40 && !done; i += 1) {
+          if (vi.getTimerCount() === 0) {
+            await new Promise<void>((r) => {
+              REAL_SET_TIMEOUT(r, 1);
+            });
+          } else {
+            await vi.advanceTimersByTimeAsync(500);
+          }
+        }
+        const sub = await retryPromise;
+        expect(sub.status).toBe("active");
+        expect(retryTimestamps).toHaveLength(2);
+        expect(retryTimestamps[1] - retryTimestamps[0]).toBeGreaterThanOrEqual(
+          3000,
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("deduplicates concurrent identical GETs on the same client", async () => {
+      const coordinator = new InMemoryRateLimiterCoordinator(50);
+      const originalFetch = globalThis.fetch;
+      let dedupCalls = 0;
+
+      try {
+        globalThis.fetch = vi.fn(async () => {
+          dedupCalls += 1;
+          await new Promise((r) => setTimeout(r, 50));
+          return Response.json({
+            status: "active",
+            units_limit: 100000,
+            units_left: 99600,
+          });
+        }) as typeof fetch;
+
+        const dedupClient = new SeRankingClient({
+          apiKey: "dedup-key",
+          rateLimiter: coordinator,
+          planClass: "trial",
+          maxRetries: 0,
+          minPostCompletionMs: 0,
+        });
+
+        let done = false;
+        const allPromise = Promise.all([
+          dedupClient.getSubscription(),
+          dedupClient.getSubscription(),
+        ]).finally(() => {
+          done = true;
+        });
+        for (let i = 0; i < 30 && !done; i += 1) {
+          if (vi.getTimerCount() === 0) {
+            await new Promise<void>((r) => {
+              REAL_SET_TIMEOUT(r, 1);
+            });
+          } else {
+            await vi.advanceTimersByTimeAsync(50);
+          }
+        }
+        const [r1, r2] = await allPromise;
+        expect(r1.units_left).toBe(99600);
+        expect(r2.units_left).toBe(99600);
+        expect(dedupCalls).toBe(1);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
   });
 });

@@ -25,6 +25,7 @@ import {
   getBacklinksHistory,
   reserveSeRankingCredits,
   SeRankingError,
+  isPreDispatchDnsError,
   type BillingReconciliationStorage,
   type SeRankingOperation,
   type SeRankingClient,
@@ -33,6 +34,7 @@ import {
   ProviderUnavailableError,
   ProviderUnsupportedError,
   AuthenticationError,
+  PermissionDeniedError,
   RateLimitError,
 } from "../errors";
 import { persistCompetitorSnapshot } from "../competitor-snapshot-repository";
@@ -52,13 +54,21 @@ async function getResearchRequestCap(
 ): Promise<number | undefined> {
   if (!request.constraints?.keywordResearchAction) return undefined;
   const cap = await getKeywordResearchCreditCap();
+  if (cap <= 0) {
+    throw new KeywordResearchBudgetRequiredError(
+      "SE Ranking keyword research requires an approved local credit budget (SERANKING_KEYWORD_RESEARCH_CREDIT_CAP is not configured).",
+    );
+  }
   const requestCap = Math.min(
     cap,
     request.seRankingResearchCredits ?? cap,
     await getRequestCreditCap(),
   );
-  if (requestCap <= 0 || estimateCreditCost(operation, count) > requestCap) {
-    throw new KeywordResearchBudgetRequiredError();
+  const estimated = estimateCreditCost(operation, count);
+  if (requestCap <= 0 || estimated > requestCap) {
+    throw new KeywordResearchBudgetRequiredError(
+      `SE Ranking keyword research requires ${estimated} credits, exceeding the local research budget cap (${requestCap} credits).`,
+    );
   }
   return requestCap;
 }
@@ -115,6 +125,18 @@ async function settleReservationOnFailure(params: {
           : undefined),
     );
   } else if (
+    !httpBilled &&
+    upstreamStatus === undefined &&
+    isPreDispatchDnsError(error)
+  ) {
+    // DNS lookup fails before any TCP socket or HTTP request leaves the host,
+    // so zero upstream credits can be billed. Reconcile/release to 0 cleanly.
+    if (reservation.reconcile) {
+      await reservation.reconcile(0);
+    } else {
+      await reservation.release();
+    }
+  } else if (
     keywordRequest &&
     (upstreamStatus === undefined || upstreamStatus === 504)
   ) {
@@ -131,6 +153,17 @@ async function settleReservationOnFailure(params: {
     await reservation.reconcile(0);
   } else {
     await reservation.release();
+  }
+  if (
+    errorObj?.name === "SeRankingPermissionError" ||
+    (errorObj?.name === "SeRankingAuthError" && upstreamStatus === 403)
+  ) {
+    throw new PermissionDeniedError(
+      "seranking",
+      typeof errorObj.message === "string"
+        ? errorObj.message
+        : "Permission denied",
+    );
   }
   if (errorObj?.name === "SeRankingAuthError") {
     throw new AuthenticationError(

@@ -29,8 +29,50 @@ export type RequestOptions = {
   noRetry?: boolean;
 };
 
-// Global or per-instance single-flight in-memory deduplication for concurrent identical requests
-const inFlightRequests = new Map<string, Promise<unknown>>();
+const PRE_DISPATCH_DNS_MARKERS = [
+  "dns lookup failed",
+  "temporary failure in name resolution",
+  "eai_again",
+  "enotfound",
+  "getaddrinfo",
+  "eai_noname",
+];
+
+function getErrorField(value: object, key: string): unknown {
+  return key in value ? Reflect.get(value, key) : undefined;
+}
+
+export function isPreDispatchDnsError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth <= 3 && current != null; depth++) {
+    if (typeof current === "object") {
+      const msg = getErrorField(current, "message");
+      const code = getErrorField(current, "code");
+      const haystack = [
+        typeof msg === "string" ? msg : "",
+        typeof code === "string" ? code : "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (
+        haystack &&
+        PRE_DISPATCH_DNS_MARKERS.some((marker) => haystack.includes(marker))
+      ) {
+        return true;
+      }
+      current = getErrorField(current, "cause");
+      continue;
+    }
+    if (typeof current === "string") {
+      const lower = current.toLowerCase();
+      if (PRE_DISPATCH_DNS_MARKERS.some((marker) => lower.includes(marker))) {
+        return true;
+      }
+    }
+    break;
+  }
+  return false;
+}
 
 export class SeRankingClient {
   private readonly apiKey: string;
@@ -40,7 +82,9 @@ export class SeRankingClient {
   private readonly rps: number;
   private readonly planClass?: SeRankingAccountPlanClass;
   private readonly minPostCompletionMs?: number;
-  private readonly rateLimiter: RateLimiterCoordinator;
+  private readonly explicitRateLimiter?: RateLimiterCoordinator;
+  private readonly inFlightRequests = new Map<string, Promise<unknown>>();
+  private rateLimiterPromise: Promise<RateLimiterCoordinator> | null = null;
   private apiKeyFingerprintPromise: Promise<string> | null = null;
 
   constructor(config: SeRankingConfig) {
@@ -55,7 +99,24 @@ export class SeRankingClient {
     this.rps = config.rps && config.rps > 0 ? config.rps : 1;
     this.planClass = config.planClass;
     this.minPostCompletionMs = config.minPostCompletionMs;
-    this.rateLimiter = config.rateLimiter ?? getRateLimiterCoordinator();
+    this.explicitRateLimiter = config.rateLimiter;
+  }
+
+  private resolveRateLimiter(): Promise<RateLimiterCoordinator> {
+    if (this.explicitRateLimiter) {
+      return Promise.resolve(this.explicitRateLimiter);
+    }
+    if (!this.rateLimiterPromise) {
+      this.rateLimiterPromise = (async () => {
+        try {
+          const workersModule = await import("cloudflare:workers");
+          return getRateLimiterCoordinator(workersModule.env);
+        } catch {
+          return getRateLimiterCoordinator();
+        }
+      })();
+    }
+    return this.rateLimiterPromise;
   }
 
   private async acquireSlotLease(
@@ -63,8 +124,10 @@ export class SeRankingClient {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<RateLimiterLease> {
-    if (typeof this.rateLimiter.acquireLease === "function") {
-      return this.rateLimiter.acquireLease(keyFingerprint, {
+    const rateLimiter =
+      this.explicitRateLimiter ?? (await this.resolveRateLimiter());
+    if (typeof rateLimiter.acquireLease === "function") {
+      return rateLimiter.acquireLease(keyFingerprint, {
         rps: this.rps,
         planClass: this.planClass,
         minPostCompletionMs: this.minPostCompletionMs,
@@ -72,7 +135,7 @@ export class SeRankingClient {
         signal,
       });
     }
-    await this.rateLimiter.acquire(keyFingerprint, {
+    await rateLimiter.acquire(keyFingerprint, {
       rps: this.rps,
       planClass: this.planClass,
       minPostCompletionMs: this.minPostCompletionMs,
@@ -131,9 +194,9 @@ export class SeRankingClient {
     // responses, leaking data across tenant accounts.
     const credentialFingerprint = await this.getFingerprint();
     const flightKey = `${credentialFingerprint}:${method}:${url}:${bodyStr ?? ""}`;
-    if (method === "GET" && inFlightRequests.has(flightKey)) {
+    if (method === "GET" && this.inFlightRequests.has(flightKey)) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      return inFlightRequests.get(flightKey) as Promise<T>;
+      return this.inFlightRequests.get(flightKey) as Promise<T>;
     }
 
     const executionPromise = (async () => {
@@ -143,9 +206,8 @@ export class SeRankingClient {
 
       while (attempt <= this.maxRetries) {
         attempt++;
-        const fp = await this.getFingerprint();
         const lease = await this.acquireSlotLease(
-          fp,
+          credentialFingerprint,
           effectiveTimeoutMs,
           options.signal,
         );
@@ -247,6 +309,17 @@ export class SeRankingClient {
               5000,
             );
             pendingRetryDelayMs = Math.max(backoff, retryAfterMs ?? 0);
+          } else if (
+            // DNS resolution fails before any TCP socket or HTTP request is
+            // sent, so zero upstream credits can be billed even when
+            // noRetry is true. Respect maxRetries === 0 to keep retries opt-out.
+            isPreDispatchDnsError(lastError) &&
+            attempt <= Math.min(this.maxRetries, 2)
+          ) {
+            pendingRetryDelayMs = Math.min(
+              300 * Math.pow(2, attempt - 1),
+              1500,
+            );
           } else {
             throw lastError;
           }
@@ -266,11 +339,11 @@ export class SeRankingClient {
     })();
 
     if (method === "GET") {
-      inFlightRequests.set(flightKey, executionPromise);
+      this.inFlightRequests.set(flightKey, executionPromise);
       executionPromise
         .catch(() => {})
         .finally(() => {
-          inFlightRequests.delete(flightKey);
+          this.inFlightRequests.delete(flightKey);
         });
     }
 

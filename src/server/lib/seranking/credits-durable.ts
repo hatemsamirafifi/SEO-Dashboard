@@ -31,7 +31,10 @@ import {
   assertBalanceSufficient,
   type ReserveCreditsOptions,
 } from "./credits-pricing";
-import { SeRankingCreditExhaustedError } from "./errors";
+import {
+  SeRankingCreditExhaustedError,
+  SeRankingLocalBudgetError,
+} from "./errors";
 import { evaluateSubscriptionExpiration } from "./entitlement";
 import type { SeRankingSubscription } from "./types";
 
@@ -328,7 +331,7 @@ export async function authorizeDurablePreDispatch(params: {
   ) {
     const cas = await loadBillingReconciliationCas();
     if (!cas) {
-      throw new SeRankingCreditExhaustedError(
+      throw new SeRankingLocalBudgetError(
         "SE Ranking credit reservation requires durable storage (explicit storage seam or an R2 CAS binding); failing closed instead of falling back to process-local in-memory state.",
       );
     }

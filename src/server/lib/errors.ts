@@ -38,6 +38,12 @@ export function asAppError(error: unknown): AppError | null {
         typeof error.message === "string" ? error.message : undefined,
       );
     }
+    if (error.name === "PermissionDeniedError") {
+      return new AppError(
+        "FORBIDDEN",
+        typeof error.message === "string" ? error.message : undefined,
+      );
+    }
     if (error.name === "AuthenticationError") {
       if (error.provider === "dataforseo") {
         return new AppError(
@@ -68,6 +74,15 @@ export function asAppError(error: unknown): AppError | null {
         typeof error.message === "string" ? error.message : undefined,
       );
     }
+    if (error.name === "SeRankingPermissionError") {
+      return new AppError(
+        "FORBIDDEN",
+        typeof error.message === "string" ? error.message : undefined,
+        {
+          publicMessage: "SE Ranking denied access to this endpoint or market.",
+        },
+      );
+    }
     if (error.name === "SeRankingAuthError") {
       return new AppError(
         "UNAUTHENTICATED",
@@ -85,6 +100,19 @@ export function asAppError(error: unknown): AppError | null {
         {
           publicMessage:
             "SE Ranking rate limit reached. Please wait a moment and try again.",
+        },
+      );
+    }
+    if (
+      error.name === "KeywordResearchBudgetRequiredError" ||
+      error.name === "SeRankingLocalBudgetError"
+    ) {
+      return new AppError(
+        "PAYMENT_REQUIRED",
+        typeof error.message === "string" ? error.message : undefined,
+        {
+          publicMessage:
+            "Local SE Ranking budget limit reached for this request.",
         },
       );
     }

@@ -6,6 +6,7 @@ vi.mock("@/db", () => ({ db: {} }));
 
 const mocks = vi.hoisted(() => ({
   r2Get: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => null),
+  r2GetStale: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => null),
   r2Put: vi.fn(async () => {}),
   recordFreeProviderCall: vi.fn(),
   recordCacheHit: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@/server/lib/r2-cache", () => ({
       `${prefix}:${JSON.stringify(params)}`,
   ),
   getCached: (...args: unknown[]) => mocks.r2Get(...(args as [])),
+  getStaleCached: (...args: unknown[]) => mocks.r2GetStale(...(args as [])),
   setCached: (...args: unknown[]) => mocks.r2Put(...(args as [])),
   CACHE_TTL: { researchResult: 86400 },
 }));
@@ -32,11 +34,15 @@ vi.mock("./cost-tracker", () => ({
 }));
 
 import { DataRouter } from "./data-router";
-import { RateLimitError } from "./errors";
+import { AuthenticationError, RateLimitError } from "./errors";
 import type { SEODataProvider, SEODataRequest } from "./types";
 import { resetProviderConfigCache } from "./config";
 import { KEYWORD_CACHE_VERSION } from "./cache-service";
-import { SeRankingValidationError } from "@/server/lib/seranking/errors";
+import {
+  SeRankingCreditExhaustedError,
+  SeRankingLocalBudgetError,
+  SeRankingValidationError,
+} from "@/server/lib/seranking/errors";
 
 describe("DataRouter with SE Ranking", () => {
   beforeEach(() => {
@@ -285,5 +291,111 @@ describe("DataRouter with SE Ranking", () => {
       SeRankingValidationError,
     );
     expect(mocks.r2Put).not.toHaveBeenCalled();
+  });
+
+  it("serves expired non-empty SE Ranking keyword cache as stale on transient DNS outage, with provenance", async () => {
+    process.env.DATAFORSEO_ENABLED = "false";
+    resetProviderConfigCache();
+    const router = new DataRouter();
+    const staleFetchedAt = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    const dnsFailure = new TypeError("fetch failed", {
+      cause: new Error(
+        "DNS lookup failed.; Temporary failure in name resolution",
+      ),
+    });
+
+    mocks.r2Get.mockResolvedValue(null);
+    mocks.r2GetStale.mockResolvedValue({
+      seoCacheVersion: KEYWORD_CACHE_VERSION,
+      provider: "seranking",
+      fetchedAt: staleFetchedAt,
+      data: [{ keyword: "تدفئة مركزية" }],
+      diagnostics: { endpoint: "/v1/keywords/similar", rawItemCount: 1 },
+    });
+
+    const serankingProvider: SEODataProvider = {
+      name: "seranking",
+      supports: () => true,
+      get: vi.fn(async () => {
+        throw dnsFailure;
+      }),
+    };
+    router.register(serankingProvider);
+
+    const request: SEODataRequest = {
+      dataType: "keyword_ideas",
+      keyword: "أنظمة التدفئة",
+      locationCode: 2818,
+      languageCode: "ar",
+      onlyProvider: "seranking",
+      constraints: { source: "suggestions", limit: 50 },
+      billingCustomer: {
+        organizationId: "org-1",
+        projectId: "proj-1",
+        userId: "u-1",
+        userEmail: "u@example.com",
+      },
+    };
+
+    const res = await router.route(request);
+    expect(res.fromCache).toBe(true);
+    expect(res.isStale).toBe(true);
+    expect(res.fallbackReason).toBe("stale_cache_on_outage");
+    expect(res.provider).toBe("seranking");
+    expect(res.fetchedAt).toBe(staleFetchedAt);
+    expect(res.data).toEqual([{ keyword: "تدفئة مركزية" }]);
+
+    // Fresh cache hit serves without calling the provider at all.
+    mocks.r2Get.mockResolvedValueOnce({
+      seoCacheVersion: KEYWORD_CACHE_VERSION,
+      provider: "seranking",
+      fetchedAt: new Date().toISOString(),
+      data: [{ keyword: "تدفئة أرضية" }],
+    });
+    vi.mocked(serankingProvider.get).mockClear();
+    const freshHit = await router.route(request);
+    expect(freshHit.fromCache).toBe(true);
+    expect(freshHit.isStale).toBeUndefined();
+    expect(freshHit.attemptedProviders).toEqual([]);
+    expect(serankingProvider.get).not.toHaveBeenCalled();
+
+    // maxAgeSeconds: 0 never falls back to stale cache.
+    await expect(
+      router.route({ ...request, maxAgeSeconds: 0 }),
+    ).rejects.toThrow("fetch failed");
+
+    // Expired EMPTY negative cache MUST NOT disguise an outage as zero coverage.
+    mocks.r2GetStale.mockResolvedValueOnce({
+      seoCacheVersion: KEYWORD_CACHE_VERSION,
+      provider: "seranking",
+      fetchedAt: staleFetchedAt,
+      data: [],
+    });
+    await expect(router.route(request)).rejects.toThrow("fetch failed");
+
+    // Provider isolation: stale entry from a different provider is never returned.
+    mocks.r2GetStale.mockResolvedValueOnce({
+      seoCacheVersion: KEYWORD_CACHE_VERSION,
+      provider: "dataforseo",
+      fetchedAt: staleFetchedAt,
+      data: [{ keyword: "wrong provider" }],
+    });
+    await expect(router.route(request)).rejects.toThrow("fetch failed");
+
+    // Non-outage errors (auth / credit / local budget) NEVER fall back to stale cache.
+    mocks.r2GetStale.mockResolvedValue({
+      seoCacheVersion: KEYWORD_CACHE_VERSION,
+      provider: "seranking",
+      fetchedAt: staleFetchedAt,
+      data: [{ keyword: "should not leak" }],
+    });
+    for (const err of [
+      new AuthenticationError("seranking", "Invalid API key"),
+      new SeRankingCreditExhaustedError("No credits left"),
+      new SeRankingLocalBudgetError("Local cap reached"),
+    ]) {
+      vi.mocked(serankingProvider.get).mockRejectedValueOnce(err);
+      await expect(router.route(request)).rejects.toBe(err);
+    }
   });
 });
