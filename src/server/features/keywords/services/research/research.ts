@@ -148,6 +148,34 @@ async function fetchRowsFromSource(
   );
 }
 
+const UNRECOVERABLE_ERROR_NAMES = new Set([
+  "SeRankingValidationError",
+  "SeRankingAuthError",
+  "SeRankingPermissionError",
+  "PermissionDeniedError",
+  "SeRankingCreditExhaustedError",
+  "SeRankingLocalBudgetError",
+  "KeywordResearchBudgetRequiredError",
+]);
+const UNRECOVERABLE_ERROR_CODES = new Set([
+  "VALIDATION_ERROR",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "PAYMENT_REQUIRED",
+  "INSUFFICIENT_CREDITS",
+  "BUDGET_EXCEEDED",
+]);
+
+function isUnrecoverableResearchError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const err = error as { name?: unknown; code?: unknown };
+  const name = typeof err.name === "string" ? err.name : "";
+  const code = typeof err.code === "string" ? err.code : "";
+  return (
+    UNRECOVERABLE_ERROR_NAMES.has(name) || UNRECOVERABLE_ERROR_CODES.has(code)
+  );
+}
+
 async function fetchAutoRows(
   input: ResolvedResearchKeywordsInput,
   seedKeyword: string,
@@ -193,23 +221,7 @@ async function fetchAutoRows(
       });
 
       // Task 6: Prevent failed validation, auth, or credit errors from triggering repeated paid calls
-      const errorObj =
-        typeof error === "object" && error !== null
-          ? (error as { name?: unknown; code?: unknown })
-          : null;
-      const errorName = typeof errorObj?.name === "string" ? errorObj.name : "";
-      const errorCode = typeof errorObj?.code === "string" ? errorObj.code : "";
-      const isUnrecoverable =
-        errorName === "SeRankingValidationError" ||
-        errorCode === "VALIDATION_ERROR" ||
-        errorName === "SeRankingAuthError" ||
-        errorCode === "UNAUTHENTICATED" ||
-        errorName === "SeRankingCreditExhaustedError" ||
-        errorCode === "PAYMENT_REQUIRED" ||
-        errorCode === "INSUFFICIENT_CREDITS" ||
-        errorCode === "BUDGET_EXCEEDED";
-
-      if (isUnrecoverable) {
+      if (isUnrecoverableResearchError(error)) {
         break;
       }
 

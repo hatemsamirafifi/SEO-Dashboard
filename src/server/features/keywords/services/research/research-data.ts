@@ -210,6 +210,7 @@ function mapResearchIdeasPayload(data: unknown): {
  *  flattened close variants). */
 export type FetchResearchRowsDiagnostics = {
   fromCache: boolean;
+  isStale?: boolean;
   servingProvider: string;
   attemptedProviders: string[];
   endpoint: string | null;
@@ -466,6 +467,7 @@ export async function fetchResearchRowsBySource(
     provider,
     diagnostics: {
       fromCache,
+      ...(response.isStale ? { isStale: true } : {}),
       servingProvider: provider,
       attemptedProviders,
       endpoint: response.diagnostics?.endpoint ?? null,
