@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("cloudflare:workers", () => ({ env: {} }));
+
 const mocks = vi.hoisted(() => ({
   getAccessToken: vi.fn(),
   fetch: vi.fn<typeof fetch>(),
@@ -164,7 +166,233 @@ describe("gscClient", () => {
     mocks.getAccessToken.mockRejectedValue(new Error("revoked"));
     const { createGscClient, GscTokenError } = await import("./gscClient");
     await expect(
-      createGscClient({ userId: "u1" }).listSites(),
+      createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites(),
     ).rejects.toBeInstanceOf(GscTokenError);
+    expect(mocks.getAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries transient DNS failure in getAccessToken and succeeds on attempt 2", async () => {
+    mocks.getAccessToken
+      .mockRejectedValueOnce(
+        new TypeError("fetch failed", {
+          cause: new Error(
+            "DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+          ),
+        }),
+      )
+      .mockResolvedValueOnce({ accessToken: "tok_retry" });
+    mocks.fetch.mockResolvedValue(jsonResponse({ siteEntry: [] }));
+
+    const { createGscClient } = await import("./gscClient");
+    const sites = await createGscClient({
+      userId: "u1",
+      retryDelayMs: 0,
+    }).listSites();
+
+    expect(sites).toEqual([]);
+    expect(mocks.getAccessToken).toHaveBeenCalledTimes(2);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries transient DNS failure and HTTP 503 in fetch and succeeds on attempt 2", async () => {
+    mocks.fetch
+      .mockRejectedValueOnce(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("getaddrinfo EAI_AGAIN"), {
+            code: "EAI_AGAIN",
+          }),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          siteEntry: [
+            { siteUrl: "https://example.com/", permissionLevel: "siteOwner" },
+          ],
+        }),
+      );
+
+    const { createGscClient } = await import("./gscClient");
+    const sitesDns = await createGscClient({
+      userId: "u1",
+      retryDelayMs: 0,
+    }).listSites();
+    expect(sitesDns).toHaveLength(1);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+
+    mocks.fetch.mockReset();
+    mocks.fetch
+      .mockResolvedValueOnce(jsonResponse({ error: "unavailable" }, 503))
+      .mockResolvedValueOnce(jsonResponse({ siteEntry: [] }));
+
+    const sites503 = await createGscClient({
+      userId: "u1",
+      retryDelayMs: 0,
+    }).listSites();
+    expect(sites503).toEqual([]);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry HTTP 403 or HTTP 429", async () => {
+    const { createGscClient, GscApiError } = await import("./gscClient");
+
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({ error: "forbidden" }, 403),
+    );
+    await expect(
+      createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites(),
+    ).rejects.toBeInstanceOf(GscApiError);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({ error: "rate limited" }, 429),
+    );
+    await expect(
+      createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites(),
+    ).rejects.toBeInstanceOf(GscApiError);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws GscNetworkError (never GscTokenError) after exhausting retries on transient DNS/timeout/nested causes", async () => {
+    const { createGscClient, GscNetworkError, GscTokenError } =
+      await import("./gscClient");
+    const { classifyFailure, describeFailureReason } =
+      await import("@/server/features/keywords/services/research/fallback-opportunities");
+    const { classifyGscSyncError } =
+      await import("@/server/features/gsc/services/gscSyncUtils");
+    const { isExpectedGrantFailure } =
+      await import("@/server/features/gsc/services/GscService");
+
+    const cases: Array<{ label: string; err: unknown }> = [
+      {
+        label: "EAI_AGAIN",
+        err: Object.assign(new Error("lookup failed"), { code: "EAI_AGAIN" }),
+      },
+      {
+        label: "ENOTFOUND",
+        err: Object.assign(
+          new Error("getaddrinfo ENOTFOUND accounts.google.com"),
+          {
+            code: "ENOTFOUND",
+          },
+        ),
+      },
+      {
+        label: "DNS lookup failed",
+        err: new Error(
+          "kj/async-io-unix.c++:1293: failed: DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+        ),
+      },
+      {
+        label: "UND_ERR_CONNECT_TIMEOUT",
+        err: new TypeError("fetch failed", {
+          cause: Object.assign(new Error("Connect Timeout Error"), {
+            code: "UND_ERR_CONNECT_TIMEOUT",
+          }),
+        }),
+      },
+      {
+        label: "nested depth-3 plain object cause",
+        err: {
+          message: "Failed to refresh token",
+          cause: {
+            body: {
+              error: {
+                code: "ETIMEDOUT",
+                message: "connection timed out",
+              },
+            },
+          },
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      mocks.getAccessToken.mockReset();
+      mocks.getAccessToken.mockRejectedValue(testCase.err);
+
+      let caught: unknown;
+      try {
+        await createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites();
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(mocks.getAccessToken, testCase.label).toHaveBeenCalledTimes(3);
+      expect(caught, testCase.label).toBeInstanceOf(GscNetworkError);
+      expect(caught, testCase.label).not.toBeInstanceOf(GscTokenError);
+      expect(classifyFailure(caught), testCase.label).toBe("network_error");
+      expect(describeFailureReason(caught), testCase.label).toBe(
+        "Network or DNS failure reaching provider; retry shortly",
+      );
+      expect(classifyGscSyncError(caught), testCase.label).toMatchObject({
+        errorClass: "TRANSIENT_NETWORK_ERROR",
+      });
+      expect(isExpectedGrantFailure(caught), testCase.label).toBe(false);
+    }
+  });
+
+  it("throws GscNetworkError after exhausting fetch retries on DNS error", async () => {
+    const { createGscClient, GscNetworkError } = await import("./gscClient");
+    mocks.fetch.mockRejectedValue(
+      new TypeError("fetch failed", {
+        cause: Object.assign(
+          new Error("getaddrinfo ENOTFOUND www.googleapis.com"),
+          {
+            code: "ENOTFOUND",
+          },
+        ),
+      }),
+    );
+
+    await expect(
+      createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites(),
+    ).rejects.toBeInstanceOf(GscNetworkError);
+    expect(mocks.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not retry revoked OAuth grant or invalid credentials and classifies as auth_error", async () => {
+    const { createGscClient, GscTokenError, GscApiError } =
+      await import("./gscClient");
+    const { classifyFailure } =
+      await import("@/server/features/keywords/services/research/fallback-opportunities");
+
+    mocks.getAccessToken.mockReset();
+    mocks.getAccessToken.mockRejectedValue(
+      new Error("invalid_grant: Token has been expired or revoked."),
+    );
+    let tokenErr: unknown;
+    try {
+      await createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites();
+    } catch (err) {
+      tokenErr = err;
+    }
+    expect(mocks.getAccessToken).toHaveBeenCalledTimes(1);
+    expect(tokenErr).toBeInstanceOf(GscTokenError);
+    expect(classifyFailure(tokenErr)).toBe("auth_error");
+
+    mocks.getAccessToken.mockReset();
+    mocks.getAccessToken.mockRejectedValue(
+      new Error("invalid_client: Unauthorized"),
+    );
+    await expect(
+      createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites(),
+    ).rejects.toBeInstanceOf(GscTokenError);
+    expect(mocks.getAccessToken).toHaveBeenCalledTimes(1);
+
+    mocks.getAccessToken.mockResolvedValue({ accessToken: "tok_ok" });
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({ error: "unauthorized" }, 401),
+    );
+    let apiErr: unknown;
+    try {
+      await createGscClient({ userId: "u1", retryDelayMs: 0 }).listSites();
+    } catch (err) {
+      apiErr = err;
+    }
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(apiErr).toBeInstanceOf(GscApiError);
+    expect(classifyFailure(apiErr)).toBe("auth_error");
   });
 });

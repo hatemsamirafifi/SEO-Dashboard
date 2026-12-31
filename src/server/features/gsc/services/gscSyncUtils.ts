@@ -190,6 +190,14 @@ export function classifyGscSyncError(error: unknown): {
   errorClass: string;
   message: string;
 } {
+  if (error instanceof Error && error.name === "GscNetworkError") {
+    return {
+      errorClass: "TRANSIENT_NETWORK_ERROR",
+      message:
+        error.message ||
+        "Could not reach Google Search Console (network or DNS failure). Retry shortly.",
+    };
+  }
   if (error instanceof GscTokenError) {
     return {
       errorClass: "OAUTH_TOKEN_FAILURE",
