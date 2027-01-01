@@ -43,24 +43,17 @@ describe("Phase 0 — Outbound Network Security & Egress Audit", () => {
     }
   });
 
-  it("documents non-http scheme smuggling bug (file:///etc/passwd -> https://file///etc/passwd) in current url-policy.ts", async () => {
-    // FINDING: normalizeAndValidateStartUrl prepends "https://" to any string
-    // not starting with "http://" or "https://", turning "file:///etc/passwd"
-    // into "https://file///etc/passwd" instead of rejecting it.
+  it("blocks explicit non-HTTP schemes before URL normalization", async () => {
     await expect(
       normalizeAndValidateStartUrl("file:///etc/passwd"),
-    ).resolves.toBe("https://file///etc/passwd");
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
-  it("documents NAT64 IPv6 gap (64:ff9b::127.0.0.1) in current url-policy.ts", async () => {
-    // FINDING: docker/sam-browser-bridge/ssrf.mjs blocks NAT64 well-known prefix
-    // 64:ff9b::/96 wrapping private IPv4, whereas src/server/lib/audit/url-policy.ts
-    // currently does NOT check NAT64. This test asserts the current behavior so any
-    // future fix is immediately visible.
+  it("blocks NAT64 addresses that wrap private IPv4", async () => {
     const url = "http://[64:ff9b::127.0.0.1]/mcp";
-    await expect(normalizeAndValidateStartUrl(url)).resolves.toContain(
-      "64:ff9b::",
-    );
+    await expect(normalizeAndValidateStartUrl(url)).rejects.toMatchObject({
+      code: "CRAWL_TARGET_BLOCKED",
+    });
   });
 
   it("documents DNS fail-open behavior when DoH lookup fails or times out", async () => {

@@ -7,8 +7,24 @@ export const externalMcpAuthTypeSchema = z.enum([
   "none",
   "bearer",
   "api_key_header",
+  "basic_app_password",
 ]);
 export type ExternalMcpAuthType = z.infer<typeof externalMcpAuthTypeSchema>;
+
+export const externalMcpErrorCodeSchema = z.enum([
+  "CONNECTION_FAILED",
+  "AUTHENTICATION_FAILED",
+  "PROTOCOL_ERROR",
+  "TOOL_DISCOVERY_FAILED",
+  "TOOL_TIMEOUT",
+  "INVALID_TOOL_SCHEMA",
+  "INVALID_TOOL_INPUT",
+  "PERMISSION_DENIED",
+  "SERVER_UNAVAILABLE",
+  "EGRESS_BLOCKED",
+  "EXECUTION_UNCERTAIN",
+]);
+export type ExternalMcpErrorCode = z.infer<typeof externalMcpErrorCodeSchema>;
 
 export const externalMcpCostClassSchema = z.enum([
   "free",

@@ -10,15 +10,14 @@ import {
 import {
   externalMcpAuthTypeSchema,
   externalMcpCostClassSchema,
+  type ExternalMcpAuthType,
 } from "@/shared/samExternalMcp";
 
 export function SamExternalMcpPanel() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
-  const [authType, setAuthType] = useState<
-    "none" | "bearer" | "api_key_header"
-  >("none");
+  const [authType, setAuthType] = useState<ExternalMcpAuthType>("none");
   const [headerName, setHeaderName] = useState("x-api-key");
   const [credential, setCredential] = useState("");
   const [allowedTools, setAllowedTools] = useState("");
