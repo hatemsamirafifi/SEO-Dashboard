@@ -84,6 +84,16 @@ add_action(
 		require_once __DIR__ . '/includes/class-ability-registry.php';
 		require_once __DIR__ . '/includes/class-mcp-server.php';
 
+		require_once __DIR__ . '/includes/class-stored-content.php';
+		require_once __DIR__ . '/includes/class-builder-inspector.php';
+		require_once __DIR__ . '/includes/class-link-inspector.php';
+		require_once __DIR__ . '/includes/seo/class-yoast-adapter.php';
+		require_once __DIR__ . '/includes/seo/class-rankmath-adapter.php';
+		require_once __DIR__ . '/includes/seo/class-seo-adapter-manager.php';
+		require_once __DIR__ . '/includes/class-read-abilities.php';
+
+		Read_Abilities::register_all();
+
 		if ( ! Mcp_Server::init() ) {
 			add_dependency_notice();
 		}
