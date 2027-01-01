@@ -18,9 +18,17 @@ services:
       dockerfile: Dockerfile.dev
     image: open-seo-dev:local
     init: true
+    # Prefer the LAN/router caching resolver first (override via DOCKER_DNS if
+    # your network uses a different gateway) with Google Public DNS as fallback,
+    # avoiding Docker's slow/flaky host(127.0.0.53) systemd-resolved forwarding.
     dns:
+      - ${DOCKER_DNS:-192.168.1.1}
       - 8.8.8.8
-      - 1.1.1.1
+      - 8.8.4.4
+    dns_opt:
+      - single-request-reopen
+      - timeout:2
+      - attempts:3
     # Expose every variable defined in .env.docker (if present) plus the safe
     # local-development defaults below. Explicit `environment:` entries win
     # over `env_file` values for the same key.

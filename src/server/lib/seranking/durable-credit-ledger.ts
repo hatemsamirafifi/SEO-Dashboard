@@ -56,7 +56,7 @@ import {
   writeDurableCreditLedgerRecord,
   type DurableCreditLedgerRecord,
 } from "./durable-credit-ledger-schema";
-import { SeRankingCreditExhaustedError } from "./errors";
+import { SeRankingLocalBudgetError } from "./errors";
 
 export {
   createInMemoryDurableCreditLedgerStorage,
@@ -135,7 +135,7 @@ export async function reserveDurableCreditLedgerUnits(input: {
     input.perRequestCap !== undefined &&
     estimatedUnits > input.perRequestCap
   ) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       `SE Ranking operation '${input.operation}' estimated cost (${estimatedUnits} units) exceeds the per-request cap (${input.perRequestCap} units).`,
     );
   }
@@ -252,7 +252,7 @@ export async function reserveDurableCreditLedgerUnits(input: {
       input.monthlyCap !== undefined &&
       totalExposure + estimatedUnits > input.monthlyCap
     ) {
-      throw new SeRankingCreditExhaustedError(
+      throw new SeRankingLocalBudgetError(
         `SE Ranking monthly credit limit reached for organization ${organizationId} account ${accountKey} (effective exposure ${totalExposure}, committed floor ${committedFloor}, reserved ${usage.activeReservedUnits}, dispatched ${usage.dispatchedUnits}, uncertain ${usage.uncertainUnits}, prior-month unresolved ${prevMonthUnresolved}; requesting ${estimatedUnits} more against a cap of ${input.monthlyCap}).`,
       );
     }

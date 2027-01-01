@@ -360,6 +360,83 @@ describe("SE Ranking Backlinks Operations", () => {
     expect(summary.domain_inlink_rank).toBe(55.4);
   });
 
+  it("parses official wrapped SE Ranking /backlinks/summary response and aliases", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: () =>
+        Promise.resolve({
+          summary: [
+            {
+              target: "flierheat.com",
+              backlinks: 120,
+              refdomains: 18,
+              ips: 15,
+              subnets: 14,
+              dofollow_backlinks: 95,
+              nofollow_backlinks: 25,
+              domain_inlink_rank: 34,
+            },
+          ],
+        }),
+    });
+
+    const client = new SeRankingClient({ apiKey: "key" });
+    const summary = await getBacklinksSummary(client, {
+      target: "flierheat.com",
+    });
+
+    expect(summary).toMatchObject({
+      target: "flierheat.com",
+      total_backlinks: 120,
+      referring_domains: 18,
+      referring_ips: 15,
+      referring_subnets: 14,
+      dofollow: 95,
+      nofollow: 25,
+      domain_inlink_rank: 34,
+    });
+  });
+
+  it("injects requested target only when wrapped /backlinks/summary omits target but contains metrics", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: () =>
+        Promise.resolve({
+          summary: [{ backlinks: 42, refdomains: 7, dofollow_backlinks: 30 }],
+        }),
+    });
+
+    const client = new SeRankingClient({ apiKey: "key" });
+    const summary = await getBacklinksSummary(client, {
+      target: "flierheat.com",
+    });
+
+    expect(summary.target).toBe("flierheat.com");
+    expect(summary.total_backlinks).toBe(42);
+    expect(summary.referring_domains).toBe(7);
+    expect(summary.dofollow).toBe(30);
+  });
+
+  it("throws SeRankingValidationError with upstreamStatus=200 on malformed /backlinks/summary payloads", async () => {
+    const client = new SeRankingClient({ apiKey: "key" });
+    for (const badPayload of [{ unexpected: true }, { summary: [] }, {}]) {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: () => Promise.resolve(badPayload),
+      });
+
+      await expect(
+        getBacklinksSummary(client, { target: "flierheat.com" }),
+      ).rejects.toMatchObject({
+        name: "SeRankingValidationError",
+        upstreamStatus: 200,
+      });
+    }
+  });
+
   it("fetches referring domains", async () => {
     const mockData = {
       total: 50,
@@ -546,6 +623,76 @@ describe("SE Ranking Backlinks Operations", () => {
       expect.any(Object),
     );
   });
+
+  it("retries pre-dispatch DNS failures even when noRetry is true, without retrying ECONNRESET or when maxRetries is 0", async () => {
+    const dnsError = new TypeError("fetch failed", {
+      cause: new Error(
+        "kj/async-io-unix.c++:1293: failed: DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+      ),
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(dnsError)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: () => Promise.resolve({ total: 0, keywords: [] }),
+      });
+    globalThis.fetch = fetchMock;
+
+    const client = new SeRankingClient({
+      apiKey: "dns-retry-key-1",
+      maxRetries: 2,
+      minPostCompletionMs: 0,
+      rps: 100,
+    });
+    const res = await client.request<{ total: number; keywords: unknown[] }>(
+      "/keywords/similar",
+      {
+        method: "GET",
+        params: { source: "eg", keyword: "test" },
+        noRetry: true,
+      },
+    );
+    expect(res.total).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // ECONNRESET after dispatch must NOT be retried when noRetry is true.
+    const resetError = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("read ECONNRESET"), {
+        code: "ECONNRESET",
+      }),
+    });
+    const resetFetchMock = vi.fn().mockRejectedValue(resetError);
+    globalThis.fetch = resetFetchMock;
+    await expect(
+      client.request("/keywords/similar", {
+        method: "GET",
+        params: { source: "eg", keyword: "test2" },
+        noRetry: true,
+      }),
+    ).rejects.toThrow("fetch failed");
+    expect(resetFetchMock).toHaveBeenCalledTimes(1);
+
+    // maxRetries: 0 must not retry even pre-dispatch DNS failures.
+    const noRetryClient = new SeRankingClient({
+      apiKey: "dns-retry-key-2",
+      maxRetries: 0,
+      minPostCompletionMs: 0,
+      rps: 100,
+    });
+    const zeroRetryFetchMock = vi.fn().mockRejectedValue(dnsError);
+    globalThis.fetch = zeroRetryFetchMock;
+    await expect(
+      noRetryClient.request("/keywords/similar", {
+        method: "GET",
+        params: { source: "eg", keyword: "test3" },
+        noRetry: true,
+      }),
+    ).rejects.toThrow("fetch failed");
+    expect(zeroRetryFetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("Region and Credit Utilities", () => {
@@ -586,5 +733,91 @@ describe("Region and Credit Utilities", () => {
         100,
       ),
     ).toThrow(SeRankingCreditExhaustedError);
+  });
+});
+
+describe("SeRankingClient pre-dispatch DNS retry", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("retries provable pre-dispatch DNS lookup failure even when noRetry is true", async () => {
+    const dnsError = new TypeError("fetch failed", {
+      cause: new Error(
+        "kj/async-io-unix.c++:1293: failed: DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+      ),
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(dnsError)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    globalThis.fetch = fetchMock;
+
+    const client = new SeRankingClient({
+      apiKey: "dns-retry-key",
+      maxRetries: 2,
+      rps: 1000,
+      minPostCompletionMs: 0,
+    });
+    const result = await client.request<{ ok: boolean }>("/keywords/similar", {
+      method: "GET",
+      noRetry: true,
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry ECONNRESET when noRetry is true (credit protection intact)", async () => {
+    const connResetError = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("read ECONNRESET"), {
+        code: "ECONNRESET",
+      }),
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(connResetError);
+    globalThis.fetch = fetchMock;
+
+    const client = new SeRankingClient({
+      apiKey: "no-retry-reset-key",
+      maxRetries: 2,
+      rps: 1000,
+      minPostCompletionMs: 0,
+    });
+    await expect(
+      client.request("/keywords/similar", { method: "GET", noRetry: true }),
+    ).rejects.toBe(connResetError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry DNS errors when maxRetries is 0", async () => {
+    const dnsError = new TypeError("fetch failed", {
+      cause: new Error(
+        "DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+      ),
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(dnsError);
+    globalThis.fetch = fetchMock;
+
+    const client = new SeRankingClient({
+      apiKey: "zero-retry-key",
+      maxRetries: 0,
+      rps: 1000,
+      minPostCompletionMs: 0,
+    });
+    await expect(
+      client.request("/keywords/similar", { method: "GET", noRetry: true }),
+    ).rejects.toBe(dnsError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

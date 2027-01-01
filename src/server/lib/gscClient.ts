@@ -3,6 +3,90 @@ import { GSC_OAUTH_PROVIDER_ID } from "@/shared/gsc";
 
 const GSC_API_BASE = "https://www.googleapis.com/webmasters/v3";
 const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
+const MAX_TRANSIENT_RETRIES = 2;
+const DEFAULT_RETRY_DELAY_MS = 250;
+
+const TRANSIENT_NETWORK_MARKERS = [
+  "dns lookup failed",
+  "temporary failure in name resolution",
+  "eai_again",
+  "eai_noname",
+  "enotfound",
+  "getaddrinfo",
+  "econnreset",
+  "etimedout",
+  "econnrefused",
+  "connect timeout",
+  "und_err_connect_timeout",
+  "connection timed out",
+  "timed out",
+  "fetch failed",
+  "network error",
+  "socket hang up",
+  "internal error; reference",
+];
+
+function getErrorField(value: object, key: string): unknown {
+  return key in value ? Reflect.get(value, key) : undefined;
+}
+
+export function isTransientGscNetworkError(error: unknown, depth = 0): boolean {
+  if (depth > 4 || error == null) return false;
+  if (typeof error === "string") {
+    const lower = error.toLowerCase();
+    return TRANSIENT_NETWORK_MARKERS.some((marker) => lower.includes(marker));
+  }
+  if (typeof error !== "object") return false;
+  if (getErrorField(error, "name") === "GscNetworkError") return true;
+  const msg = getErrorField(error, "message");
+  const code = getErrorField(error, "code");
+  const haystack = [
+    typeof msg === "string" ? msg : "",
+    typeof code === "string" ? code : "",
+  ]
+    .join(" ")
+    .toLowerCase();
+  if (
+    haystack &&
+    TRANSIENT_NETWORK_MARKERS.some((marker) => haystack.includes(marker))
+  ) {
+    return true;
+  }
+  for (const nestedKey of ["cause", "body", "error"] as const) {
+    const nested = getErrorField(error, nestedKey);
+    if (nested != null && isTransientGscNetworkError(nested, depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+async function withTransientRetry<T>(
+  operation: () => Promise<T>,
+  baseDelayMs: number,
+  shouldRetryError: (error: unknown) => boolean,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= MAX_TRANSIENT_RETRIES + 1; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt > MAX_TRANSIENT_RETRIES || !shouldRetryError(error)) {
+        throw error;
+      }
+      const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastError;
+}
 
 /** A GSC REST call returned a non-2xx status. `status` drives user-facing messaging. */
 export class GscApiError extends Error {
@@ -35,6 +119,19 @@ export class GscTokenError extends Error {
   ) {
     super(message);
     this.name = "GscTokenError";
+  }
+}
+
+/** Transient network or DNS failure reaching Google OAuth or the Search Console API.
+ *  Intentionally NOT a subclass of GscTokenError so callers do not prompt reconnect. */
+export class GscNetworkError extends Error {
+  public readonly retryable = true;
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "GscNetworkError";
   }
 }
 
@@ -113,7 +210,10 @@ function messageForStatus(status: number, body: string): string {
 export function createGscClient(opts: {
   userId: string;
   gscAccountId?: string;
+  retryDelayMs?: number;
 }) {
+  const retryDelayMs = opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+
   async function getToken(): Promise<string> {
     let result: { accessToken?: string } | undefined;
     try {
@@ -121,14 +221,25 @@ export function createGscClient(opts: {
       // session is present, and auto-refreshes via the genericOAuth provider.
       // Works in every auth mode — self-hosted builds the same Better Auth
       // instance once BETTER_AUTH_SECRET is set.
-      result = await getAuth().api.getAccessToken({
-        body: {
-          providerId: GSC_OAUTH_PROVIDER_ID,
-          userId: opts.userId,
-          ...(opts.gscAccountId ? { accountId: opts.gscAccountId } : {}),
-        },
-      });
+      result = await withTransientRetry(
+        () =>
+          getAuth().api.getAccessToken({
+            body: {
+              providerId: GSC_OAUTH_PROVIDER_ID,
+              userId: opts.userId,
+              ...(opts.gscAccountId ? { accountId: opts.gscAccountId } : {}),
+            },
+          }),
+        retryDelayMs,
+        isTransientGscNetworkError,
+      );
     } catch (error) {
+      if (isTransientGscNetworkError(error)) {
+        throw new GscNetworkError(
+          "Could not reach Google OAuth to refresh Search Console access token (network or DNS failure). Retry shortly.",
+          error,
+        );
+      }
       throw new GscTokenError(
         "Could not mint a Search Console access token (grant revoked or expired).",
         error,
@@ -148,14 +259,43 @@ export function createGscClient(opts: {
   ): Promise<T> {
     const token = await getToken();
     const hasBody = init?.body !== undefined;
-    const response = await fetch(url, {
-      method: init?.method ?? "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(hasBody ? { "Content-Type": "application/json" } : {}),
-      },
-      body: hasBody ? JSON.stringify(init?.body) : undefined,
-    });
+    let response: Response;
+    try {
+      response = await withTransientRetry(
+        async () => {
+          const res = await fetch(url, {
+            method: init?.method ?? "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(hasBody ? { "Content-Type": "application/json" } : {}),
+            },
+            body: hasBody ? JSON.stringify(init?.body) : undefined,
+          });
+          if (isRetryableStatus(res.status)) {
+            const body = await res.text().catch(() => "");
+            throw new GscApiError(
+              res.status,
+              messageForStatus(res.status, body),
+              body,
+            );
+          }
+          return res;
+        },
+        retryDelayMs,
+        (error) =>
+          (error instanceof GscApiError && isRetryableStatus(error.status)) ||
+          isTransientGscNetworkError(error),
+      );
+    } catch (error) {
+      if (error instanceof GscApiError) throw error;
+      if (isTransientGscNetworkError(error)) {
+        throw new GscNetworkError(
+          "Could not reach Google Search Console API (network or DNS failure). Retry shortly.",
+          error,
+        );
+      }
+      throw error;
+    }
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       throw new GscApiError(

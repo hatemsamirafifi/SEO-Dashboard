@@ -54,6 +54,8 @@ export type SEODataResponse<T = unknown> = {
   provider: string;
   data: T;
   fromCache: boolean;
+  /** True when an expired cache entry was served as a resilience fallback during a transient outage. */
+  isStale?: boolean;
   fallbackReason?: string;
   durationMs: number;
   /** Providers actually attempted during this route() call (empty on cache hit). */

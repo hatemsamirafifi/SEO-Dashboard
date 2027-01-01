@@ -75,7 +75,11 @@ function traceResearchSources(diagnostics: ResearchDiagnostics) {
           : undefined,
       billing: attempt.provider === "seranking" ? "Paid" : "Free",
       metered: executed && attempt.provider === "seranking",
-      budgetGuard: attempt.status === "credit_limit" ? "BLOCKED" : undefined,
+      budgetGuard:
+        attempt.status === "credit_limit" ||
+        attempt.status === "local_budget_limit"
+          ? "BLOCKED"
+          : undefined,
     });
   }
   return {
@@ -179,7 +183,10 @@ export async function keywordResearchQueryFn(request: KeywordResearchRequest) {
     if (result.diagnostics?.coverage) {
       const sources = traceResearchSources(result.diagnostics);
       const attempts = result.diagnostics.sourceAttempts;
-      const blocked = attempts.some(({ status }) => status === "credit_limit");
+      const blocked = attempts.some(
+        ({ status }) =>
+          status === "credit_limit" || status === "local_budget_limit",
+      );
       globalTraceStore.completeOperation(opId, {
         status: "success",
         httpStatus: 200,

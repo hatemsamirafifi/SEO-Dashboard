@@ -40,9 +40,10 @@ export async function getApiKeyFingerprint(apiKey: string): Promise<string> {
 }
 
 type TurnWaiter = {
-  resolve: () => void;
+  resolve: (token: number) => void;
   reject: (err: Error) => void;
   settled: boolean;
+  timeoutMs: number;
 };
 
 type KeyLimiterState = {
@@ -52,8 +53,12 @@ type KeyLimiterState = {
   nextAllowedMonotonicMs: number;
   retryAfterUntilMonotonicMs: number;
   inFlight: boolean;
+  inFlightToken: number;
+  inFlightExpiresAtMonotonicMs: number;
   waiters: TurnWaiter[];
 };
+
+const IN_FLIGHT_LEASE_GRACE_MS = 5000;
 
 function createEmptyKeyState(): KeyLimiterState {
   return {
@@ -63,6 +68,8 @@ function createEmptyKeyState(): KeyLimiterState {
     nextAllowedMonotonicMs: 0,
     retryAfterUntilMonotonicMs: 0,
     inFlight: false,
+    inFlightToken: 0,
+    inFlightExpiresAtMonotonicMs: 0,
     waiters: [],
   };
 }
@@ -99,14 +106,27 @@ function waitDelayWithAbort(
   });
 }
 
+function claimInFlightTurn(record: KeyLimiterState, timeoutMs: number): number {
+  const token = record.inFlightToken + 1;
+  record.inFlight = true;
+  record.inFlightToken = token;
+  record.inFlightExpiresAtMonotonicMs =
+    nowMonotonicMs() + Math.max(timeoutMs, 1000) + IN_FLIGHT_LEASE_GRACE_MS;
+  return token;
+}
+
 function waitForInFlightTurn(
   record: KeyLimiterState,
   maxQueue: number,
+  timeoutMs: number,
   signal?: AbortSignal,
-): Promise<void> {
-  if (!record.inFlight) {
-    record.inFlight = true;
-    return Promise.resolve();
+): Promise<number> {
+  if (
+    !record.inFlight ||
+    (record.inFlightExpiresAtMonotonicMs > 0 &&
+      nowMonotonicMs() > record.inFlightExpiresAtMonotonicMs)
+  ) {
+    return Promise.resolve(claimInFlightTurn(record, timeoutMs));
   }
   if (record.waiters.length + record.queueLength >= maxQueue) {
     return Promise.reject(
@@ -117,27 +137,33 @@ function waitForInFlightTurn(
     );
   }
   record.queueLength += 1;
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<number>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      const idx = record.waiters.indexOf(waiter);
+      if (idx >= 0) record.waiters.splice(idx, 1);
+      record.queueLength = Math.max(0, record.queueLength - 1);
+    };
     const waiter: TurnWaiter = {
       settled: false,
-      resolve: () => {
+      timeoutMs,
+      resolve: (token: number) => {
         if (waiter.settled) return;
         waiter.settled = true;
+        clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
         record.queueLength = Math.max(0, record.queueLength - 1);
-        resolve();
+        resolve(token);
       },
       reject: (err: Error) => {
         if (waiter.settled) return;
         waiter.settled = true;
-        signal?.removeEventListener("abort", onAbort);
-        record.queueLength = Math.max(0, record.queueLength - 1);
+        cleanup();
         reject(err);
       },
     };
     const onAbort = () => {
-      const idx = record.waiters.indexOf(waiter);
-      if (idx >= 0) record.waiters.splice(idx, 1);
       waiter.reject(
         new SeRankingError(
           "Request aborted while waiting in rate limit queue",
@@ -145,21 +171,34 @@ function waitForInFlightTurn(
         ),
       );
     };
+    const timer = setTimeout(() => {
+      waiter.reject(
+        new SeRankingError(
+          `SE Ranking request timed out waiting for in-flight turn after ${timeoutMs}ms`,
+          504,
+        ),
+      );
+    }, timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
     record.waiters.push(waiter);
   });
 }
 
-function handOffInFlightTurn(record: KeyLimiterState): void {
+function handOffInFlightTurn(record: KeyLimiterState, token?: number): void {
+  if (token !== undefined && record.inFlightToken !== token) {
+    return;
+  }
   while (record.waiters.length > 0) {
     const next = record.waiters.shift();
     if (next && !next.settled) {
-      // Keep record.inFlight = true across direct FIFO handoff.
-      next.resolve();
+      // Keep record.inFlight = true across direct FIFO handoff with a fresh lease token.
+      const nextToken = claimInFlightTurn(record, next.timeoutMs);
+      next.resolve(nextToken);
       return;
     }
   }
   record.inFlight = false;
+  record.inFlightExpiresAtMonotonicMs = 0;
 }
 
 export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
@@ -255,9 +294,14 @@ export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
     const timeoutMs = options?.timeoutMs ?? 30000;
     const serialize = options?.serializeInFlight ?? true;
 
-    if (serialize) {
-      await waitForInFlightTurn(record, this.maxQueue, options?.signal);
-    }
+    const leaseToken = serialize
+      ? await waitForInFlightTurn(
+          record,
+          this.maxQueue,
+          timeoutMs,
+          options?.signal,
+        )
+      : undefined;
 
     const startMonotonic = nowMonotonicMs();
     try {
@@ -318,11 +362,11 @@ export class InMemoryRateLimiterCoordinator implements RateLimiterCoordinator {
             completedAt + postCompletionMs,
             record.retryAfterUntilMonotonicMs,
           );
-          if (serialize) handOffInFlightTurn(record);
+          if (serialize) handOffInFlightTurn(record, leaseToken);
         },
       };
     } catch (error) {
-      if (serialize) handOffInFlightTurn(record);
+      if (serialize) handOffInFlightTurn(record, leaseToken);
       throw error;
     }
   }

@@ -364,8 +364,8 @@ export const seRankingDomainCompetitorItemSchema = z.object({
   visibility: z.coerce.number().nullable().optional().default(null),
 });
 
-export const seRankingBacklinksSummarySchema = z.object({
-  target: z.string(),
+const seRankingBacklinksSummaryRecordSchema = z.object({
+  target: z.string().trim().min(1),
   mode: z.string().optional(),
   total_backlinks: z.coerce.number().default(0),
   referring_domains: z.coerce.number().default(0),
@@ -380,6 +380,46 @@ export const seRankingBacklinksSummarySchema = z.object({
   image_links: z.coerce.number().nullable().optional().default(null),
   redirect_links: z.coerce.number().nullable().optional().default(null),
 });
+
+function unwrapBacklinksSummaryItem(raw: unknown): unknown {
+  if (Array.isArray(raw)) {
+    return raw.length > 0 ? raw[0] : null;
+  }
+  if (typeof raw !== "object" || raw === null) return raw;
+  const record = raw as Record<string, unknown>;
+  if (Array.isArray(record.summary)) {
+    return record.summary.length > 0 ? record.summary[0] : null;
+  }
+  if (Array.isArray(record.data)) {
+    return record.data.length > 0 ? record.data[0] : null;
+  }
+  return record;
+}
+
+function normalizeBacklinksSummaryAliases(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const item = value as Record<string, unknown>;
+  return {
+    ...item,
+    total_backlinks: item.total_backlinks ?? item.backlinks,
+    referring_domains: item.referring_domains ?? item.refdomains,
+    referring_ips: item.referring_ips ?? item.ips,
+    referring_subnets: item.referring_subnets ?? item.subnets,
+    dofollow: item.dofollow ?? item.dofollow_backlinks,
+    nofollow: item.nofollow ?? item.nofollow_backlinks,
+    domain_inlink_rank: item.domain_inlink_rank ?? item.inlink_rank,
+    text_links: item.text_links ?? item.text_backlinks,
+    image_links: item.image_links ?? item.image_backlinks,
+    redirect_links: item.redirect_links ?? item.redirect_backlinks,
+  };
+}
+
+export const seRankingBacklinksSummarySchema = z.preprocess(
+  (raw) => normalizeBacklinksSummaryAliases(unwrapBacklinksSummaryItem(raw)),
+  seRankingBacklinksSummaryRecordSchema,
+);
 
 export const seRankingReferringDomainItemSchema = z.object({
   domain: z.string(),

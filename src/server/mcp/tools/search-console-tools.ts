@@ -103,6 +103,9 @@ function describeGscError(error: unknown): string {
   if (error instanceof GscNotConnectedError) {
     return "Search Console is not connected for this project.";
   }
+  if (error instanceof Error && error.name === "GscNetworkError") {
+    return error.message;
+  }
   if (error instanceof GscTokenError) {
     return "The Search Console connection has expired or was revoked. Reconnect it to continue.";
   }

@@ -96,67 +96,210 @@ export function addObservations(
   }
 }
 
-export function classifyFailure(error: unknown): KeywordResearchSourceStatus {
-  if (!(error instanceof Error)) return "unavailable";
-  const code = "code" in error ? error.code : undefined;
+const RATE_LIMIT_NAMES = new Set(["RateLimitError", "SeRankingRateLimitError"]);
+const LOCAL_BUDGET_NAMES = new Set([
+  "KeywordResearchBudgetRequiredError",
+  "SeRankingLocalBudgetError",
+  "BudgetExceededError",
+]);
+const CREDIT_CODES = new Set(["PAYMENT_REQUIRED", "INSUFFICIENT_CREDITS"]);
+const AUTH_ERROR_ADS = new Set(["OAUTH_TOKEN_FAILURE", "OAUTH_TOKEN_INVALID"]);
+const PERMISSION_ADS = new Set(["PERMISSION_DENIED", "API_ACCESS_RESTRICTED"]);
+const INVALID_ADS = new Set(["MALFORMED_RESPONSE", "INVALID_REQUEST"]);
+
+function getErrorMeta(error: Error) {
+  const code =
+    "code" in error && typeof error.code === "string" ? error.code : undefined;
   const status =
-    "status" in error
+    "status" in error && typeof error.status === "number"
       ? error.status
-      : "statusCode" in error
+      : "statusCode" in error && typeof error.statusCode === "number"
         ? error.statusCode
         : undefined;
+  const upstreamStatus =
+    "upstreamStatus" in error && typeof error.upstreamStatus === "number"
+      ? error.upstreamStatus
+      : undefined;
+  const limitScope =
+    "limitScope" in error && typeof error.limitScope === "string"
+      ? error.limitScope
+      : undefined;
   const ads =
     "firstPartyError" in error &&
     typeof error.firstPartyError === "object" &&
     error.firstPartyError !== null &&
-    "errorClass" in error.firstPartyError
+    "errorClass" in error.firstPartyError &&
+    typeof error.firstPartyError.errorClass === "string"
       ? error.firstPartyError.errorClass
       : undefined;
+  return { name: error.name, code, status, upstreamStatus, limitScope, ads };
+}
+
+const NETWORK_ERROR_PATTERN =
+  /dns lookup failed|temporary failure in name resolution|enotfound|eai_again|eai_noname|getaddrinfo|econnrefused|econnreset|etimedout|connect timeout|und_err_connect_timeout|connection timed out|socket hang up|fetch failed|timed out|network error|internal error; reference/iu;
+
+function readObjectField(value: object, key: string): unknown {
+  return key in value ? Reflect.get(value, key) : undefined;
+}
+
+function hasNetworkCause(error: unknown, depth = 0): boolean {
+  if (depth > 4 || error == null) return false;
+  if (typeof error === "string") {
+    return NETWORK_ERROR_PATTERN.test(error);
+  }
+  if (typeof error !== "object") return false;
+  if (readObjectField(error, "name") === "GscNetworkError") return true;
+  const status = readObjectField(error, "status");
+  const statusCode = readObjectField(error, "statusCode");
+  const upstreamStatus = readObjectField(error, "upstreamStatus");
+  if (status === 504 || statusCode === 504 || upstreamStatus === 504) {
+    return true;
+  }
+  const message = readObjectField(error, "message");
+  const code = readObjectField(error, "code");
+  const haystack = [
+    typeof message === "string" ? message : "",
+    typeof code === "string" ? code : "",
+  ].join(" ");
+  if (haystack && NETWORK_ERROR_PATTERN.test(haystack)) return true;
+  for (const nestedKey of ["cause", "body", "error"] as const) {
+    const nested = readObjectField(error, nestedKey);
+    if (nested != null && hasNetworkCause(nested, depth + 1)) return true;
+  }
+  return false;
+}
+
+export function classifyFailure(error: unknown): KeywordResearchSourceStatus {
+  if (!(error instanceof Error)) return "unavailable";
+  const { name, code, status, upstreamStatus, limitScope, ads } =
+    getErrorMeta(error);
+
   if (
     status === 429 ||
     code === "RATE_LIMITED" ||
-    error.name === "RateLimitError" ||
+    RATE_LIMIT_NAMES.has(name) ||
     ads === "QUOTA_EXHAUSTED" ||
     ads === "QUOTA_TEMPORARILY_EXHAUSTED"
   )
     return "rate_limited";
   if (
-    status === 402 ||
-    code === "PAYMENT_REQUIRED" ||
-    code === "INSUFFICIENT_CREDITS" ||
+    LOCAL_BUDGET_NAMES.has(name) ||
     code === "BUDGET_EXCEEDED" ||
-    error.name === "BudgetExceededError" ||
-    error.name === "SeRankingCreditExhaustedError"
+    limitScope === "local_budget"
+  )
+    return "local_budget_limit";
+  if (
+    status === 402 ||
+    (code && CREDIT_CODES.has(code)) ||
+    name === "SeRankingCreditExhaustedError"
   )
     return "credit_limit";
-  if (error.name === "ProviderUnsupportedError") return "no_coverage";
-  if (
-    error.name === "GscApiError" &&
-    "apiDisabled" in error &&
-    error.apiDisabled === true
-  )
+  if (name === "ProviderUnsupportedError") return "no_coverage";
+  if (name === "GscApiError" && "apiDisabled" in error && error.apiDisabled)
     return "unavailable";
+  if (hasNetworkCause(error)) return "network_error";
   if (
     status === 401 ||
+    code === "UNAUTHENTICATED" ||
+    name === "AuthenticationError" ||
+    (name === "SeRankingAuthError" && upstreamStatus !== 403) ||
+    name === "GscTokenError" ||
+    (ads && AUTH_ERROR_ADS.has(ads))
+  )
+    return "auth_error";
+  if (
     status === 403 ||
     code === "FORBIDDEN" ||
-    code === "UNAUTHENTICATED" ||
-    error.name === "AuthenticationError" ||
-    error.name === "GscTokenError" ||
-    ads === "PERMISSION_DENIED" ||
-    ads === "API_ACCESS_RESTRICTED" ||
-    ads === "OAUTH_TOKEN_FAILURE" ||
-    ads === "OAUTH_TOKEN_INVALID"
+    name === "PermissionDeniedError" ||
+    name === "SeRankingPermissionError" ||
+    (name === "SeRankingAuthError" && upstreamStatus === 403) ||
+    (ads && PERMISSION_ADS.has(ads))
   )
     return "permission_denied";
   if (
     code === "VALIDATION_ERROR" ||
-    error.name === "SeRankingValidationError" ||
-    ads === "MALFORMED_RESPONSE" ||
-    ads === "INVALID_REQUEST"
+    name === "SeRankingValidationError" ||
+    (ads && INVALID_ADS.has(ads))
   )
     return "invalid_response";
   return "unavailable";
+}
+
+function sanitizeDiagnosticMessage(message: string): string {
+  return message
+    .replace(/\s+/gu, " ")
+    .replace(/(Token\s+)[A-Za-z0-9._-]+/giu, "$1[REDACTED]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/giu, "$1[REDACTED]")
+    .replace(/(apikey=)[^&\s]+/giu, "$1[REDACTED]")
+    .trim();
+}
+
+export function describeFailureReason(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const upstreamStatus =
+    "upstreamStatus" in error && typeof error.upstreamStatus === "number"
+      ? error.upstreamStatus
+      : undefined;
+  const httpStatus =
+    "status" in error && typeof error.status === "number"
+      ? error.status
+      : undefined;
+
+  if (error.name === "KeywordResearchBudgetRequiredError") {
+    return sanitizeDiagnosticMessage(error.message);
+  }
+  if (
+    error.name === "SeRankingLocalBudgetError" ||
+    error.name === "BudgetExceededError"
+  ) {
+    return sanitizeDiagnosticMessage(error.message);
+  }
+  if (error.name === "SeRankingCreditExhaustedError") {
+    return "SE Ranking account has insufficient spendable Data API credits or an inactive subscription";
+  }
+  if (
+    error.name === "SeRankingPermissionError" ||
+    error.name === "PermissionDeniedError" ||
+    (error.name === "SeRankingAuthError" && upstreamStatus === 403)
+  ) {
+    return "Provider denied access to this endpoint or market (HTTP 403)";
+  }
+  if (
+    error.name === "SeRankingAuthError" ||
+    error.name === "AuthenticationError"
+  ) {
+    return "Provider rejected credentials (HTTP 401); check API key in Settings";
+  }
+  if (
+    error.name === "SeRankingRateLimitError" ||
+    error.name === "RateLimitError"
+  ) {
+    return "Provider rate limit reached (HTTP 429); retry shortly";
+  }
+  if (hasNetworkCause(error)) {
+    return "Network or DNS failure reaching provider; retry shortly";
+  }
+  if (error.name === "GscNotConnectedError") {
+    return "No verified property is connected to this project";
+  }
+  if (error.name === "GscTokenError") {
+    return "Search Console OAuth grant expired or revoked; reconnect Google Search Console";
+  }
+  if (error.name === "GscApiError") {
+    if ("apiDisabled" in error && error.apiDisabled === true) {
+      return "Google Search Console API is disabled for this OAuth project";
+    }
+    if (httpStatus === 403) {
+      return "Connected Google account lacks verified Search Console permission for this property";
+    }
+    if (httpStatus === 401) {
+      return "Search Console authentication failed; reconnect Google Search Console";
+    }
+  }
+  if (error instanceof ProviderUnavailableError) {
+    return sanitizeDiagnosticMessage(error.message);
+  }
+  return undefined;
 }
 
 export async function googleAdsOpportunities(

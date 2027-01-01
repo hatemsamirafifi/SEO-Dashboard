@@ -7,11 +7,12 @@ export class SeRankingError extends Error {
     message: string,
     public readonly statusCode?: number,
     public readonly responseBody?: unknown,
-    upstreamStatus?: number,
+    upstreamStatus?: number | null,
   ) {
     super(message);
     this.name = "SeRankingError";
-    this.upstreamStatus = upstreamStatus ?? statusCode;
+    this.upstreamStatus =
+      upstreamStatus === null ? undefined : (upstreamStatus ?? statusCode);
   }
 }
 
@@ -20,8 +21,18 @@ export class SeRankingAuthError extends SeRankingError {
     message = "SE Ranking authentication failed. Please check your API key.",
     upstreamStatus = 401,
   ) {
-    super(message, 401, undefined, upstreamStatus);
+    super(message, upstreamStatus, undefined, upstreamStatus);
     this.name = "SeRankingAuthError";
+  }
+}
+
+export class SeRankingPermissionError extends SeRankingAuthError {
+  constructor(
+    message = "SE Ranking denied access to this endpoint or resource.",
+    upstreamStatus = 403,
+  ) {
+    super(message, upstreamStatus);
+    this.name = "SeRankingPermissionError";
   }
 }
 
@@ -71,19 +82,36 @@ export class SeRankingRateLimitError extends SeRankingError {
   }
 }
 
+export type SeRankingCreditLimitScope = "local_budget" | "provider_credits";
+
 export class SeRankingCreditExhaustedError extends SeRankingError {
+  public readonly limitScope: SeRankingCreditLimitScope;
+
   constructor(
     message = "SE Ranking account has insufficient credits.",
-    upstreamStatus = 402,
+    upstreamStatus: number | null = 402,
+    limitScope: SeRankingCreditLimitScope = "provider_credits",
   ) {
     super(message, 402, undefined, upstreamStatus);
     this.name = "SeRankingCreditExhaustedError";
+    this.limitScope = limitScope;
   }
 }
 
-export class KeywordResearchBudgetRequiredError extends SeRankingCreditExhaustedError {
-  constructor() {
-    super("SE Ranking keyword research requires an approved credit budget.");
+export class SeRankingLocalBudgetError extends SeRankingCreditExhaustedError {
+  constructor(
+    message = "Local SE Ranking budget or protective limit reached.",
+  ) {
+    super(message, null, "local_budget");
+    this.name = "SeRankingLocalBudgetError";
+  }
+}
+
+export class KeywordResearchBudgetRequiredError extends SeRankingLocalBudgetError {
+  constructor(
+    message = "SE Ranking keyword research requires an approved local credit budget (configure SERANKING_KEYWORD_RESEARCH_CREDIT_CAP).",
+  ) {
+    super(message);
     this.name = "KeywordResearchBudgetRequiredError";
   }
 }
@@ -162,8 +190,11 @@ export function classifySeRankingHttpError(
   ) {
     return new SeRankingCreditExhaustedError(msg, status);
   }
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return new SeRankingAuthError(msg, status);
+  }
+  if (status === 403) {
+    return new SeRankingPermissionError(msg, status);
   }
   if (status === 404) {
     return new SeRankingNotFoundError(msg, status);
@@ -186,6 +217,13 @@ function makeDetails(
 }
 
 export function toAppErrorFromSeRanking(error: unknown): AppError | null {
+  if (error instanceof SeRankingPermissionError) {
+    return new AppError(
+      "FORBIDDEN",
+      error.message,
+      makeDetails(error.upstreamStatus),
+    );
+  }
   if (error instanceof SeRankingAuthError) {
     return new AppError(
       "UNAUTHENTICATED",
@@ -193,11 +231,18 @@ export function toAppErrorFromSeRanking(error: unknown): AppError | null {
       makeDetails(error.upstreamStatus),
     );
   }
+  if (error instanceof SeRankingLocalBudgetError) {
+    return new AppError(
+      "PAYMENT_REQUIRED",
+      error.message,
+      makeDetails(error.upstreamStatus, { limitScope: "local_budget" }),
+    );
+  }
   if (error instanceof SeRankingCreditExhaustedError) {
     return new AppError(
       "PAYMENT_REQUIRED",
       error.message,
-      makeDetails(error.upstreamStatus),
+      makeDetails(error.upstreamStatus, { limitScope: "provider_credits" }),
     );
   }
   if (error instanceof SeRankingRateLimitError) {

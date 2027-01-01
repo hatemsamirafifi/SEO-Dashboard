@@ -37,9 +37,12 @@ export const KEYWORD_SOURCE_STATUS_LABELS: Record<
   available: "Opportunities found",
   no_coverage: "No matching opportunities",
   unavailable: "Unavailable",
+  network_error: "Network failure",
+  auth_error: "Authentication failed",
   permission_denied: "Permission denied",
   rate_limited: "Rate limited",
-  credit_limit: "Credit or budget limit reached",
+  local_budget_limit: "Local budget limit reached",
+  credit_limit: "Provider credit limit reached",
   invalid_response: "Invalid provider response",
   skipped: "Skipped",
 };

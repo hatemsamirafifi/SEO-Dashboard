@@ -682,5 +682,105 @@ describe("KGR historical pilot import (Phase KGR-1B)", () => {
         rerunResults.filter((item) => item.outcome === "inserted"),
       ).toHaveLength(0);
     });
+
+    it("queries observations for 110 keywords across SQL chunk boundaries without exceeding SQLite/D1 variable limits", async () => {
+      await harness.client?.execute("DELETE FROM kgr_allintitle_observations");
+      const keywords = Array.from(
+        { length: 110 },
+        (_, idx) => `تدفئة سكنية ${idx + 1}`,
+      );
+      const boundaryIndices = [0, 79, 80, 109];
+      for (const idx of boundaryIndices) {
+        const keyword = keywords[idx];
+        await KgrObservationRepository.upsertValidObservation({
+          projectId: PROJECT_EG,
+          keyword,
+          outboundQuery: `allintitle:${keyword}`,
+          countryCode: "eg",
+          locationCode: 2818,
+          languageCode: "ar",
+          allintitleCount: idx + 1,
+          provider: "brightdata",
+          observedAt: "2026-12-10T00:00:00.000Z",
+          expiresAt: "2027-01-09T00:00:00.000Z",
+          confidence: "medium",
+          providerAccountHash: "chunk-test-hash",
+          querySemanticsVersion: "v1-unquoted-allintitle",
+        });
+      }
+
+      const found =
+        await KgrObservationRepository.getObservationsForProjectKeywords({
+          projectId: PROJECT_EG,
+          keywords,
+          locationCode: 2818,
+          languageCode: "ar",
+          provider: "brightdata",
+        });
+      expect(found).toHaveLength(boundaryIndices.length);
+      expect(
+        found
+          .map((row) => row.allintitleCount)
+          .toSorted((a, b) => (a ?? 0) - (b ?? 0)),
+      ).toEqual([1, 80, 81, 110]);
+    });
+
+    it.each([0, 80, 81, 105, 205, 1000])(
+      "returns complete results in real SQLite across chunk boundaries for %i mixed Arabic/English keywords",
+      async (count) => {
+        await harness.client?.execute(
+          "DELETE FROM kgr_allintitle_observations",
+        );
+        const keywords = Array.from({ length: count }, (_, i) =>
+          i % 2 === 0 ? `نظام تدفئة ${i + 1}` : `boiler system ${i + 1}`,
+        );
+        const storedIndices =
+          count === 0
+            ? []
+            : [
+                ...new Set([
+                  0,
+                  Math.min(79, count - 1),
+                  Math.min(80, count - 1),
+                  count - 1,
+                ]),
+              ];
+        for (const idx of storedIndices) {
+          const kw = keywords[idx];
+          if (!kw) continue;
+          await KgrObservationRepository.upsertValidObservation({
+            projectId: PROJECT_EG,
+            keyword: kw,
+            outboundQuery: `allintitle:${kw}`,
+            countryCode: "eg",
+            locationCode: 2818,
+            languageCode: "ar",
+            allintitleCount: idx + 1,
+            provider: "brightdata",
+            observedAt: "2026-12-27T00:00:00.000Z",
+            expiresAt: "2027-01-26T00:00:00.000Z",
+            confidence: "medium",
+            providerAccountHash: "hash-eg",
+            querySemanticsVersion: "v1-unquoted-allintitle",
+          });
+        }
+        const withDupesAndBlanks =
+          count > 0 ? [...keywords, keywords[0] ?? "", "  ", ""] : ["", "   "];
+        const found =
+          await KgrObservationRepository.getObservationsForProjectKeywords({
+            projectId: PROJECT_EG,
+            keywords: withDupesAndBlanks,
+            locationCode: 2818,
+            languageCode: "ar",
+            provider: "brightdata",
+          });
+        expect(found).toHaveLength(storedIndices.length);
+        expect(
+          found
+            .map((r) => r.allintitleCount)
+            .toSorted((a, b) => (a ?? 0) - (b ?? 0)),
+        ).toEqual(storedIndices.map((idx) => idx + 1));
+      },
+    );
   });
 });

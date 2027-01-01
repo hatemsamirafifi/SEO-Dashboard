@@ -29,6 +29,8 @@ export type UpsertHistoricalObservationInput = {
   lastAttemptStatus: string;
 };
 
+const QUERY_CHUNK_SIZE = 80;
+
 export const KgrObservationRepository = {
   async getObservationsForProjectKeywords(input: {
     projectId: string;
@@ -46,20 +48,32 @@ export const KgrObservationRepository = {
     ];
     if (queries.length === 0) return [];
 
-    const conditions = [
+    const baseConditions = [
       eq(kgrAllintitleObservations.projectId, input.projectId),
       eq(kgrAllintitleObservations.locationCode, input.locationCode),
       eq(kgrAllintitleObservations.languageCode, input.languageCode),
-      inArray(kgrAllintitleObservations.outboundQuery, queries),
     ];
     if (input.provider) {
-      conditions.push(eq(kgrAllintitleObservations.provider, input.provider));
+      baseConditions.push(
+        eq(kgrAllintitleObservations.provider, input.provider),
+      );
     }
 
-    return db
-      .select()
-      .from(kgrAllintitleObservations)
-      .where(and(...conditions));
+    const rows: KgrObservationRecord[] = [];
+    for (let i = 0; i < queries.length; i += QUERY_CHUNK_SIZE) {
+      const chunk = queries.slice(i, i + QUERY_CHUNK_SIZE);
+      const matches = await db
+        .select()
+        .from(kgrAllintitleObservations)
+        .where(
+          and(
+            ...baseConditions,
+            inArray(kgrAllintitleObservations.outboundQuery, chunk),
+          ),
+        );
+      rows.push(...matches);
+    }
+    return rows;
   },
 
   async listObservationsForProject(input: {

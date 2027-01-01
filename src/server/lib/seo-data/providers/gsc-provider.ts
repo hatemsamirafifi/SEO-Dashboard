@@ -71,6 +71,13 @@ export function createGscProvider(): SEODataProvider {
             `No GSC connection for project ${projectId}`,
           );
         }
+        if (error instanceof Error && error.name === "GscNetworkError") {
+          throw new ProviderUnavailableError(
+            "gsc",
+            "Google Search Console temporarily unreachable (network or DNS failure)",
+            error,
+          );
+        }
         if (error instanceof GscTokenError) {
           throw new ProviderUnavailableError(
             "gsc",

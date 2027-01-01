@@ -550,5 +550,118 @@ describe("SerankingProvider", () => {
       expect(reconcileMock).toHaveBeenCalledWith(0);
       expect(releaseMock).not.toHaveBeenCalled();
     });
+
+    it("commits reservation (never marks uncertain or releases) on malformed HTTP 200 backlinks_summary validation error", async () => {
+      const { resolveEffectiveSeRankingConfig } =
+        await import("@/server/features/settings/services/SeRankingSettingsService");
+      vi.mocked(resolveEffectiveSeRankingConfig).mockResolvedValue({
+        provider: "seranking",
+        configured: true,
+        enabled: true,
+        apiKey: "valid-key",
+        circuitBreakerEnabled: true,
+        maxRetries: 0,
+        source: "organization",
+        priority: 1,
+      });
+
+      const {
+        reserveSeRankingCredits,
+        getBacklinksSummary,
+        SeRankingValidationError,
+      } = await import("@/server/lib/seranking");
+
+      const markDispatchedMock = vi.fn(async () => {});
+      const markUncertainMock = vi.fn(async () => {});
+      const releaseMock = vi.fn(async () => {});
+      const commitMock = vi.fn(async () => {});
+      const reconcileMock = vi.fn(async () => {});
+
+      vi.mocked(reserveSeRankingCredits).mockResolvedValueOnce({
+        reservationId: "res-malformed-200",
+        organizationId: "org_1",
+        estimatedUnits: 100,
+        markDispatched: markDispatchedMock,
+        markUncertain: markUncertainMock,
+        release: releaseMock,
+        commit: commitMock,
+        reconcile: reconcileMock,
+      });
+      vi.mocked(getBacklinksSummary).mockRejectedValueOnce(
+        new SeRankingValidationError(
+          "SE Ranking /backlinks/summary returned an unexpected response shape",
+          undefined,
+          200,
+        ),
+      );
+
+      await expect(
+        provider.get({
+          dataType: "backlinks",
+          domain: "flierheat.com",
+          billingCustomer: testBillingCustomer,
+        }),
+      ).rejects.toBeInstanceOf(SeRankingValidationError);
+
+      expect(commitMock).toHaveBeenCalledTimes(1);
+      expect(markUncertainMock).not.toHaveBeenCalled();
+      expect(releaseMock).not.toHaveBeenCalled();
+    });
+
+    it("reconciles reservation to 0 on provable pre-dispatch DNS failure (no billed HTTP request)", async () => {
+      const { resolveEffectiveSeRankingConfig } =
+        await import("@/server/features/settings/services/SeRankingSettingsService");
+      vi.mocked(resolveEffectiveSeRankingConfig).mockResolvedValue({
+        provider: "seranking",
+        configured: true,
+        enabled: true,
+        apiKey: "valid-key",
+        circuitBreakerEnabled: true,
+        maxRetries: 0,
+        source: "organization",
+        priority: 1,
+      });
+
+      const { reserveSeRankingCredits, getSimilarKeywords } =
+        await import("@/server/lib/seranking");
+
+      const markDispatchedMock = vi.fn(async () => {});
+      const markUncertainMock = vi.fn(async () => {});
+      const releaseMock = vi.fn(async () => {});
+      const commitMock = vi.fn(async () => {});
+      const reconcileMock = vi.fn(async () => {});
+
+      vi.mocked(reserveSeRankingCredits).mockResolvedValueOnce({
+        reservationId: "res-dns-pre-dispatch",
+        organizationId: "org_1",
+        estimatedUnits: 100,
+        markDispatched: markDispatchedMock,
+        markUncertain: markUncertainMock,
+        release: releaseMock,
+        commit: commitMock,
+        reconcile: reconcileMock,
+      });
+      const dnsErr = new TypeError("fetch failed", {
+        cause: new Error(
+          "kj/async-io-unix.c++:1293: failed: DNS lookup failed.; gai_strerror(status) = Temporary failure in name resolution",
+        ),
+      });
+      vi.mocked(getSimilarKeywords).mockRejectedValueOnce(dnsErr);
+
+      await expect(
+        provider.get({
+          dataType: "keyword_ideas",
+          keyword: "أنظمة التدفئة",
+          locationCode: 2818,
+          languageCode: "ar",
+          constraints: { source: "suggestions", limit: 10 },
+          billingCustomer: testBillingCustomer,
+        }),
+      ).rejects.toThrow("fetch failed");
+
+      expect(reconcileMock).toHaveBeenCalledWith(0);
+      expect(commitMock).not.toHaveBeenCalled();
+      expect(markUncertainMock).not.toHaveBeenCalled();
+    });
   });
 });

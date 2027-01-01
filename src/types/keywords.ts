@@ -42,8 +42,11 @@ export type KeywordResearchSourceStatus =
   | "available"
   | "no_coverage"
   | "unavailable"
+  | "network_error"
+  | "auth_error"
   | "permission_denied"
   | "rate_limited"
+  | "local_budget_limit"
   | "credit_limit"
   | "invalid_response"
   | "skipped";
@@ -52,7 +55,7 @@ export type KeywordResearchAttribution = {
   source: KeywordOpportunitySource;
   keyword: string;
   observedAt: string | null;
-  cacheStatus: "hit" | "miss" | "stored";
+  cacheStatus: "hit" | "miss" | "stored" | "stale";
   /** Describes the evidence for the opportunity, independent of relevance. */
   confidence: "provider_estimate" | "observed" | "stored_keyword";
   sitePerformance?: {

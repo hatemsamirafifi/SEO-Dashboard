@@ -8,7 +8,6 @@ import {
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
 import { KeywordResearchRepository } from "@/server/features/keywords/repositories/KeywordResearchRepository";
-import { ProviderUnavailableError } from "@/server/lib/seo-data/errors";
 import { isPlannerResearchFallbackEnabled } from "@/server/lib/seo-data/providers/google-ads-planner-fallback";
 import {
   keywordOpportunityKey,
@@ -30,6 +29,7 @@ import {
 import {
   addObservations,
   classifyFailure,
+  describeFailureReason,
   googleAdsOpportunities,
   gscOpportunities,
   observe,
@@ -144,7 +144,11 @@ export async function researchMultipleSources(
             row,
             "seranking",
             diagnostics?.fetchedAt ?? null,
-            diagnostics?.fromCache ? "hit" : "miss",
+            diagnostics?.isStale
+              ? "stale"
+              : diagnostics?.fromCache
+                ? "hit"
+                : "miss",
           ),
         ),
         input.resultLimit,
@@ -156,6 +160,7 @@ export async function researchMultipleSources(
       validPrimary = true;
       if (nonSeedCount() >= threshold || rows.size >= input.resultLimit) break;
     } catch (error) {
+      const reason = describeFailureReason(error);
       attempts.push({
         source,
         provider: "seranking",
@@ -163,9 +168,7 @@ export async function researchMultipleSources(
         rowCount: 0,
         nonSeedCount: 0,
         endpoint: `/v1/keywords/${source === "ideas" || source === "suggestions" ? "similar" : source}`,
-        ...(error instanceof ProviderUnavailableError
-          ? { reason: error.message }
-          : {}),
+        ...(reason ? { reason } : {}),
       });
       primaryFailed = !(error instanceof KeywordResearchBudgetRequiredError);
       // Suggestions and ideas share an endpoint. No additional paid SE request
@@ -196,9 +199,11 @@ export async function researchMultipleSources(
   }
 
   if (nonSeedCount() < threshold && rows.size < input.resultLimit) {
-    const adsEnabled =
-      base.enabledProviders?.includes("google_ads") &&
-      (await isPlannerResearchFallbackEnabled());
+    const adsProviderEnabled = Boolean(
+      base.enabledProviders?.includes("google_ads"),
+    );
+    const fallbackFlagEnabled = await isPlannerResearchFallbackEnabled();
+    const adsEnabled = adsProviderEnabled && fallbackFlagEnabled;
     if (validPrimary && !primaryFailed && adsEnabled) {
       try {
         const planner = await googleAdsOpportunities(
@@ -213,19 +218,21 @@ export async function researchMultipleSources(
           attemptedProviders: planner.attemptedProviders,
         });
       } catch (error) {
+        const reason = describeFailureReason(error);
         recordFallback("google_ads", [], {
           status: classifyFailure(error),
-          ...(error instanceof ProviderUnavailableError
-            ? { reason: error.message }
-            : {}),
+          ...(reason ? { reason } : {}),
         });
       }
     } else {
+      const skipReason = !adsProviderEnabled
+        ? "Google Ads provider is disabled (GOOGLE_ADS_ENABLED=false)"
+        : !fallbackFlagEnabled
+          ? "Automatic Keyword Planner fallback is disabled"
+          : "SE Ranking did not confirm insufficient coverage";
       recordFallback("google_ads", [], {
         status: "skipped",
-        reason: primaryFailed
-          ? "SE Ranking did not confirm insufficient coverage"
-          : "Automatic Keyword Planner fallback is disabled",
+        reason: skipReason,
       });
     }
 
@@ -242,11 +249,10 @@ export async function researchMultipleSources(
           fromCache: false,
         });
       } catch (error) {
+        const reason = describeFailureReason(error);
         recordFallback("gsc", [], {
           status: classifyFailure(error),
-          ...(error instanceof Error && error.name === "GscNotConnectedError"
-            ? { reason: "No verified property is connected to this project" }
-            : {}),
+          ...(reason ? { reason } : {}),
         });
       }
     } else {

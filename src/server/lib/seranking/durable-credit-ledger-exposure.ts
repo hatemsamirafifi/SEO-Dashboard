@@ -16,7 +16,10 @@ import { readAggregateBalanceBaselineWithStorage } from "./aggregate-balance-bas
 import { readBillingAccountState } from "./billing-account-state";
 import type { BillingReconciliationStorage } from "./billing-reconciliation";
 import { evaluateSubscriptionExpiration } from "./entitlement";
-import { SeRankingCreditExhaustedError } from "./errors";
+import {
+  SeRankingCreditExhaustedError,
+  SeRankingLocalBudgetError,
+} from "./errors";
 import {
   durableCreditLedgerMonthKey,
   durableLedgerUsage,
@@ -333,7 +336,7 @@ export async function resolveCasAggregateBaselineCapFloor(input: {
   });
   if (baseline === null) return null;
   if (deriveAggregateBaselinePolicy(baseline).protectiveBlockRetained) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       describeAggregateBaselineProtectiveBlock(baseline),
     );
   }

@@ -20,7 +20,7 @@ import {
   resolveBillingReconciliationStorage,
 } from "./billing-reconciliation-schemas";
 import type { ScopedLiveAuthorizationInput } from "./credits-pricing";
-import { SeRankingCreditExhaustedError } from "./errors";
+import { SeRankingLocalBudgetError } from "./errors";
 import { validateScopedGrantForGate } from "./scoped-live-authorization";
 
 export type SeRankingBillingReconciliationGate = {
@@ -298,7 +298,7 @@ export function assertGateAllowsOrThrow(
   gate: SeRankingBillingReconciliationGate,
 ): void {
   if (!gate.allowed) {
-    throw new SeRankingCreditExhaustedError(
+    throw new SeRankingLocalBudgetError(
       gate.reason ??
         "SE Ranking billing reconciliation protective block is active.",
     );

@@ -204,6 +204,10 @@ async function get<T>(
  *  empty results do not poison the cache for 7 days. */
 export const NEGATIVE_KEYWORD_IDEAS_TTL_SECONDS = 5 * 60;
 
+/** Maximum age (30 days) for serving an expired non-empty keyword envelope as
+ *  a stale fallback during a transient provider outage. */
+export const MAX_STALE_KEYWORD_FALLBACK_AGE_SECONDS = 30 * 24 * 60 * 60;
+
 function isEmptyKeywordIdeas(data: unknown, provider?: string): boolean {
   if (Array.isArray(data)) return data.length === 0;
   return (
@@ -324,9 +328,69 @@ export const SeoCacheService = {
   buildKey,
   get,
   getStale,
+  getStaleKeywordEnvelope,
   set,
   getOrFetch,
 };
+
+/**
+ * Read an expired, non-empty keyword envelope for stale-on-outage fallback.
+ * Preserves org/project/market/language/provider/planner isolation via
+ * `buildKey`, honors `maxAgeSeconds: 0` (no stale fallback), rejects empty
+ * negative-cache entries so an outage is never disguised as valid zero
+ * coverage, and enforces `maxStaleAgeSeconds`. Never throws.
+ */
+async function getStaleKeywordEnvelope<T>(
+  request: SEODataRequest,
+  schema: ZodTypeAny,
+  options?: { maxStaleAgeSeconds?: number },
+): Promise<{
+  data: T;
+  key: string;
+  cacheProvider: string;
+  fetchedAt: string;
+  diagnostics?: SEODataDiagnostics;
+} | null> {
+  if (!KEYWORD_CACHE_DATA_TYPES.has(request.dataType)) return null;
+  if (request.maxAgeSeconds === 0) return null;
+
+  try {
+    const key = await buildKey(request);
+    const raw = await getStaleCached(key);
+    if (raw === null) return null;
+    const maxStaleAgeSeconds =
+      options?.maxStaleAgeSeconds ?? MAX_STALE_KEYWORD_FALLBACK_AGE_SECONDS;
+    const envelopeHit = readKeywordEnvelope<T>(raw, schema, maxStaleAgeSeconds);
+    if (!envelopeHit.ok) return null;
+    if (
+      request.excludeDataforseo &&
+      envelopeHit.cacheProvider === "dataforseo"
+    ) {
+      return null;
+    }
+    if (
+      request.onlyProvider &&
+      envelopeHit.cacheProvider !== request.onlyProvider
+    ) {
+      return null;
+    }
+    if (
+      request.dataType === "keyword_ideas" &&
+      isEmptyKeywordIdeas(envelopeHit.data, envelopeHit.cacheProvider)
+    ) {
+      return null;
+    }
+    return {
+      data: envelopeHit.data,
+      key,
+      cacheProvider: envelopeHit.cacheProvider,
+      fetchedAt: envelopeHit.fetchedAt,
+      diagnostics: envelopeHit.diagnostics,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Read a cached value IGNORING expiry (stale fallback). Returns null on
