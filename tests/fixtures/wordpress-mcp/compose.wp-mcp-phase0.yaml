@@ -1,0 +1,91 @@
+# Disposable WordPress MCP Phase 0 Interoperability Harness
+#
+# Completely isolated from OpenSEO's running Docker stack (openseo-*).
+# Dedicated project name, network, volumes, databases, and loopback-only ports.
+# No production credentials, no production content, no public exposure.
+
+name: openseo-wp-mcp-phase0
+
+services:
+  wp-mcp-phase0-db:
+    container_name: openseo-wp-mcp-phase0-db
+    image: mariadb:11.4
+    restart: "no"
+    environment:
+      MARIADB_ROOT_PASSWORD: phase0-local-only-root-pass
+      MARIADB_DATABASE: wp_site_a
+      MARIADB_USER: wp_phase0
+      MARIADB_PASSWORD: phase0-local-only-db-pass
+    volumes:
+      - openseo-wp-mcp-phase0-db-data:/var/lib/mysql
+      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - openseo-wp-mcp-phase0-net
+
+  wp-mcp-phase0-site-a:
+    container_name: openseo-wp-mcp-phase0-site-a
+    image: wordpress:6.9.4-php8.3-apache
+    restart: "no"
+    depends_on:
+      wp-mcp-phase0-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: wp-mcp-phase0-db:3306
+      WORDPRESS_DB_NAME: wp_site_a
+      WORDPRESS_DB_USER: wp_phase0
+      WORDPRESS_DB_PASSWORD: phase0-local-only-db-pass
+      WORDPRESS_TABLE_PREFIX: wpa_
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('WP_DEBUG', false);
+        define('DISALLOW_FILE_EDIT', true);
+    ports:
+      - "127.0.0.1:18081:80"
+    volumes:
+      - openseo-wp-mcp-phase0-site-a-data:/var/www/html
+      - ./mu-plugins:/var/www/html/wp-content/mu-plugins:ro
+    networks:
+      - openseo-wp-mcp-phase0-net
+
+  wp-mcp-phase0-site-b:
+    container_name: openseo-wp-mcp-phase0-site-b
+    image: wordpress:6.9.4-php8.3-apache
+    restart: "no"
+    depends_on:
+      wp-mcp-phase0-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: wp-mcp-phase0-db:3306
+      WORDPRESS_DB_NAME: wp_site_b
+      WORDPRESS_DB_USER: wp_phase0
+      WORDPRESS_DB_PASSWORD: phase0-local-only-db-pass
+      WORDPRESS_TABLE_PREFIX: wpb_
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('WP_DEBUG', false);
+        define('DISALLOW_FILE_EDIT', true);
+    ports:
+      - "127.0.0.1:18082:80"
+    volumes:
+      - openseo-wp-mcp-phase0-site-b-data:/var/www/html
+      - ./mu-plugins:/var/www/html/wp-content/mu-plugins:ro
+    networks:
+      - openseo-wp-mcp-phase0-net
+
+networks:
+  openseo-wp-mcp-phase0-net:
+    name: openseo-wp-mcp-phase0-net
+    driver: bridge
+
+volumes:
+  openseo-wp-mcp-phase0-db-data:
+    name: openseo-wp-mcp-phase0-db-data
+  openseo-wp-mcp-phase0-site-a-data:
+    name: openseo-wp-mcp-phase0-site-a-data
+  openseo-wp-mcp-phase0-site-b-data:
+    name: openseo-wp-mcp-phase0-site-b-data
