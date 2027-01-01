@@ -118,7 +118,7 @@ describe("gateway policy", () => {
         {},
       );
       expect(r.ok).toBe(false);
-      expect(r.reason).toBe("origin_mismatch");
+      if (!r.ok) expect(r.reason).toBe("origin_mismatch");
     });
     it("accepts https", async () => {
       const r = await policy.validateTargetUrl(
@@ -222,7 +222,10 @@ describe("gateway policy", () => {
 
   describe("redactForLog", () => {
     it("redacts secret fields", () => {
-      const r = policy.redactForLog({ authorization: "Bearer x", foo: "bar" });
+      const r = policy.redactForLog({
+        authorization: "Bearer x",
+        foo: "bar",
+      }) as Record<string, unknown>;
       expect(r.authorization).toBe("[REDACTED]");
       expect(r.foo).toBe("bar");
     });
@@ -243,7 +246,7 @@ describe("gateway policy", () => {
           caller: "c",
           authorization: "secret",
           body: "payload",
-        },
+        } as Record<string, unknown>,
         { log: (l: string) => lines.push(l) },
       );
       const obj = JSON.parse(lines[0]);
