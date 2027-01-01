@@ -31,6 +31,7 @@ export type SamGenerationTrace = {
     toolsTotal?: number;
     toolsInternal?: number;
     toolsMcp?: number;
+    toolsExternalMcp?: number;
   };
 };
 

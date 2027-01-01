@@ -168,7 +168,53 @@ import type { SamResearchMode } from "@/shared/samExecutionProfile";
 import {
   describeBuiltInCapability,
   filterCapabilitiesByResearchMode,
+  type SamCapabilityDescriptor,
 } from "./capabilities/samCapabilityRegistry";
+
+export function selectRequestedSamExternalCapabilities(input: {
+  request: string;
+  descriptors: readonly SamCapabilityDescriptor[];
+  allowedSkillTools?: readonly string[];
+}): SamCapabilityDescriptor[] {
+  const text = input.request.normalize("NFKC").trim().toLowerCase();
+  if (
+    samRequestsOnlyStoredEvidence(text) ||
+    explicitlyRequestsCachedOnly(text) ||
+    looksLikePureExplanation(text) ||
+    /\b(?:without|avoid|do not use|don't use|no)\b[^.!?\n]{0,48}\b(?:external|connected)\s+MCP\b/i.test(
+      text,
+    )
+  )
+    return [];
+
+  const words = new Set(
+    (text.match(/[\p{L}\p{N}_.:/-]+/gu) ?? []).map((word) =>
+      word.replace(/[.:/]+$/u, ""),
+    ),
+  );
+  const useConnected =
+    /\b(?:use|via|call|consult|with|from|run)\s+(?:the\s+|my\s+|our\s+)?(?:connected|external)\s+MCP\b/i.test(
+      text,
+    );
+  return input.descriptors.filter((cap) => {
+    if (cap.source !== "external_mcp") return false;
+    if (input.allowedSkillTools !== undefined)
+      return input.allowedSkillTools.includes(cap.name);
+    const remoteName = cap.externalTarget?.remoteName.toLowerCase();
+    const connectionName = cap.externalTarget?.connectionName.toLowerCase();
+    return (
+      useConnected ||
+      words.has(cap.name.toLowerCase()) ||
+      (remoteName !== undefined &&
+        /[_.:/-]/.test(remoteName) &&
+        words.has(remoteName)) ||
+      (connectionName !== undefined &&
+        ["use", "via", "from", "consult"].some((verb) =>
+          text.includes(`${verb} ${connectionName} mcp`),
+        ))
+    );
+  });
+}
 
 export function selectSamActiveTools(input: {
   request: string;
@@ -178,6 +224,7 @@ export function selectSamActiveTools(input: {
   researchMode?: SamResearchMode;
   allowExternalMcp?: boolean;
   allowedSkillTools?: readonly string[];
+  externalDescriptors?: readonly SamCapabilityDescriptor[];
 }): string[] | undefined {
   if (input.stage === "synthesize" || input.stage === "recover") {
     return [];
@@ -186,25 +233,40 @@ export function selectSamActiveTools(input: {
   // SAM-3 research-mode and skill-permission scoping: when running external
   // website research, NEVER leak active-project tools; when a skill declares
   // allowedTools, intersect strictly with authorized tools.
-  let pool: readonly string[] = input.allToolNames;
-  if (
-    input.researchMode === "external_website" ||
-    input.allowExternalMcp === false ||
-    (input.allowedSkillTools && input.allowedSkillTools.length > 0)
-  ) {
-    const descriptors = pool.map((name) =>
-      describeBuiltInCapability(name, "", false),
-    );
-    pool = filterCapabilitiesByResearchMode(
-      descriptors,
-      input.researchMode ?? "connected_project",
-      {
-        allowExternalMcp: input.allowExternalMcp,
-        allowedSkillTools: input.allowedSkillTools,
-      },
-    ).map((cap) => cap.name);
-  }
+  const descriptors = new Map(
+    input.externalDescriptors?.map((cap) => [cap.name, cap]),
+  );
+  const filtered = filterCapabilitiesByResearchMode(
+    input.allToolNames
+      .filter((name) => !name.startsWith("ext_") || descriptors.has(name))
+      .map(
+        (name) =>
+          descriptors.get(name) ?? describeBuiltInCapability(name, "", false),
+      ),
+    input.researchMode ?? "connected_project",
+    {
+      allowExternalMcp: input.allowExternalMcp,
+      allowedSkillTools: input.allowedSkillTools,
+    },
+  );
+  const externalNames = selectRequestedSamExternalCapabilities({
+    request: input.request,
+    descriptors: filtered,
+    allowedSkillTools: input.allowedSkillTools,
+  }).map((cap) => cap.name);
+  const pool = filtered
+    .filter((cap) => cap.source !== "external_mcp")
+    .map((cap) => cap.name);
+  return [...selectSamBuiltInTools({ ...input, pool }), ...externalNames];
+}
 
+function selectSamBuiltInTools(input: {
+  request: string;
+  pool: readonly string[];
+  researchMode?: SamResearchMode;
+  task: SamTask;
+}): string[] {
+  const { pool } = input;
   const allSet = new Set(pool);
   const text = input.request.normalize("NFKC").trim();
   const localEvidenceOnly = samRequestsOnlyStoredEvidence(text);

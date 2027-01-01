@@ -56,6 +56,7 @@ export function createSamGeneration(input: {
   task: SamTask;
   limits: ReturnType<typeof samGenerationLimits>;
   mcpToolNames?: ReadonlySet<string>;
+  externalMcpToolNames?: ReadonlySet<string>;
   trace: (trace: SamGenerationTrace) => void;
   billRecovery: (metadata: SamStreamFinish["providerMetadata"]) => void;
 }) {
@@ -179,6 +180,10 @@ export function createSamGeneration(input: {
       const toolsMcp =
         options.tools?.filter(({ name }) => input.mcpToolNames?.has(name))
           .length ?? 0;
+      const toolsExternalMcp =
+        options.tools?.filter(({ name }) =>
+          input.externalMcpToolNames?.has(name),
+        ).length ?? 0;
       const metadata: SamGenerationTrace["metadata"] = {
         ...decision,
         requested,
@@ -187,8 +192,9 @@ export function createSamGeneration(input: {
         contextSizeAfter: metrics.contextSizeAfter,
         deduplicatedContentSize: metrics.deduplicatedContentSize,
         toolsTotal,
-        toolsInternal: toolsTotal - toolsMcp,
+        toolsInternal: toolsTotal - toolsMcp - toolsExternalMcp,
         toolsMcp,
+        toolsExternalMcp,
       };
       input.trace({ event: "generation_request", metadata });
       signal.throwIfAborted();

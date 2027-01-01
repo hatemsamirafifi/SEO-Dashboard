@@ -89,7 +89,10 @@ function parseEndpoint(input: string): URL {
   }
 }
 
-function withAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+export function withExternalMcpAbort<T>(
+  pending: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
@@ -125,7 +128,7 @@ async function boundedResponse(
   try {
     while (true) {
       signal.throwIfAborted();
-      const { value, done } = await withAbort(reader.read(), signal);
+      const { value, done } = await withExternalMcpAbort(reader.read(), signal);
       if (done) break;
       size += value.byteLength;
       if (size > maxBytes)
@@ -211,7 +214,7 @@ export function createExternalMcpFetch(
             dnsLookup: options.dnsLookup,
             failClosedOnDnsError: true,
           };
-          await withAbort(
+          await withExternalMcpAbort(
             endpoint.protocol === "https:"
               ? validateExternalMcpEndpointUrl(
                   options.validatedEndpointUrl,
@@ -243,7 +246,7 @@ export function createExternalMcpFetch(
       });
       request.headers.delete("host");
       const dial = options.fetch ?? globalThis.fetch.bind(globalThis);
-      const response = await withAbort(dial(request), signal);
+      const response = await withExternalMcpAbort(dial(request), signal);
       if (
         response.redirected ||
         (response.status >= 300 && response.status < 400)

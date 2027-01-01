@@ -1,11 +1,10 @@
 import { z } from "zod";
+import { SamExternalMcpDiscoveryService } from "./SamExternalMcpDiscoveryService";
 import {
   externalMcpAuthTypeSchema,
   externalMcpCostClassSchema,
   externalMcpTransportSchema,
-  type ExternalMcpServerConfig,
 } from "@/shared/samExternalMcp";
-import { validateExternalMcpEndpointUrl } from "@/server/lib/audit/url-policy";
 import {
   SamExternalMcpRepository,
   type ExternalMcpScope,
@@ -13,15 +12,19 @@ import {
   type ExternalMcpConnectionRef,
 } from "./SamExternalMcpRepository";
 import {
+  createSdkExternalMcpTransport,
   ExternalMcpClientError,
-  probeExternalMcpConnection,
+  type probeExternalMcpConnection,
+  type ExternalMcpConnectionHealth,
 } from "./samExternalMcpClient";
+import {
+  probeExternalMcpConnectionConfig,
+  validateExternalMcpEndpointOrThrow,
+} from "./samExternalMcpConnectionAccess";
 import {
   encryptExternalMcpCredential,
   reencryptLegacyExternalMcpCredential,
-  resolveOriginBoundAuthHeaders,
   validateExternalMcpApiKeyHeaderName,
-  type ExternalMcpActiveCredential,
   type ExternalMcpCredentialInput,
 } from "./samExternalMcpCrypto";
 import {
@@ -137,7 +140,9 @@ export class SamExternalMcpService {
 
   async testConnection(input: ExternalMcpServiceConnectionRef) {
     const connection = await this.getAuthorizedConnection(input);
-    const health = await this.testConnectionVersion(input, connection);
+    const health = this.options.probe
+      ? await this.testConnectionVersion(input, connection)
+      : await this.testAndRefreshCatalog(input);
     requireConnection(
       await this.repo.updateConnectionHealth({
         ...input,
@@ -147,6 +152,38 @@ export class SamExternalMcpService {
       }),
     );
     return health;
+  }
+
+  refreshCatalog(
+    input: ExternalMcpServiceConnectionRef & { signal?: AbortSignal },
+  ) {
+    return new SamExternalMcpDiscoveryService({
+      repo: this.repo,
+      transport: createSdkExternalMcpTransport(this.options.probeOptions),
+    }).refreshCatalog(input);
+  }
+
+  private async testAndRefreshCatalog(
+    input: ExternalMcpServiceConnectionRef,
+  ): Promise<
+    Pick<
+      ExternalMcpConnectionHealth,
+      "status" | "errorCode" | "toolCount" | "durationMs"
+    >
+  > {
+    const started = Date.now();
+    try {
+      const { toolCount } = await this.refreshCatalog(input);
+      return { status: "ok", toolCount, durationMs: Date.now() - started };
+    } catch (error) {
+      if (!(error instanceof ExternalMcpClientError)) throw error;
+      return {
+        status: "error",
+        errorCode: error.code,
+        toolCount: 0,
+        durationMs: Date.now() - started,
+      };
+    }
   }
 
   async setConnectionEnabled(
@@ -274,16 +311,18 @@ export class SamExternalMcpService {
     const id = crypto.randomUUID();
     const now = timestamp();
     if (input.requireValidation !== false) {
-      const health = await this.probe(
-        {
+      const health = await probeExternalMcpConnectionConfig({
+        connection: {
           ...config,
           id,
           organizationId: input.organizationId,
           createdAt: now,
           updatedAt: now,
         },
-        credential && { ...credential, revokedAt: null },
-      );
+        credential: credential && { ...credential, revokedAt: null },
+        probe: this.options.probe,
+        probeOptions: this.options.probeOptions,
+      });
       if (health.status !== "ok") {
         throw new ExternalMcpClientError(
           health.errorCode ?? "CONNECTION_FAILED",
@@ -339,19 +378,11 @@ export class SamExternalMcpService {
     return {
       ...data,
       headerName,
-      endpointUrl: await this.validateEndpoint(data.endpointUrl),
-    };
-  }
-
-  private async validateEndpoint(url: string) {
-    try {
-      return await validateExternalMcpEndpointUrl(
-        url,
+      endpointUrl: await validateExternalMcpEndpointOrThrow(
+        data.endpointUrl,
         this.options.probeOptions,
-      );
-    } catch {
-      throw new ExternalMcpClientError("EGRESS_BLOCKED");
-    }
+      ),
+    };
   }
 
   private async getAuthorizedConnection(
@@ -370,55 +401,14 @@ export class SamExternalMcpService {
     input: ExternalMcpServiceConnectionRef,
     connection: ExternalMcpConnection,
   ) {
-    return this.probe(
+    return probeExternalMcpConnectionConfig({
       connection,
-      await this.repo.getActiveCredential({
+      credential: await this.repo.getActiveCredential({
         ...input,
         expectedConfigVersion: connection.configVersion,
       }),
-    );
-  }
-
-  private async probe(
-    connection: z.output<typeof definitionSchema> &
-      Pick<
-        ExternalMcpConnection,
-        "id" | "organizationId" | "createdAt" | "updatedAt"
-      >,
-    credential?: ExternalMcpActiveCredential | null,
-  ) {
-    const endpointUrl = await this.validateEndpoint(connection.endpointUrl);
-    const headers = await resolveOriginBoundAuthHeaders({
-      expectedOrigin: new URL(connection.endpointUrl).origin,
-      targetUrl: endpointUrl,
-      authKind: connection.authKind,
-      headerName: connection.headerName,
-      activeCredential: credential,
+      probe: this.options.probe,
+      probeOptions: this.options.probeOptions,
     });
-    const config: ExternalMcpServerConfig = {
-      id: connection.id,
-      organizationId: connection.organizationId,
-      name: connection.name,
-      endpointUrl,
-      authType: connection.authKind,
-      transport: connection.transport,
-      headerName: connection.headerName,
-      costClass: connection.costClass,
-      maxTimeoutMs: connection.maxTimeoutMs,
-      enabled: true,
-      allowedTools: [],
-      blockedTools: [],
-      readOnlyTools: [],
-      requireApprovalForWrites: true,
-      createdAt: connection.createdAt,
-      updatedAt: connection.updatedAt,
-    };
-    const probe = this.options.probe ?? probeExternalMcpConnection;
-    const { status, errorCode, toolCount, durationMs } = await probe(
-      config,
-      headers,
-      this.options.probeOptions,
-    );
-    return { status, errorCode, toolCount, durationMs };
   }
 }

@@ -59,6 +59,7 @@ export const samEvidenceRefSchema = z.object({
     "first_party_observation",
     "public_web_observation",
     "ai_inferred_idea",
+    "external_untrusted",
     "unknown",
   ]),
   observedAt: z.string().nullable(),

@@ -1,4 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { tool, type ToolSet } from "ai";
+import { z } from "zod";
+import {
+  describeBuiltInCapability,
+  filterCapabilitiesByResearchMode,
+  type SamCapabilityDescriptor,
+} from "./capabilities/samCapabilityRegistry";
+import { createSamGenerationLifecycle } from "./samGenerationLifecycle";
+import { registerSamTurnTools } from "./samTurnBootstrap";
 import { selectSamActiveTools } from "./samToolSelection";
 
 const ALL_SAM_TOOLS = [
@@ -46,6 +55,106 @@ const ALL_SAM_TOOLS = [
 ];
 
 describe("selectSamActiveTools", () => {
+  const external: SamCapabilityDescriptor = {
+    ...describeBuiltInCapability("ext_fixture_list_posts", "", false),
+    source: "external_mcp",
+    projectDependency: true,
+    evidenceProvenance: "external_untrusted",
+    externalTarget: {
+      remoteName: "list-posts",
+      connectionName: "WordPress fixture",
+    },
+  };
+
+  it("keeps an explicitly empty skill allowlist empty in both selection layers", () => {
+    const native = describeBuiltInCapability("list_saved_keywords", "", true);
+    const request = {
+      stage: "gather" as const,
+      task: "standard" as const,
+      request: "Use connected MCP to list posts",
+      allToolNames: [native.name, external.name],
+      externalDescriptors: [external],
+    };
+    expect(
+      filterCapabilitiesByResearchMode([native, external], "connected_project"),
+    ).toEqual([native, external]);
+    expect(
+      filterCapabilitiesByResearchMode(
+        [native, external],
+        "connected_project",
+        { allowedSkillTools: [] },
+      ),
+    ).toEqual([]);
+    expect(selectSamActiveTools(request)).toEqual([native.name, external.name]);
+    expect(selectSamActiveTools({ ...request, allowedSkillTools: [] })).toEqual(
+      [],
+    );
+    expect(
+      selectSamActiveTools({ ...request, allowedSkillTools: [external.name] }),
+    ).toEqual([external.name]);
+    expect(
+      selectSamActiveTools({ ...request, researchMode: "external_website" }),
+    ).not.toContain(external.name);
+    expect(
+      selectSamActiveTools({ ...request, allowExternalMcp: false }),
+    ).toEqual([native.name]);
+  });
+
+  it.each([
+    "What does CTR mean?",
+    "Use cached keyword data only",
+    "Research keywords for my project",
+  ])("keeps external descriptors out of an untargeted turn (%s)", (request) => {
+    expect(
+      selectSamActiveTools({
+        request,
+        stage: "gather",
+        task: "standard",
+        allToolNames: [...ALL_SAM_TOOLS, external.name],
+        externalDescriptors: [external],
+      }),
+    ).not.toContain(external.name);
+  });
+
+  it("merges external tools before lifecycle wrapping and records their separate origin", async () => {
+    const externalExecute = vi.fn(async () => ({ ok: true }));
+    const nativeTool = tool({ inputSchema: z.object({}) });
+    const externalTool = tool({
+      inputSchema: z.object({}),
+      execute: externalExecute,
+    });
+    const tools: ToolSet = { list_saved_keywords: nativeTool };
+    const lifecycle = createSamGenerationLifecycle("turn");
+    const provenance = registerSamTurnTools({
+      tools,
+      externalTools: { [external.name]: externalTool },
+      isSamMcpBackedTool: (candidate) => candidate === nativeTool,
+      wrapWithLifecycle(merged, externalNames) {
+        const execute = merged[external.name]?.execute;
+        expect(execute).toBe(externalExecute);
+        expect(externalNames.has(external.name)).toBe(true);
+        merged[external.name] = {
+          ...merged[external.name],
+          execute: async (args, options) => {
+            const index = lifecycle.startToolInvocation(external.name);
+            const result: unknown = await execute?.(args, options);
+            lifecycle.completeToolInvocation(index, "ok");
+            return result;
+          },
+        };
+      },
+    });
+    await tools[external.name].execute?.(
+      {},
+      { toolCallId: "fixture", messages: [] },
+    );
+    expect(lifecycle.snapshot().toolInvocations).toMatchObject([
+      { toolName: external.name, status: "ok" },
+    ]);
+    expect(provenance.mcpToolNames).toEqual(new Set(["list_saved_keywords"]));
+    expect(provenance.externalMcpToolNames).toEqual(new Set([external.name]));
+  });
+
   it("always empties activeTools during synthesize and recover stages", () => {
     expect(
       selectSamActiveTools({

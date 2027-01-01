@@ -279,10 +279,13 @@ export async function reencryptLegacyExternalMcpCredential(
 const mask = "[REDACTED]";
 const secretField =
   /(?:authorization|cookie|password|secret|token|apikey|credential|ciphertext|username|privatekey|sessionid)/i;
+const personalField =
+  /^(?:(?:user|customer|contact|author)?(?:email(?:address)?|phone(?:number)?|fullname|firstname|lastname)|(?:street|billing|shipping|postal)address|ssn|socialsecuritynumber|birthdate|dateofbirth)$/i;
 
 export function redactExternalMcpSecrets(
   value: unknown,
   knownSecrets: readonly string[] = [],
+  options?: { redactPersonalData: true },
 ): unknown {
   const secrets = knownSecrets
     .filter(Boolean)
@@ -291,13 +294,21 @@ export function redactExternalMcpSecrets(
 
   function redact(item: unknown): unknown {
     if (typeof item === "string") {
-      const sanitized = item
+      let sanitized = item
         .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/gi, `$1 ${mask}`)
         .replace(
           /(\b[\w-]*(?:token|api[_-]?key|app[_-]?password|password|secret|credential|ciphertext)\b["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;}]+)/gi,
           `$1${mask}`,
         )
         .replace(/(https?:\/\/)[^\s/@]+@/gi, `$1${mask}@`);
+      if (options?.redactPersonalData) {
+        sanitized = sanitized
+          .replace(/[A-Z\d._%+-]+@[A-Z\d.-]+\.[A-Z]{2,}/gi, mask)
+          .replace(
+            /\b\d{3}-\d{2}-\d{4}\b|(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]\d{3}[ .-]\d{4}\b/g,
+            mask,
+          );
+      }
       return secrets.reduce(
         (text, secret) => text.replaceAll(secret, () => mask),
         sanitized,
@@ -312,12 +323,16 @@ export function redactExternalMcpSecrets(
       return { name: redact(item.name), message: redact(item.message) };
     if (Array.isArray(item)) return item.map(redact);
     return Object.fromEntries(
-      Object.entries(item).map(([key, entry]) => [
-        redact(key),
-        secretField.test(key.replaceAll(/[^a-z\d]/gi, ""))
-          ? mask
-          : redact(entry),
-      ]),
+      Object.entries(item).map(([key, entry]) => {
+        const normalized = key.replaceAll(/[^a-z\d]/gi, "");
+        return [
+          redact(key),
+          secretField.test(normalized) ||
+          (options?.redactPersonalData && personalField.test(normalized))
+            ? mask
+            : redact(entry),
+        ];
+      }),
     );
   }
 

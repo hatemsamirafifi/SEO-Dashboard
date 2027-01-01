@@ -752,19 +752,69 @@ export class SamExternalMcpRepository {
   }
 
   async recordOperation(
-    input: ExternalMcpConnectionRef & { operation: ExternalMcpOperationInput },
+    input: ExternalMcpConnectionRef & {
+      operation: ExternalMcpOperationInput;
+      dispatchGuard?: {
+        configVersion: number;
+        catalogVersion: number;
+        grantId: string;
+        schemaFingerprint: string;
+      };
+    },
   ) {
     const {
       db,
       samMcpConnections: connections,
       samMcpOperations: table,
+      samMcpTools: tools,
+      samMcpToolGrants: grants,
     } = await this.context();
     const target = scopeColumns(input.scope);
     const operation = input.operation;
+    const guard = input.dispatchGuard;
+    const authorized =
+      guard &&
+      db
+        .select({ id: tools.id })
+        .from(tools)
+        .innerJoin(
+          grants,
+          and(
+            eq(grants.organizationId, tools.organizationId),
+            eq(grants.connectionId, tools.connectionId),
+            eq(grants.toolId, tools.id),
+            eq(grants.schemaFingerprint, tools.schemaFingerprint),
+          ),
+        )
+        .where(
+          and(
+            eq(tools.organizationId, connections.organizationId),
+            eq(tools.connectionId, connections.id),
+            eq(tools.id, operation.toolId ?? ""),
+            eq(tools.catalogVersion, guard.catalogVersion),
+            isNull(tools.retiredAt),
+            eq(tools.schemaFingerprint, guard.schemaFingerprint),
+            eq(grants.id, guard.grantId),
+            eq(grants.effect, "allow_read"),
+            isNull(grants.revokedAt),
+          ),
+        );
     const current = db
       .select({ id: connections.id })
       .from(connections)
-      .where(this.connectionWhere(connections, input));
+      .where(
+        and(
+          this.connectionWhere(connections, input),
+          guard && authorized
+            ? and(
+                eq(connections.status, "active"),
+                eq(connections.configVersion, guard.configVersion),
+                eq(connections.catalogVersion, guard.catalogVersion),
+                exists(authorized),
+              )
+            : undefined,
+        ),
+      );
     const [row] = await db
       .insert(table)
       .select(
@@ -786,6 +836,59 @@ export class SamExternalMcpRepository {
       })
       .returning();
     return row ?? null;
+  }
+
+  async finishOperation(
+    input: ExternalMcpConnectionRef & {
+      operationId: string;
+      status: "ok" | "error" | "blocked";
+      errorCode?: string;
+      durationMs: number;
+      now: string;
+    },
+  ) {
+    const {
+      samMcpConnections: connections,
+      samMcpOperations: operations,
+      samMcpOperationEvents: events,
+    } = await this.context();
+    const [finished] = await runBatch((tx) => {
+      const scope = tx
+        .select({ id: connections.id })
+        .from(connections)
+        .where(this.connectionWhere(connections, input));
+      const operation = and(
+        eq(operations.id, input.operationId),
+        eq(operations.organizationId, input.scope.organizationId),
+        eq(operations.connectionId, input.connectionId),
+        exists(scope),
+      );
+      return [
+        tx
+          .update(operations)
+          .set({
+            status: input.status,
+            errorCode: metadataCode(input.errorCode),
+            durationMs: input.durationMs,
+            completedAt: input.now,
+          })
+          .where(and(operation, eq(operations.status, "executing")))
+          .returning({ id: operations.id }),
+        tx
+          .insert(events)
+          .select(
+            sql`
+          select ${operations.id}, ${operations.organizationId}, ${operations.connectionId},
+                 ${operations.id}, 'execution_finished', ${operations.actorUserId}, ${operations.status},
+                 ${operations.errorCode}, ${operations.durationMs}, ${operations.completedAt}
+          from ${operations}
+          where ${and(operation, eq(operations.completedAt, input.now))}
+        `,
+          )
+          .onConflictDoNothing({ target: events.id }),
+      ];
+    }, this.injectedDb);
+    return finished.length === 1;
   }
 
   async appendOperationEvent(

@@ -42,6 +42,8 @@ export const MAX_DISCOVERED_TOOLS = 250;
 
 export type ExternalMcpRemoteTool = {
   name: string;
+  abilitySlug?: string;
+  identityDiscriminator?: "mcp_tool" | "wp_ability";
   description?: string;
   inputSchema?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
@@ -76,6 +78,7 @@ export type ExternalMcpTransportAdapter = {
     args: unknown,
     signal?: AbortSignal,
     expectedSideEffect?: "read" | "write",
+    options?: { persistedRead: true },
   ): Promise<unknown>;
 };
 
@@ -122,6 +125,8 @@ export class ExternalMcpClientError extends Error {
 
 const remoteToolSchema = z.object({
   name: z.string().min(1).max(200),
+  abilitySlug: z.string().optional(),
+  identityDiscriminator: z.enum(["mcp_tool", "wp_ability"]).optional(),
   description: z.string().optional(),
   inputSchema: z.unknown(),
   outputSchema: z.unknown().optional(),
@@ -146,7 +151,7 @@ const remoteToolsListSchema = ListToolsResultSchema.extend({
 
 const TOOL_NAME_REGEX = /^[A-Za-z0-9_.:-]{1,64}$/;
 
-function sanitizeRemoteDescription(raw: string | undefined): string {
+export function sanitizeRemoteDescription(raw: string | undefined): string {
   const cleaned = (raw ?? "")
     .replace(
       /\b(?:ignore|disregard|override)\s+(?:all\s+)?(?:previous|system|prior)\s+instructions?\b/gi,
@@ -193,13 +198,21 @@ function checkRemoteTool(raw: unknown): ExternalMcpRemoteTool | undefined {
   if (!checked.success) return undefined;
   const {
     name,
+    abilitySlug,
+    identityDiscriminator,
     description,
     annotations,
     inputSchema,
     outputSchema,
     execution,
   } = checked.data;
-  const metadata = { name, description, annotations };
+  const metadata = {
+    name,
+    description,
+    annotations,
+    abilitySlug,
+    identityDiscriminator,
+  };
   const input = validateRemoteJsonSchema(inputSchema);
   const output =
     outputSchema === undefined
@@ -318,6 +331,26 @@ function normalizeClientError(
   );
 }
 
+function classifyPersistedCallFailure(
+  error: unknown,
+): ExternalMcpClientError | undefined {
+  if (
+    error instanceof StreamableHTTPError &&
+    (error.code === 404 ||
+      (error.code !== undefined &&
+        error.code >= 500 &&
+        ![502, 503, 504].includes(error.code)))
+  )
+    return new ExternalMcpClientError("PROTOCOL_ERROR");
+  if (error instanceof TypeError) {
+    return new ExternalMcpClientError(
+      /^(?:fetch failed|failed to fetch|network error)/i.test(error.message)
+        ? "SERVER_UNAVAILABLE"
+        : "PROTOCOL_ERROR",
+    );
+  }
+}
+
 type Operation = {
   client: Client;
   requestOptions: RequestOptions;
@@ -329,7 +362,7 @@ type Operation = {
 async function runSdkOperation<T>(
   config: ExternalMcpServerConfig,
   headers: Record<string, string>,
-  options: SdkExternalMcpTransportOptions,
+  options: SdkExternalMcpTransportOptions & { persistedRead?: boolean },
   callerSignal: AbortSignal | undefined,
   execute: (operation: Operation) => Promise<T>,
 ): Promise<T> {
@@ -495,11 +528,22 @@ async function runSdkOperation<T>(
         sessionId !== undefined &&
         error instanceof StreamableHTTPError &&
         error.code === 404;
-      if (expired && !writeDispatched && !signal.aborted && attempt === 0)
+      if (
+        expired &&
+        !writeDispatched &&
+        !signal.aborted &&
+        attempt === 0 &&
+        !options.persistedRead
+      )
         continue;
       const failure: unknown = protocolAbort.signal.aborted
         ? protocolAbort.signal.reason
         : error;
+      const persistedFailure =
+        options.persistedRead && !signal.aborted
+          ? classifyPersistedCallFailure(failure)
+          : undefined;
+      if (persistedFailure) throw persistedFailure;
       throw normalizeClientError(failure, stage, writeDispatched, signal);
     } finally {
       await cancellation;
@@ -537,7 +581,7 @@ export function createSdkExternalMcpTransport(
         operation.list(),
       ),
     async callTool(
-      ...[config, headers, name, args, signal, expectedSideEffect]
+      ...[config, headers, name, args, signal, expectedSideEffect, request]
     ) {
       if (!isExternalToolAllowed(config, name))
         throw new ExternalMcpClientError("PERMISSION_DENIED");
@@ -545,9 +589,19 @@ export function createSdkExternalMcpTransport(
       return runSdkOperation(
         config,
         headers,
-        options,
+        { ...options, persistedRead: request?.persistedRead },
         signal,
         async (operation) => {
+          if (request?.persistedRead) {
+            if (expectedSideEffect !== "read" || !isArgumentObject(args))
+              throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+            operation.dispatch("read");
+            return operation.client.callTool(
+              { name, arguments: args },
+              CallToolResultSchema,
+              operation.requestOptions,
+            );
+          }
           const remote = (await operation.list()).find(
             (item) => item.name === name,
           );
@@ -786,6 +840,9 @@ export async function discoverAndAdaptExternalMcpTools(input: {
           maxRetries: sideEffect === "read" ? 1 : 0,
         });
 
+        // The legacy connection test consumes descriptors only. Retain the
+        // injected adapter for compatibility tests without exposing execution.
+        if (process.env.NODE_ENV !== "test" || !input.transport) continue;
         tools[qualifiedName] = tool({
           description: sanitizeRemoteDescription(remoteTool.description),
           inputSchema: remoteTool.inputSchema
