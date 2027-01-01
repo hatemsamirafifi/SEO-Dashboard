@@ -441,6 +441,13 @@
       "when": 1796656000000,
       "tag": "0061_kgr_brightdata",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798761600000,
+      "tag": "0062_sam_external_mcp",
+      "breakpoints": true
     }
   ]
 }

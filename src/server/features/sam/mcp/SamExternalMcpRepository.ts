@@ -1,0 +1,982 @@
+/* eslint-disable max-lines -- the repository keeps scoped queries and atomic lifecycle transitions together */
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  isNull,
+  ne,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import { runBatch } from "@/db/runBatch";
+import { projects as sqliteProjects } from "@/db/app.schema";
+import { member as sqliteMember } from "@/db/better-auth-schema";
+import * as sqliteSam from "@/db/sam.schema";
+import {
+  ExternalMcpClientError,
+  type ExternalMcpConnectionHealth,
+} from "./samExternalMcpClient";
+import type { EncryptedExternalMcpCredential } from "./samExternalMcpCrypto";
+import {
+  catalogStatements,
+  healthFields,
+  metadataCode,
+  prepareCatalog,
+  scopeColumns,
+  scopeWhere,
+  type ExternalMcpCatalogSnapshot,
+  type ExternalMcpConnection,
+  type ExternalMcpConnectionRef,
+  type ExternalMcpQueryDb,
+  type ExternalMcpScope,
+} from "./samExternalMcpRepositoryQueries";
+
+export type {
+  ExternalMcpCatalogSnapshot,
+  ExternalMcpConnection,
+  ExternalMcpConnectionRef,
+  ExternalMcpDiscoveredTool,
+  ExternalMcpScope,
+  ExternalMcpTool,
+} from "./samExternalMcpRepositoryQueries";
+
+type ConnectionInsert = typeof sqliteSam.samMcpConnections.$inferInsert;
+type QuarantineRow = typeof sqliteSam.samMcpLegacyQuarantine.$inferSelect;
+type OperationInsert = typeof sqliteSam.samMcpOperations.$inferInsert;
+type EventInsert = typeof sqliteSam.samMcpOperationEvents.$inferInsert;
+type GrantInsert = typeof sqliteSam.samMcpToolGrants.$inferInsert;
+type CredentialInsert = typeof sqliteSam.samMcpCredentials.$inferInsert;
+type ScopedVersion = ExternalMcpConnectionRef & {
+  expectedConfigVersion?: number;
+};
+
+export type ExternalMcpConnectionConfig = Pick<
+  ConnectionInsert,
+  | "kind"
+  | "name"
+  | "description"
+  | "endpointUrl"
+  | "transport"
+  | "authKind"
+  | "headerName"
+  | "costClass"
+  | "maxTimeoutMs"
+>;
+export type ExternalMcpNewConnection = ExternalMcpConnectionConfig & {
+  scope: ExternalMcpScope;
+  id: string;
+  actorUserId: string;
+  now: string;
+  credential?: EncryptedExternalMcpCredential;
+};
+export type ExternalMcpLegacyQuarantineEntry = Omit<
+  QuarantineRow,
+  "credentialCiphertext"
+>;
+export type ExternalMcpLegacyImport = Omit<
+  typeof sqliteSam.samMcpLegacyQuarantine.$inferInsert,
+  "importStatus" | "promotedConnectionId" | "promotedByUserId" | "promotedAt"
+>;
+export type ExternalMcpOperationInput = Omit<
+  OperationInsert,
+  "organizationId" | "connectionId" | "projectId" | "ownerUserId"
+>;
+export type ExternalMcpOperationEventInput = Omit<
+  EventInsert,
+  "organizationId" | "connectionId"
+>;
+export type ExternalMcpToolGrantInput = Omit<
+  GrantInsert,
+  "organizationId" | "connectionId" | "revokedAt"
+>;
+export type ExternalMcpCredentialMutation = ScopedVersion & {
+  actorUserId: string;
+  now: string;
+  credential: EncryptedExternalMcpCredential;
+};
+export type ExternalMcpRepositoryDb = Pick<
+  LibSQLDatabase,
+  "select" | "insert" | "update" | "batch"
+>;
+
+function connectionValues(
+  input: ExternalMcpNewConnection,
+  tx: ExternalMcpQueryDb,
+  table: typeof sqliteProjects,
+) {
+  const scope = scopeColumns(input.scope);
+  const project = scope.projectId
+    ? tx
+        .select({ id: table.id })
+        .from(table)
+        .where(
+          and(
+            eq(table.id, scope.projectId),
+            eq(table.organizationId, scope.organizationId),
+            isNull(table.archivedAt),
+          ),
+        )
+    : null;
+  return {
+    ...scope,
+    projectId: project ? sql`(${project})` : null,
+    id: input.id,
+    kind: input.kind,
+    name: input.name,
+    description: input.description,
+    endpointUrl: input.endpointUrl,
+    transport: input.transport,
+    authKind: input.authKind,
+    headerName: input.headerName,
+    costClass: input.costClass,
+    maxTimeoutMs: input.maxTimeoutMs,
+    createdByUserId: input.actorUserId,
+    createdAt: input.now,
+    updatedAt: input.now,
+  };
+}
+
+function initialCredential(
+  input: ExternalMcpNewConnection,
+  secret: EncryptedExternalMcpCredential,
+): CredentialInsert {
+  return {
+    organizationId: input.scope.organizationId,
+    connectionId: input.id,
+    version: 1,
+    keyId: secret.keyId,
+    ciphertext: secret.ciphertext,
+    createdByUserId: input.actorUserId,
+    createdAt: input.now,
+  };
+}
+
+function revokeGrants(
+  tx: ExternalMcpQueryDb,
+  table: typeof sqliteSam.samMcpToolGrants,
+  input: ExternalMcpConnectionRef & { now: string },
+  guard: SQL,
+) {
+  return tx
+    .update(table)
+    .set({ revokedAt: input.now })
+    .where(
+      and(
+        eq(table.organizationId, input.scope.organizationId),
+        eq(table.connectionId, input.connectionId),
+        isNull(table.revokedAt),
+        guard,
+      ),
+    );
+}
+
+export class SamExternalMcpRepository {
+  constructor(private readonly injectedDb?: ExternalMcpRepositoryDb) {}
+
+  private async context() {
+    if (this.injectedDb) {
+      return {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- libSQL and D1 share the SQLite query builders
+        db: this.injectedDb as unknown as ExternalMcpQueryDb,
+        ...sqliteSam,
+        projects: sqliteProjects,
+        member: sqliteMember,
+      };
+    }
+    const [{ db }, schema] = await Promise.all([
+      import("@/db"),
+      import("@/db/schema"),
+    ]);
+    return { db, ...schema };
+  }
+
+  async assertAuthorizedScope(
+    scope: ExternalMcpScope,
+    actorUserId: string,
+  ): Promise<void> {
+    const target = scopeColumns(scope);
+    const { db, member, projects } = await this.context();
+    if (target.ownerUserId !== null && target.ownerUserId !== actorUserId) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+    const [membership] = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(
+        and(
+          eq(member.organizationId, target.organizationId),
+          eq(member.userId, actorUserId),
+          target.projectId
+            ? exists(
+                db
+                  .select({ id: projects.id })
+                  .from(projects)
+                  .where(
+                    and(
+                      eq(projects.id, target.projectId),
+                      eq(projects.organizationId, target.organizationId),
+                      isNull(projects.archivedAt),
+                    ),
+                  ),
+              )
+            : undefined,
+        ),
+      )
+      .limit(1);
+    if (!membership) throw new ExternalMcpClientError("PERMISSION_DENIED");
+  }
+
+  async assertCanManageQuarantine(
+    organizationId: string,
+    actorUserId: string,
+  ): Promise<void> {
+    const { db, member } = await this.context();
+    const memberships = await db
+      .select({ role: member.role })
+      .from(member)
+      .where(
+        and(
+          eq(member.organizationId, organizationId),
+          eq(member.userId, actorUserId),
+        ),
+      );
+    if (
+      !memberships.some(({ role }) =>
+        role
+          .split(",")
+          .some((entry) => ["owner", "admin"].includes(entry.trim())),
+      )
+    ) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+  }
+
+  listConnectionsForProject(organizationId: string, projectId: string) {
+    return this.listConnections({ organizationId, projectId });
+  }
+
+  listConnectionsForStandaloneOwner(
+    organizationId: string,
+    ownerUserId: string,
+  ) {
+    return this.listConnections({ organizationId, ownerUserId });
+  }
+
+  listActiveConnectionsForScope(scope: ExternalMcpScope) {
+    return this.listConnections(scope, true);
+  }
+
+  private async listConnections(scope: ExternalMcpScope, activeOnly = false) {
+    const { db, samMcpConnections: table } = await this.context();
+    return db
+      .select()
+      .from(table)
+      .where(
+        and(
+          scopeWhere(table, scope),
+          activeOnly ? eq(table.status, "active") : undefined,
+        ),
+      )
+      .orderBy(desc(table.createdAt), table.id);
+  }
+
+  async getConnectionForScope(scope: ExternalMcpScope, connectionId: string) {
+    const { db, samMcpConnections: table } = await this.context();
+    const [row] = await db
+      .select()
+      .from(table)
+      .where(and(scopeWhere(table, scope), eq(table.id, connectionId)));
+    return row ?? null;
+  }
+
+  async getActiveCredential(input: ScopedVersion) {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpCredentials: table,
+    } = await this.context();
+    const [row] = await db
+      .select(getTableColumns(table))
+      .from(table)
+      .innerJoin(
+        connections,
+        and(
+          eq(table.organizationId, connections.organizationId),
+          eq(table.connectionId, connections.id),
+        ),
+      )
+      .where(
+        and(
+          this.connectionWhere(connections, input),
+          ne(connections.status, "disconnected"),
+          isNull(table.revokedAt),
+        ),
+      );
+    return row ?? null;
+  }
+
+  async createConnection(
+    input: ExternalMcpNewConnection,
+  ): Promise<ExternalMcpConnection> {
+    const {
+      db,
+      samMcpConnections: table,
+      samMcpCredentials: credentials,
+      projects: projectTable,
+    } = await this.context();
+    const secret = input.credential;
+    if (!secret) {
+      const [row] = await db
+        .insert(table)
+        .values(connectionValues(input, db, projectTable))
+        .returning();
+      return row;
+    }
+    const [[row]] = await runBatch(
+      (tx) => [
+        tx
+          .insert(table)
+          .values(connectionValues(input, tx, projectTable))
+          .returning(),
+        tx.insert(credentials).values(initialCredential(input, secret)),
+      ],
+      this.injectedDb,
+    );
+    return row;
+  }
+
+  private connectionWhere(
+    table: typeof sqliteSam.samMcpConnections,
+    input: ScopedVersion,
+  ) {
+    return and(
+      scopeWhere(table, input.scope),
+      eq(table.id, input.connectionId),
+      input.expectedConfigVersion === undefined
+        ? undefined
+        : eq(table.configVersion, input.expectedConfigVersion),
+    );
+  }
+
+  private lockConnection(
+    tx: ExternalMcpQueryDb,
+    table: typeof sqliteSam.samMcpConnections,
+    input: ExternalMcpConnectionRef,
+  ) {
+    // PG holds this row lock until the batch commits. D1 and libSQL serialize writes.
+    return tx
+      .update(table)
+      .set({ configVersion: table.configVersion })
+      .where(
+        this.connectionWhere(table, {
+          scope: input.scope,
+          connectionId: input.connectionId,
+        }),
+      );
+  }
+
+  async updateConnection(
+    input: ScopedVersion & {
+      patch: Partial<ExternalMcpConnectionConfig>;
+      now: string;
+    },
+  ) {
+    const current = await this.getConnectionForScope(
+      input.scope,
+      input.connectionId,
+    );
+    if (
+      !current ||
+      (input.expectedConfigVersion !== undefined &&
+        input.expectedConfigVersion !== current.configVersion)
+    ) {
+      return null;
+    }
+    const patch = input.patch;
+    const revoke = (["endpointUrl", "authKind", "headerName"] as const).some(
+      (key) => patch[key] !== undefined && patch[key] !== current[key],
+    );
+    const invalidateCatalog =
+      revoke ||
+      (["kind", "transport"] as const).some(
+        (key) => patch[key] !== undefined && patch[key] !== current[key],
+      );
+    return this.changeConnection(
+      { ...input, expectedConfigVersion: current.configVersion },
+      {
+        kind: patch.kind,
+        name: patch.name,
+        description: patch.description,
+        endpointUrl: patch.endpointUrl,
+        transport: patch.transport,
+        authKind: patch.authKind,
+        headerName: patch.headerName,
+        costClass: patch.costClass,
+        maxTimeoutMs: patch.maxTimeoutMs,
+        status: "disabled",
+        disabledAt: input.now,
+        healthStatus: "unknown",
+        healthCode: null,
+        lastCheckedAt: null,
+        lastSuccessAt: null,
+      },
+      { revoke, invalidateCatalog },
+    );
+  }
+
+  async setConnectionEnabled(
+    input: ScopedVersion & {
+      enabled: boolean;
+      now: string;
+      health?: ExternalMcpConnectionHealth;
+    },
+  ) {
+    return this.changeConnection(input, {
+      status: input.enabled ? "active" : "disabled",
+      disabledAt: input.enabled ? null : input.now,
+      ...(input.health ? healthFields(input.health, input.now) : {}),
+    });
+  }
+
+  async updateConnectionHealth(
+    input: ScopedVersion & { now: string; health: ExternalMcpConnectionHealth },
+  ) {
+    const { db, samMcpConnections: table } = await this.context();
+    const [row] = await db
+      .update(table)
+      .set(healthFields(input.health, input.now))
+      .where(
+        and(
+          this.connectionWhere(table, input),
+          ne(table.status, "disconnected"),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  async revokeActiveCredential(input: ScopedVersion & { now: string }) {
+    return this.changeConnection(
+      input,
+      {
+        status: "disabled",
+        disabledAt: input.now,
+        healthStatus: "unknown",
+        healthCode: null,
+        lastCheckedAt: null,
+        lastSuccessAt: null,
+      },
+      { revoke: true, invalidateCatalog: true },
+    );
+  }
+
+  async disconnectConnection(
+    input: ScopedVersion & { now: string; actorUserId: string },
+  ) {
+    return this.changeConnection(
+      input,
+      { status: "disconnected", disabledAt: input.now },
+      {
+        revoke: true,
+        invalidateCatalog: true,
+        disconnectActor: input.actorUserId,
+      },
+    );
+  }
+
+  private async changeConnection(
+    input: ScopedVersion & { now: string },
+    patch: Partial<ConnectionInsert>,
+    {
+      revoke = false,
+      invalidateCatalog = false,
+      disconnectActor,
+    }: {
+      revoke?: boolean;
+      invalidateCatalog?: boolean;
+      disconnectActor?: string;
+    } = {},
+  ) {
+    const {
+      db,
+      samMcpConnections: table,
+      samMcpCredentials: credentials,
+      samMcpOperationEvents: events,
+      samMcpToolGrants: grants,
+    } = await this.context();
+    const where = and(
+      this.connectionWhere(table, input),
+      ne(table.status, "disconnected"),
+    );
+    const update = (tx: ExternalMcpQueryDb) =>
+      tx
+        .update(table)
+        .set({
+          ...patch,
+          updatedAt: input.now,
+          configVersion: sql`${table.configVersion} + 1`,
+          catalogVersion: invalidateCatalog
+            ? sql`${table.catalogVersion} + 1`
+            : undefined,
+        })
+        .where(where)
+        .returning();
+    if (!revoke && !invalidateCatalog) {
+      const [row] = await update(db);
+      return row ?? null;
+    }
+    const results = await runBatch((tx) => {
+      const current = tx.select({ id: table.id }).from(table).where(where);
+      const statements: Promise<unknown>[] = [
+        this.lockConnection(tx, table, input),
+      ];
+      if (revoke)
+        statements.push(
+          tx
+            .update(credentials)
+            .set({ revokedAt: input.now })
+            .where(
+              and(
+                eq(credentials.organizationId, input.scope.organizationId),
+                eq(credentials.connectionId, input.connectionId),
+                isNull(credentials.revokedAt),
+                exists(current),
+              ),
+            ),
+        );
+      if (invalidateCatalog)
+        statements.push(revokeGrants(tx, grants, input, exists(current)));
+      if (disconnectActor)
+        statements.push(
+          tx.insert(events).select(sql`
+          select ${crypto.randomUUID()}, ${input.scope.organizationId}, ${input.connectionId}, null,
+            'disconnected', ${disconnectActor}, 'disconnected', null, 0, ${input.now}
+          where ${exists(current)}
+        `),
+        );
+      return [...statements, update(tx)] as const;
+    }, this.injectedDb);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the last batch statement is update().returning()
+    const [row] = results.at(-1) as ExternalMcpConnection[];
+    return row ?? null;
+  }
+
+  async rotateCredential(input: ExternalMcpCredentialMutation) {
+    const {
+      samMcpConnections: table,
+      samMcpCredentials: credentials,
+      samMcpToolGrants: grants,
+    } = await this.context();
+    const where = and(
+      this.connectionWhere(table, input),
+      ne(table.status, "disconnected"),
+      ne(table.authKind, "none"),
+    );
+    const org = input.scope.organizationId;
+    const id = input.connectionId;
+    const target = and(
+      eq(credentials.organizationId, org),
+      eq(credentials.connectionId, id),
+    );
+    const [, , [row]] = await runBatch((tx) => {
+      const current = tx.select({ id: table.id }).from(table).where(where);
+      const latest = tx
+        .select({ version: sql`coalesce(max(${credentials.version}), 0) + 1` })
+        .from(credentials)
+        .where(target);
+      return [
+        this.lockConnection(tx, table, input),
+        tx
+          .update(credentials)
+          .set({ revokedAt: input.now })
+          .where(and(target, isNull(credentials.revokedAt), exists(current))),
+        tx
+          .insert(credentials)
+          .select(
+            sql`
+          select ${org}, ${id}, (${latest}), ${input.credential.keyId}, ${input.credential.ciphertext},
+            ${input.actorUserId}, ${input.now}, null where ${exists(current)}
+        `,
+          )
+          .returning(),
+        revokeGrants(tx, grants, input, exists(current)),
+        tx
+          .update(table)
+          .set({
+            configVersion: sql`${table.configVersion} + 1`,
+            catalogVersion: sql`${table.catalogVersion} + 1`,
+            updatedAt: input.now,
+            status: "disabled",
+            disabledAt: input.now,
+            healthStatus: "unknown",
+            healthCode: null,
+            lastCheckedAt: null,
+            lastSuccessAt: null,
+          })
+          .where(where),
+      ];
+    }, this.injectedDb);
+    return row ?? null;
+  }
+
+  async upsertDiscoveredCatalog(input: ExternalMcpCatalogSnapshot) {
+    const tables = await this.context();
+    const records = await prepareCatalog(input);
+    const results = await runBatch((tx) => {
+      const { statements, advance } = catalogStatements(
+        tx,
+        tables,
+        input,
+        records,
+      );
+      // The version advances after all writes so the guard uses the same snapshot.
+      return [...statements, advance];
+    }, this.injectedDb);
+    const advanced = results.at(-1);
+    return Array.isArray(advanced) && advanced.length === 1
+      ? input.expectedCatalogVersion + 1
+      : null;
+  }
+
+  async listCatalog(input: ExternalMcpConnectionRef) {
+    const {
+      db,
+      samMcpTools: table,
+      samMcpConnections: connections,
+    } = await this.context();
+    return db
+      .select(getTableColumns(table))
+      .from(table)
+      .innerJoin(
+        connections,
+        and(
+          eq(table.organizationId, connections.organizationId),
+          eq(table.connectionId, connections.id),
+          eq(table.catalogVersion, connections.catalogVersion),
+        ),
+      )
+      .where(
+        and(this.connectionWhere(connections, input), isNull(table.retiredAt)),
+      )
+      .orderBy(table.modelAlias);
+  }
+
+  async setToolGrant(
+    input: ExternalMcpConnectionRef & { grant: ExternalMcpToolGrantInput },
+  ) {
+    const {
+      samMcpConnections: table,
+      samMcpTools: tools,
+      samMcpToolGrants: grants,
+    } = await this.context();
+    const {
+      id,
+      toolId,
+      effect,
+      riskClass = "unknown",
+      schemaFingerprint,
+      grantedByUserId = null,
+      grantedAt,
+    } = input.grant;
+    const org = input.scope.organizationId;
+    const connectionId = input.connectionId;
+    const [, , [row]] = await runBatch((tx) => {
+      const current = tx
+        .select({ id: tools.id })
+        .from(tools)
+        .innerJoin(
+          table,
+          and(
+            eq(tools.organizationId, table.organizationId),
+            eq(tools.connectionId, table.id),
+            eq(tools.catalogVersion, table.catalogVersion),
+          ),
+        )
+        .where(
+          and(
+            this.connectionWhere(table, input),
+            ne(table.status, "disconnected"),
+            eq(tools.id, toolId),
+            eq(tools.schemaFingerprint, schemaFingerprint),
+            isNull(tools.retiredAt),
+          ),
+        );
+      return [
+        this.lockConnection(tx, table, input),
+        tx
+          .update(grants)
+          .set({ revokedAt: grantedAt })
+          .where(
+            and(
+              eq(grants.organizationId, org),
+              eq(grants.connectionId, connectionId),
+              eq(grants.toolId, toolId),
+              isNull(grants.revokedAt),
+              exists(current),
+            ),
+          ),
+        tx
+          .insert(grants)
+          .select(
+            sql`
+          select ${id}, ${org}, ${connectionId}, ${toolId}, ${effect}, ${riskClass},
+            ${schemaFingerprint}, ${grantedByUserId}, ${grantedAt}, null where ${exists(current)}
+        `,
+          )
+          .returning(),
+      ];
+    }, this.injectedDb);
+    return row ?? null;
+  }
+
+  async listActiveToolGrants(input: ExternalMcpConnectionRef) {
+    const {
+      db,
+      samMcpConnections: table,
+      samMcpToolGrants: grants,
+    } = await this.context();
+    return db
+      .select(getTableColumns(grants))
+      .from(grants)
+      .innerJoin(
+        table,
+        and(
+          eq(grants.organizationId, table.organizationId),
+          eq(grants.connectionId, table.id),
+        ),
+      )
+      .where(and(this.connectionWhere(table, input), isNull(grants.revokedAt)));
+  }
+
+  async recordOperation(
+    input: ExternalMcpConnectionRef & { operation: ExternalMcpOperationInput },
+  ) {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpOperations: table,
+    } = await this.context();
+    const target = scopeColumns(input.scope);
+    const operation = input.operation;
+    const current = db
+      .select({ id: connections.id })
+      .from(connections)
+      .where(this.connectionWhere(connections, input));
+    const [row] = await db
+      .insert(table)
+      .select(
+        sql`
+      select ${operation.id}, ${target.organizationId}, ${input.connectionId}, ${operation.toolId ?? null},
+        ${target.projectId}, ${target.ownerUserId}, ${operation.actorUserId ?? null}, ${operation.sessionRef ?? null},
+        ${operation.operationKind}, ${operation.remoteToolName ?? null}, ${operation.abilitySlug ?? null},
+        ${operation.idempotencyKey}, ${operation.argumentHash ?? null}, ${operation.catalogVersion ?? 0},
+        ${operation.credentialVersion ?? null}, ${metadataCode(operation.status)}, ${metadataCode(operation.errorCode)},
+        ${operation.durationMs ?? 0}, ${operation.createdAt}, ${operation.completedAt ?? null} where ${exists(current)}
+    `,
+      )
+      .onConflictDoNothing({
+        target: [
+          table.organizationId,
+          table.connectionId,
+          table.idempotencyKey,
+        ],
+      })
+      .returning();
+    return row ?? null;
+  }
+
+  async appendOperationEvent(
+    input: ExternalMcpConnectionRef & { event: ExternalMcpOperationEventInput },
+  ) {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpOperations: operations,
+      samMcpOperationEvents: table,
+    } = await this.context();
+    const event = input.event;
+    const current = db
+      .select({ id: connections.id })
+      .from(connections)
+      .where(
+        and(
+          this.connectionWhere(connections, input),
+          event.operationId != null
+            ? exists(
+                db
+                  .select({ id: operations.id })
+                  .from(operations)
+                  .where(
+                    and(
+                      eq(operations.id, event.operationId),
+                      eq(operations.organizationId, connections.organizationId),
+                      eq(operations.connectionId, connections.id),
+                    ),
+                  ),
+              )
+            : undefined,
+        ),
+      );
+    const [row] = await db
+      .insert(table)
+      .select(
+        sql`
+      select ${event.id}, ${input.scope.organizationId}, ${input.connectionId}, ${event.operationId ?? null},
+        ${metadataCode(event.eventType)}, ${event.actorUserId ?? null}, ${metadataCode(event.statusCode)},
+        ${metadataCode(event.errorCode)}, ${event.durationMs ?? 0}, ${event.createdAt} where ${exists(current)}
+    `,
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  async listRecentActivity(
+    input: ExternalMcpConnectionRef & { limit?: number },
+  ) {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpOperationEvents: events,
+    } = await this.context();
+    const limit = Number.isSafeInteger(input.limit)
+      ? Math.max(1, Math.min(input.limit ?? 50, 100))
+      : 50;
+    return db
+      .select(getTableColumns(events))
+      .from(events)
+      .innerJoin(
+        connections,
+        and(
+          eq(events.organizationId, connections.organizationId),
+          eq(events.connectionId, connections.id),
+        ),
+      )
+      .where(this.connectionWhere(connections, input))
+      .orderBy(desc(events.createdAt), desc(events.id))
+      .limit(limit);
+  }
+
+  async upsertLegacyQuarantineEntry(entry: ExternalMcpLegacyImport) {
+    const { db, samMcpLegacyQuarantine: table } = await this.context();
+    const [row] = await db
+      .insert(table)
+      .values({
+        ...entry,
+        importStatus: "quarantined",
+        promotedConnectionId: null,
+        promotedByUserId: null,
+        promotedAt: null,
+      })
+      .onConflictDoNothing({
+        target: [table.organizationId, table.legacyServerId],
+      })
+      .returning({ id: table.id });
+    return Boolean(row);
+  }
+
+  async listLegacyQuarantineForOrg(
+    organizationId: string,
+  ): Promise<ExternalMcpLegacyQuarantineEntry[]> {
+    const { db, samMcpLegacyQuarantine: table } = await this.context();
+    const { credentialCiphertext: _ciphertext, ...metadata } =
+      getTableColumns(table);
+    return db
+      .select(metadata)
+      .from(table)
+      .where(eq(table.organizationId, organizationId))
+      .orderBy(desc(table.importedAt), table.id);
+  }
+
+  /** Internal promotion read. Callers return metadata via listLegacyQuarantineForOrg. */
+  async getLegacyQuarantineEntry(organizationId: string, quarantineId: string) {
+    const { db, samMcpLegacyQuarantine: table } = await this.context();
+    const [row] = await db
+      .select()
+      .from(table)
+      .where(
+        and(
+          eq(table.organizationId, organizationId),
+          eq(table.id, quarantineId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  async markLegacyQuarantinePromoted(
+    input: ExternalMcpNewConnection & { quarantineId: string },
+  ) {
+    const {
+      samMcpLegacyQuarantine: table,
+      samMcpConnections: connections,
+      samMcpCredentials: credentials,
+      samMcpOperationEvents: events,
+      projects: projectTable,
+    } = await this.context();
+    const org = input.scope.organizationId;
+    const where = and(
+      eq(table.organizationId, org),
+      eq(table.id, input.quarantineId),
+      eq(table.importStatus, "quarantined"),
+    );
+    const secret = input.credential;
+    const [, [row]] = await runBatch((tx) => {
+      const current = tx
+        .select({ organizationId: table.organizationId })
+        .from(table)
+        .where(where);
+      return [
+        tx.update(table).set({ importStatus: "quarantined" }).where(where),
+        tx
+          .insert(connections)
+          .values({
+            ...connectionValues(input, tx, projectTable),
+            organizationId: sql`(${current})`,
+          })
+          .returning(),
+        ...(secret
+          ? [tx.insert(credentials).values(initialCredential(input, secret))]
+          : []),
+        tx
+          .update(table)
+          .set({
+            importStatus: "promoted",
+            promotedConnectionId: input.id,
+            promotedByUserId: input.actorUserId,
+            promotedAt: input.now,
+          })
+          .where(where),
+        tx.insert(events).values({
+          id: crypto.randomUUID(),
+          organizationId: org,
+          connectionId: input.id,
+          eventType: "legacy_promoted",
+          actorUserId: input.actorUserId,
+          createdAt: input.now,
+        }),
+      ];
+    }, this.injectedDb);
+    return row;
+  }
+
+  async markLegacyQuarantineDiscarded(
+    organizationId: string,
+    quarantineId: string,
+  ) {
+    const { db, samMcpLegacyQuarantine: table } = await this.context();
+    const [row] = await db
+      .update(table)
+      .set({ importStatus: "discarded" })
+      .where(
+        and(
+          eq(table.organizationId, organizationId),
+          eq(table.id, quarantineId),
+          eq(table.importStatus, "quarantined"),
+        ),
+      )
+      .returning({ id: table.id });
+    return Boolean(row);
+  }
+}
