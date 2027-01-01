@@ -15,10 +15,59 @@ export type ExternalMcpEgressPolicy = {
   mode: ExternalMcpEgressMode;
 };
 
+export type ExternalMcpDeploymentRuntime =
+  | "hosted_cloudflare_workers"
+  | "local_wrangler"
+  | "self_hosted_docker"
+  | "unknown";
+
 export type ExternalMcpEgressEnv = {
   SAM_EXTERNAL_MCP_ENABLED?: string | boolean;
   SAM_EXTERNAL_MCP_EGRESS_MODE?: string;
+  AUTH_MODE?: string;
+  NODE_ENV?: string;
+  SAM_MCP_GATEWAY_URL?: string;
+  SAM_MCP_GATEWAY_TOKEN?: string;
+  SAM_MCP_GATEWAY_CALLER?: string;
 };
+
+export type ExternalMcpRuntimePolicy = ExternalMcpEgressPolicy & {
+  runtime: ExternalMcpDeploymentRuntime;
+  allowed: boolean;
+  reason?: string;
+};
+
+function readEnvString(
+  env: ExternalMcpEgressEnv | undefined,
+  key: keyof ExternalMcpEgressEnv,
+): string | undefined {
+  if (env && key in env) {
+    const val = env[key];
+    return typeof val === "string" ? val : undefined;
+  }
+  if (typeof process === "undefined") return undefined;
+  const val = process.env[key];
+  return typeof val === "string" ? val : undefined;
+}
+
+export function detectExternalMcpDeploymentRuntime(
+  env?: ExternalMcpEgressEnv,
+): ExternalMcpDeploymentRuntime {
+  if (globalThis.navigator?.userAgent === "Cloudflare-Workers") {
+    const authMode = readEnvString(env, "AUTH_MODE");
+    const nodeEnv = readEnvString(env, "NODE_ENV");
+    if (
+      authMode === "local_noauth" ||
+      nodeEnv === "development" ||
+      nodeEnv === "test"
+    ) {
+      return "local_wrangler";
+    }
+    return "hosted_cloudflare_workers";
+  }
+  if (typeof process !== "undefined") return "self_hosted_docker";
+  return "unknown";
+}
 
 export function resolveExternalMcpEgressPolicy(
   env?: ExternalMcpEgressEnv,
@@ -41,6 +90,28 @@ export function resolveExternalMcpEgressPolicy(
     return { enabled: true, mode };
   }
   return { enabled: false, mode: "disabled" };
+}
+
+export function resolveExternalMcpRuntimePolicy(
+  env?: ExternalMcpEgressEnv,
+): ExternalMcpRuntimePolicy {
+  const policy = resolveExternalMcpEgressPolicy(env);
+  const runtime = detectExternalMcpDeploymentRuntime(env);
+  if (!policy.enabled) {
+    return { ...policy, runtime, allowed: false, reason: "disabled" };
+  }
+  if (
+    policy.mode === "workers_platform_https_only" &&
+    runtime !== "hosted_cloudflare_workers"
+  ) {
+    return {
+      ...policy,
+      runtime,
+      allowed: false,
+      reason: "workers_edge_policy_unavailable_on_runtime",
+    };
+  }
+  return { ...policy, runtime, allowed: true };
 }
 
 const egressMessages = {
@@ -68,6 +139,8 @@ export type ExternalMcpFetchOptions = {
   dnsLookup?: StartUrlValidationOptions["dnsLookup"];
   fetch?: typeof fetch;
   allowInsecureHttpForTests?: boolean;
+  /** Set true ONLY when dialing via a trusted pinned egress gateway. */
+  skipPreflightDns?: boolean;
 };
 
 function parseEndpoint(input: string): URL {
@@ -208,7 +281,7 @@ export function createExternalMcpFetch(
       : timeout;
     try {
       signal.throwIfAborted();
-      if (!localHttpTest) {
+      if (!localHttpTest && !options.skipPreflightDns) {
         try {
           const dnsOptions = {
             dnsLookup: options.dnsLookup,

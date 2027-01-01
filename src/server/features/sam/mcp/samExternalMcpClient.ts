@@ -26,10 +26,14 @@ import type { SamCapabilityDescriptor } from "../capabilities/samCapabilityRegis
 import {
   createExternalMcpFetch,
   ExternalMcpEgressError,
-  resolveExternalMcpEgressPolicy,
+  resolveExternalMcpRuntimePolicy,
   type ExternalMcpEgressEnv,
   type ExternalMcpFetchOptions,
 } from "./samExternalMcpEgress";
+import {
+  createPinnedGatewayFetch,
+  resolveExternalMcpGatewayConfig,
+} from "./samExternalMcpGatewayClient";
 import {
   compileAndValidateToolInput,
   compileAndValidateToolOutput,
@@ -369,13 +373,25 @@ async function runSdkOperation<T>(
   if (!config.enabled) throw new ExternalMcpClientError("PERMISSION_DENIED");
   if (config.transport !== "streamable_http")
     throw new ExternalMcpClientError("PROTOCOL_ERROR");
-  const policy = resolveExternalMcpEgressPolicy(options.env);
+  const policy = resolveExternalMcpRuntimePolicy(options.env);
   const localTest = options.allowInsecureHttpForTests === true;
+  let resolvedGatewayFetch = options.gatewayFetch;
+  let usingConfiguredGateway = false;
+  if (!localTest && policy.enabled && policy.mode === "pinned_gateway") {
+    if (!resolvedGatewayFetch) {
+      const gatewayConfig = resolveExternalMcpGatewayConfig(options.env);
+      if (!gatewayConfig) throw new ExternalMcpClientError("EGRESS_BLOCKED");
+      resolvedGatewayFetch = createPinnedGatewayFetch({
+        ...gatewayConfig,
+        maxResponseBytes: options.maxResponseBytes,
+      });
+      usingConfiguredGateway = true;
+    }
+  }
   if (
-    (!policy.enabled && !localTest) ||
-    (policy.mode === "workers_platform_https_only" &&
-      globalThis.navigator?.userAgent !== "Cloudflare-Workers") ||
-    (policy.mode === "pinned_gateway" && !options.gatewayFetch)
+    !localTest &&
+    (!policy.allowed ||
+      (policy.mode === "pinned_gateway" && !resolvedGatewayFetch))
   ) {
     throw new ExternalMcpClientError("EGRESS_BLOCKED");
   }
@@ -425,7 +441,8 @@ async function runSdkOperation<T>(
         validatedEndpointUrl: config.endpointUrl,
         timeoutMs: config.maxTimeoutMs,
         fetch:
-          policy.mode === "pinned_gateway" ? options.gatewayFetch : undefined,
+          policy.mode === "pinned_gateway" ? resolvedGatewayFetch : undefined,
+        skipPreflightDns: usingConfiguredGateway && !options.dnsLookup,
       });
       transport = new StreamableHTTPClientTransport(
         new URL(config.endpointUrl),

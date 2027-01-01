@@ -156,7 +156,9 @@ describe("gateway policy", () => {
         lookup: async () => [{ address: "93.184.216.34", family: 4 }],
       });
       expect(r.ok).toBe(true);
-      expect(r.pinnedAddress).toBe("93.184.216.34");
+      expect("pinnedAddress" in r ? r.pinnedAddress : undefined).toBe(
+        "93.184.216.34",
+      );
     });
   });
 

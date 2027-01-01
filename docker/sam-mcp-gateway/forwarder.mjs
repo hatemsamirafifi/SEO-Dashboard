@@ -197,10 +197,26 @@ export async function forwardMcpRequest(input, deps = {}) {
         return;
       }
 
+      const declaredLength = Number(res.headers["content-length"]);
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > maxResponseBytes
+      ) {
+        res.resume();
+        res.destroy();
+        finish({
+          status: 502,
+          code: "RESPONSE_TOO_LARGE",
+          message: "Response exceeds cap.",
+        });
+        return;
+      }
+
       const filtered = filterForwardResponseHeaders(res.headers || {});
       const streamRes = input.res;
       const chunks = streamRes ? null : [];
       res.on("data", (chunk) => {
+        if (settled) return;
         resetIdle();
         totalBytes += chunk.length;
         if (totalBytes > maxResponseBytes) {
@@ -238,6 +254,7 @@ export async function forwardMcpRequest(input, deps = {}) {
         }
       });
       res.on("end", () => {
+        if (settled) return;
         if (idleTimer) clearTimeout(idleTimer);
         if (streamRes && streamRes.writable && !streamRes.writableEnded) {
           if (!streamRes.headersSent) {
@@ -259,6 +276,7 @@ export async function forwardMcpRequest(input, deps = {}) {
         });
       });
       res.on("error", (err) => {
+        if (settled) return;
         if (streamRes && streamRes.headersSent && !streamRes.writableEnded) {
           streamRes.destroy(err);
         }

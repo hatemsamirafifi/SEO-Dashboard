@@ -64,7 +64,13 @@ export function validateCustomHeaderName(name) {
   return !FORBIDDEN_HEADER_PREFIXES.some((prefix) => low.startsWith(prefix));
 }
 
+/**
+ * @param {Record<string, unknown> | undefined} headers
+ * @param {string | null | undefined} customApiKeyHeader
+ * @returns {Record<string, string>}
+ */
 export function filterForwardRequestHeaders(headers, customApiKeyHeader) {
+  /** @type {Record<string, string>} */
   const out = {};
   const custom = customApiKeyHeader
     ? String(customApiKeyHeader).trim().toLowerCase()
@@ -84,7 +90,12 @@ export function filterForwardRequestHeaders(headers, customApiKeyHeader) {
   return out;
 }
 
+/**
+ * @param {Record<string, unknown> | undefined} headers
+ * @returns {Record<string, string>}
+ */
 export function filterForwardResponseHeaders(headers) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const [k, v] of Object.entries(headers || {})) {
     const key = String(k).toLowerCase();

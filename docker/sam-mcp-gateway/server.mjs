@@ -19,11 +19,15 @@ function timingSafeEqualToken(a, b) {
 function sendJson(res, status, body) {
   if (res.headersSent || res.writableEnded) return;
   const payload = JSON.stringify(body);
-  res.writeHead(status, {
+  const headers = {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
     "cache-control": "no-store",
-  });
+  };
+  if (body && body.ok === false && typeof body.code === "string") {
+    headers["x-sam-mcp-gateway-error"] = body.code;
+  }
+  res.writeHead(status, headers);
   res.end(payload);
 }
 
