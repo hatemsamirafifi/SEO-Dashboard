@@ -36,7 +36,8 @@ import {
 import {
   evaluateNestedDispatchPolicy,
   getReviewedWordPressDispatchContract,
-  isExternalMcpReadTool,
+  isExternalMcpConnectionReadTool,
+  isOpenSeoWordPressConnection,
 } from "./samExternalMcpReadPolicy";
 import {
   compileAndValidateToolInput,
@@ -55,6 +56,7 @@ export type ExternalMcpEntryPoint =
 export type ExternalMcpInvocationIntent = ExternalMcpServiceConnectionRef & {
   entryPoint: ExternalMcpEntryPoint;
   toolId: string;
+  expectedConfigVersion?: number;
   args: unknown;
   sessionRef?: string;
   signal?: AbortSignal;
@@ -162,7 +164,11 @@ export class SamExternalMcpExecutionService {
       intent.scope,
       intent.connectionId,
     );
-    if (!isUsableConnection(connection))
+    if (
+      !isUsableConnection(connection) ||
+      (intent.expectedConfigVersion !== undefined &&
+        connection.configVersion !== intent.expectedConfigVersion)
+    )
       throw new ExternalMcpClientError("PERMISSION_DENIED");
 
     const timeout = AbortSignal.timeout(connection.maxTimeoutMs);
@@ -190,15 +196,14 @@ export class SamExternalMcpExecutionService {
     hooks.selectTool(selected);
     const grant = grants.find((item) => grantMatches(selected, item));
     const inputSchema: unknown = JSON.parse(selected.inputSchemaJson);
-    const contract = getReviewedWordPressDispatchContract(
-      selected,
-      inputSchema,
-    );
+    const contract = isOpenSeoWordPressConnection(connection)
+      ? undefined
+      : getReviewedWordPressDispatchContract(selected, inputSchema);
     if (
-      (!isExternalMcpReadTool(selected) && !contract) ||
+      (!isExternalMcpConnectionReadTool(selected, connection) && !contract) ||
       !evaluateNestedDispatchPolicy(selected.remoteName, intent.args, contract)
     ) {
-      await this.auditBlocked(intent, selected);
+      await auditExternalMcpBlocked({ repo: this.repo, ref: intent, selected });
       throw new ExternalMcpClientError("PERMISSION_DENIED");
     }
     if (!grant) throw new ExternalMcpClientError("PERMISSION_DENIED");
@@ -291,7 +296,12 @@ export class SamExternalMcpExecutionService {
         await withExternalMcpAbort(this.assertRetryAuthorized(request), signal);
         return call();
       });
-      result = frameResult(selected.outputSchemaJson, raw, headers);
+      result = frameResult(
+        selected.outputSchemaJson,
+        raw,
+        headers,
+        isOpenSeoWordPressConnection(connection),
+      );
     } catch (error) {
       result = {
         ok: false,
@@ -334,13 +344,6 @@ export class SamExternalMcpExecutionService {
     });
   }
 
-  private async auditBlocked(
-    intent: ExternalMcpInvocationIntent,
-    selected: ExternalMcpTool,
-  ) {
-    return auditExternalMcpBlocked({ repo: this.repo, ref: intent, selected });
-  }
-
   async buildAuthorizedToolset(
     input: ExternalMcpToolsetContext,
   ): Promise<AuthorizedExternalMcpToolset> {
@@ -369,7 +372,7 @@ export class SamExternalMcpExecutionService {
               grant &&
               item.catalogVersion === connection.catalogVersion &&
               grantMatches(item, grant) &&
-              isExternalMcpReadTool(item) &&
+              isExternalMcpConnectionReadTool(item, connection) &&
               modelAliasPattern.test(item.modelAlias)
             );
           })

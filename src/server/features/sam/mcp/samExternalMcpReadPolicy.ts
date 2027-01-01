@@ -1,3 +1,5 @@
+import { getWordPressSiteUrlFromEndpoint } from "@/shared/samWordPressEndpoint";
+import { isWordPressReadAbility } from "../wordpress/samWordPressAbilities";
 import type { ExternalMcpTool } from "./SamExternalMcpRepository";
 import { compileAndValidateToolInput } from "./samExternalMcpSchemaValidator";
 
@@ -6,7 +8,7 @@ const wrapperName =
 const mutationName =
   /(?:^|[_.:/-])(?:write|create|update|set|add|edit|save|delete|remove|publish|unpublish|schedule|enable|disable|activate|deactivate|install|uninstall|deploy|admin|destroy|restore|mutate|patch|import|sync|reset|purge|upsert|insert|send|submit|manage|grant|revoke|approve|cancel|execute|invoke|dispatch)(?:$|[_.:/-])/i;
 const readName =
-  /(?:^|[.:/])(?:(?:wordpress|wp)[_-])?(?:get|list|read|search|find|inspect|describe|lookup|count|fetch)(?:$|[_.:/-])/i;
+  /(?:^|[.:/])(?:(?:wordpress|wp|openseo)[_-])?(?:get|list|read|search|find|inspect|describe|lookup|count|fetch)(?:$|[_.:/-])/i;
 const wordPressWrapper = /^(?:mcp-adapter-)?execute[-_]ability$/i;
 const selectorKey =
   /^(?:ability|action|operation|command|method|executor|selector|tool)(?:id|slug|name|s)?$/i;
@@ -39,6 +41,27 @@ export function isExternalMcpReadTool(tool: ExternalMcpTool): boolean {
       : tool.identityDiscriminator === "wp_ability" &&
         tool.abilitySlug !== null &&
         isNamedRead(tool.abilitySlug))
+  );
+}
+
+type ReadConnection = { kind: string; endpointUrl: string };
+
+export function isOpenSeoWordPressConnection(
+  connection: ReadConnection,
+): boolean {
+  return (
+    connection.kind === "wordpress" &&
+    getWordPressSiteUrlFromEndpoint(connection.endpointUrl) !== null
+  );
+}
+
+export function isExternalMcpConnectionReadTool(
+  tool: ExternalMcpTool,
+  connection: ReadConnection,
+): boolean {
+  return (
+    isExternalMcpReadTool(tool) &&
+    (!isOpenSeoWordPressConnection(connection) || isWordPressReadAbility(tool))
   );
 }
 

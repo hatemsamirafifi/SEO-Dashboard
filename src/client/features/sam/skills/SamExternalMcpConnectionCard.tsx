@@ -7,7 +7,7 @@ import {
   RefreshCw,
   Unplug,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   disconnectExternalMcpConnectionFn,
   refreshExternalMcpCatalogFn,
@@ -25,6 +25,8 @@ import {
   SamExternalMcpToolsDrawer,
 } from "./SamExternalMcpConnectionPanels";
 
+import { SamWordPressDetailsDrawer } from "./SamWordPressDetailsDrawer";
+
 export function SamExternalMcpConnectionCard({
   scope,
   connection,
@@ -38,8 +40,9 @@ export function SamExternalMcpConnectionCard({
 }) {
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<
-    "none" | "tools" | "activity" | "rotate"
+    "none" | "tools" | "activity" | "rotate" | "wordpress"
   >("none");
+  const wordPressDrawerId = useId();
   const scopeKey = externalMcpScopeQueryKey(scope);
   const isDisconnected = connection.status === "disconnected";
   const isActive = connection.status === "active";
@@ -113,7 +116,12 @@ export function SamExternalMcpConnectionCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold">{connection.name}</span>
+            <span className="font-semibold" dir="auto">
+              {connection.name}
+            </span>
+            {connection.kind === "wordpress" ? (
+              <span className="badge badge-xs badge-outline">WordPress</span>
+            ) : null}
             <span className="badge badge-xs badge-outline">
               {connection.status}
             </span>
@@ -192,6 +200,23 @@ export function SamExternalMcpConnectionCard({
           >
             Activity
           </button>
+          {connection.kind === "wordpress" ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              aria-expanded={expanded === "wordpress"}
+              aria-controls={
+                expanded === "wordpress" ? wordPressDrawerId : undefined
+              }
+              onClick={() =>
+                setExpanded((prev) =>
+                  prev === "wordpress" ? "none" : "wordpress",
+                )
+              }
+            >
+              WordPress details
+            </button>
+          ) : null}
           {connection.authKind !== "none" && !isDisconnected ? (
             <button
               type="button"
@@ -218,6 +243,15 @@ export function SamExternalMcpConnectionCard({
           ) : null}
         </div>
       </div>
+
+      {expanded === "wordpress" && connection.kind === "wordpress" ? (
+        <SamWordPressDetailsDrawer
+          id={wordPressDrawerId}
+          scope={scope}
+          connection={connection}
+          canRead={egressEnabled && isActive}
+        />
+      ) : null}
 
       {expanded === "rotate" && connection.authKind !== "none" ? (
         <SamExternalMcpRotateDrawer

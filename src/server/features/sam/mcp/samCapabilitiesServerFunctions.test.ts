@@ -17,6 +17,18 @@ import {
 } from "./samExternalMcpTestFixtures";
 import { computeSchemaFingerprint } from "./samExternalMcpSchemaValidator";
 
+import { buildWordPressMcpEndpointUrl } from "@/shared/samWordPressEndpoint";
+import { SamWordPressAdapterService } from "../wordpress/SamWordPressAdapterService";
+import {
+  getWordPressSiteCapabilities,
+  inspectWordPressReadPreview,
+  verifyWordPressSiteIdentity,
+} from "../wordpress/samWordPressCapabilitiesHandler";
+import {
+  createWordPressTestDb,
+  wpRef,
+} from "../wordpress/samWordPressTestFixtures";
+
 const ownerA = { organizationId: "org-a", userId: "owner-a" };
 const memberA = { organizationId: "org-a", userId: "member-a" };
 const ownerB = { organizationId: "org-b", userId: "owner-b" };
@@ -314,5 +326,79 @@ describe("scoped external MCP capabilities handlers (P1-T09)", () => {
         deps,
       ),
     ).toEqual({ ok: true });
+  });
+});
+
+describe("scoped WordPress capabilities", () => {
+  it("checks actor scope, requires grants, and rejects out-of-bounds preview input", async () => {
+    const test = await createWordPressTestDb();
+    try {
+      await test.connect();
+      const invoke = vi.fn();
+      const adapter = new SamWordPressAdapterService({
+        registry: test.repo,
+        snapshots: test.snapshots,
+        execution: { invoke },
+      });
+      const deps = { adapter };
+      const ref = { scope: projectAScope, connectionId: wpRef.connectionId };
+      await expect(
+        getWordPressSiteCapabilities(ownerA, ref, deps),
+      ).resolves.toMatchObject({
+        ok: true,
+        snapshot: null,
+        toolStatuses: expect.arrayContaining([
+          expect.objectContaining({ status: "missing" }),
+        ]),
+      });
+      await expect(
+        getWordPressSiteCapabilities(ownerB, ref, deps),
+      ).resolves.toMatchObject({ ok: false, errorCode: "PERMISSION_DENIED" });
+      await expect(
+        verifyWordPressSiteIdentity(ownerA, ref, deps),
+      ).resolves.toMatchObject({ ok: false, errorCode: "PERMISSION_DENIED" });
+      const preview = {
+        ...ref,
+        preview: { ability: "list_content" as const, args: { per_page: 51 } },
+      };
+      await expect(
+        inspectWordPressReadPreview(ownerA, preview, deps),
+      ).resolves.toMatchObject({ ok: false, errorCode: "INVALID_TOOL_INPUT" });
+      expect(invoke).not.toHaveBeenCalled();
+    } finally {
+      test.client.close();
+    }
+  });
+
+  it("builds both dedicated endpoint styles and rejects ambiguous site URLs", () => {
+    const site = "https://wp.example/blog";
+    expect(buildWordPressMcpEndpointUrl(site + "/", "pretty")).toEqual({
+      ok: true,
+      siteUrl: site,
+      endpointUrl: site + "/wp-json/openseo-mcp/v1/mcp",
+    });
+    expect(buildWordPressMcpEndpointUrl(site, "plain")).toEqual({
+      ok: true,
+      siteUrl: site,
+      endpointUrl: site + "/?rest_route=/openseo-mcp/v1/mcp",
+    });
+    for (const url of [
+      "http://wp.example",
+      "https://user:secret@wp.example",
+      "https://@wp.example",
+      site + "?rest_route=/other",
+      site + "#fragment",
+      site + "%0A",
+      site + "%3Frest_route=/other",
+      site + "%253Frest_route=/other",
+      site + "\n",
+    ]) {
+      expect(buildWordPressMcpEndpointUrl(url, "pretty")).toMatchObject({
+        ok: false,
+      });
+      expect(buildWordPressMcpEndpointUrl(url, "plain")).toMatchObject({
+        ok: false,
+      });
+    }
   });
 });

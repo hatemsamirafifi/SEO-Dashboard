@@ -10,6 +10,8 @@ import {
   saveScopedExternalMcpConnectionSchema,
   setExternalMcpConnectionEnabledSchema,
   setExternalMcpToolGrantSchema,
+  wordPressConnectionRefSchema,
+  wordPressReadInspectInputSchema,
 } from "@/shared/samExternalMcp";
 import {
   disconnectScopedExternalMcpConnection,
@@ -27,6 +29,12 @@ import {
   setScopedExternalMcpToolGrant,
   testScopedExternalMcpConnection,
 } from "@/server/features/sam/mcp/samExternalMcpCapabilitiesHandler";
+
+import {
+  getWordPressSiteCapabilities,
+  inspectWordPressReadPreview,
+  verifyWordPressSiteIdentity,
+} from "@/server/features/sam/wordpress/samWordPressCapabilitiesHandler";
 
 export const getExternalMcpStatusAndConnectionsFn = createServerFn({
   method: "POST",
@@ -135,4 +143,25 @@ export const discardExternalMcpLegacyQuarantineFn = createServerFn({
   .validator(discardExternalMcpLegacyQuarantineSchema)
   .handler(async ({ data, context }) =>
     discardScopedExternalMcpLegacyQuarantine(context, data),
+  );
+
+export const getWordPressSiteCapabilitiesFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    getWordPressSiteCapabilities(context, data),
+  );
+
+export const verifyWordPressSiteIdentityFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    verifyWordPressSiteIdentity(context, data),
+  );
+
+export const inspectWordPressReadPreviewFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressReadInspectInputSchema)
+  .handler(async ({ data, context }) =>
+    inspectWordPressReadPreview(context, data),
   );

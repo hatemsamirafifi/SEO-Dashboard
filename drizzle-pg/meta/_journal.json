@@ -448,6 +448,13 @@
       "when": 1798761600000,
       "tag": "0062_sam_external_mcp",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798848000000,
+      "tag": "0063_sam_wordpress_read",
+      "breakpoints": true
     }
   ]
 }

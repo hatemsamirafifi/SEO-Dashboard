@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  wpListContentInputSchema,
+  wpGetContentInputSchema,
+  wpGetSeoMetadataInputSchema,
+  wpInspectInternalLinksInputSchema,
+  wpInspectBuilderInputSchema,
+} from "./samWordPressInputs";
 
 export const externalMcpTransportSchema = z.enum(["streamable_http", "sse"]);
 export type ExternalMcpTransport = z.infer<typeof externalMcpTransportSchema>;
@@ -291,3 +298,100 @@ export function externalMcpScopeQueryKey(scope: ExternalMcpScopeInput) {
     scope.kind === "project" ? scope.projectId : "standalone",
   ] as const;
 }
+
+export { wordPressPermalinkModeSchema } from "./samWordPressEndpoint";
+
+export const wordPressConnectionRefSchema =
+  externalMcpScopedConnectionRefSchema;
+export type WordPressConnectionRef = z.infer<
+  typeof wordPressConnectionRefSchema
+>;
+
+export const wordPressPluginKindSchema = z.enum(["seo", "builder", "mcp"]);
+export const wordPressPluginSupportSchema = z.enum([
+  "supported",
+  "supported_read",
+  "detection_only",
+  "ownership_detection_only",
+  "inactive",
+]);
+const pluginSnapshot = z.object({
+  pluginSlug: z.string(),
+  pluginKind: wordPressPluginKindSchema,
+  displayName: z.string(),
+  version: z.string().nullable(),
+  active: z.boolean(),
+  supportStatus: wordPressPluginSupportSchema,
+  updatedAt: z.string(),
+});
+export const wordPressSiteSnapshotPublicSchema = z.object({
+  site: z.object({
+    siteUrl: z.string(),
+    homeUrl: z.string(),
+    blogId: z.number().int(),
+    isMultisite: z.boolean(),
+    isSubdirectoryInstall: z.boolean(),
+    siteName: z.string(),
+    wpVersion: z.string(),
+    phpVersion: z.string(),
+    mcpAdapterVersion: z.string().nullable(),
+    companionVersion: z.string(),
+    contractVersion: z.string(),
+    locale: z.string(),
+    timezone: z.string(),
+    activeThemeName: z.string().nullable(),
+    activeThemeStylesheet: z.string().nullable(),
+    activeThemeVersion: z.string().nullable(),
+    readPublicGranted: z.boolean(),
+    readPrivateGranted: z.boolean(),
+    siteIdentityHash: z.string(),
+    lastVerifiedAt: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  detectedPlugins: z.array(pluginSnapshot),
+  contentTypes: z.array(
+    z.object({
+      postType: z.string(),
+      label: z.string(),
+      public: z.boolean(),
+      readable: z.boolean(),
+      updatedAt: z.string(),
+    }),
+  ),
+  seoPluginsSummary: z.array(pluginSnapshot),
+  elementorDetected: z.boolean(),
+  unsupportedCapabilities: z.array(z.string()),
+});
+export type WordPressSiteSnapshotPublic = z.infer<
+  typeof wordPressSiteSnapshotPublicSchema
+>;
+
+export const wordPressReadInspectInputSchema =
+  wordPressConnectionRefSchema.extend({
+    preview: z.discriminatedUnion("ability", [
+      z.strictObject({
+        ability: z.literal("list_content"),
+        args: wpListContentInputSchema,
+      }),
+      z.strictObject({
+        ability: z.literal("get_content"),
+        args: wpGetContentInputSchema,
+      }),
+      z.strictObject({
+        ability: z.literal("get_seo_metadata"),
+        args: wpGetSeoMetadataInputSchema,
+      }),
+      z.strictObject({
+        ability: z.literal("inspect_internal_links"),
+        args: wpInspectInternalLinksInputSchema,
+      }),
+      z.strictObject({
+        ability: z.literal("inspect_builder"),
+        args: wpInspectBuilderInputSchema,
+      }),
+    ]),
+  });
+export type WordPressReadInspectInput = z.infer<
+  typeof wordPressReadInspectInputSchema
+>;

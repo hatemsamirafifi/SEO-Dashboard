@@ -11,6 +11,12 @@ import {
   type ExternalMcpCostClass,
   type ExternalMcpScopeInput,
 } from "@/shared/samExternalMcp";
+import {
+  buildWordPressMcpEndpointUrl,
+  getWordPressSiteUrlFromEndpoint,
+  wordPressPermalinkModeSchema,
+  type WordPressPermalinkMode,
+} from "@/shared/samWordPressEndpoint";
 import { SamExternalMcpConnectionCard } from "./SamExternalMcpConnectionCard";
 import {
   buildCredentialPayload,
@@ -25,6 +31,10 @@ export function SamExternalMcpPanel({
   scope: ExternalMcpScopeInput;
 }) {
   const queryClient = useQueryClient();
+  const [kind, setKind] = useState<"generic_mcp" | "wordpress">("generic_mcp");
+  const [siteUrl, setSiteUrl] = useState("");
+  const [permalinkMode, setPermalinkMode] =
+    useState<WordPressPermalinkMode>("pretty");
   const [name, setName] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
   const [costClass, setCostClass] = useState<ExternalMcpCostClass>("unknown");
@@ -34,6 +44,18 @@ export function SamExternalMcpPanel({
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const scopeKey = externalMcpScopeQueryKey(scope);
+
+  const siteEndpoint = siteUrl
+    ? buildWordPressMcpEndpointUrl(siteUrl, permalinkMode)
+    : null;
+  const validEndpoint =
+    kind === "generic_mcp" ||
+    getWordPressSiteUrlFromEndpoint(endpointUrl.trim()) !== null;
+
+  function updateWordPressEndpoint(url: string, mode: WordPressPermalinkMode) {
+    const built = buildWordPressMcpEndpointUrl(url, mode);
+    setEndpointUrl(built.ok ? built.endpointUrl : "");
+  }
 
   const statusQuery = useQuery({
     queryKey: scopeKey,
@@ -46,7 +68,7 @@ export function SamExternalMcpPanel({
         data: {
           scope,
           config: {
-            kind: "generic_mcp",
+            kind,
             name: name.trim(),
             endpointUrl: endpointUrl.trim(),
             transport: "streamable_http",
@@ -65,7 +87,12 @@ export function SamExternalMcpPanel({
       if (res.ok) {
         setName("");
         setEndpointUrl("");
-        setCredentialDraft(emptyCredentialDraft("none"));
+        setSiteUrl("");
+        setCredentialDraft(
+          emptyCredentialDraft(
+            kind === "wordpress" ? "basic_app_password" : "none",
+          ),
+        );
         setStatusMessage(
           `Saved "${res.connection.name}". Connections start disabled until tested and tools are reviewed.`,
         );
@@ -94,7 +121,7 @@ export function SamExternalMcpPanel({
         </div>
         <span className="badge badge-xs badge-outline gap-1">
           <ShieldCheck className="size-3" />
-          Phase 1 read-only
+          Read-only
         </span>
       </div>
 
@@ -120,7 +147,34 @@ export function SamExternalMcpPanel({
         blocked until explicitly granted read-only access.
       </p>
 
+      {kind === "wordpress" ? <WordPressSetupChecklist /> : null}
+
       <div className="grid gap-2 md:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-medium">Connection type</span>
+          <select
+            className="select select-sm select-bordered"
+            value={kind}
+            onChange={(event) => {
+              const next =
+                event.target.value === "wordpress"
+                  ? "wordpress"
+                  : "generic_mcp";
+              setKind(next);
+              setCredentialDraft(
+                emptyCredentialDraft(
+                  next === "wordpress" ? "basic_app_password" : "none",
+                ),
+              );
+              if (next === "wordpress")
+                updateWordPressEndpoint(siteUrl, permalinkMode);
+              else setEndpointUrl("");
+            }}
+          >
+            <option value="generic_mcp">Generic MCP</option>
+            <option value="wordpress">WordPress (Companion Plugin)</option>
+          </select>
+        </label>
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-medium">Connection name</span>
           <input
@@ -130,15 +184,66 @@ export function SamExternalMcpPanel({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        {kind === "wordpress" ? (
+          <>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="font-medium">WordPress site URL</span>
+              <input
+                className="input input-sm input-bordered"
+                dir="ltr"
+                placeholder="https://example.com/blog"
+                value={siteUrl}
+                aria-invalid={siteEndpoint?.ok === false}
+                onChange={(event) => {
+                  setSiteUrl(event.target.value);
+                  updateWordPressEndpoint(event.target.value, permalinkMode);
+                }}
+              />
+              {siteEndpoint?.ok === false ? (
+                <span role="alert" className="text-error">
+                  {siteEndpoint.error}
+                </span>
+              ) : null}
+            </label>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="font-medium">Permalink mode</span>
+              <select
+                className="select select-sm select-bordered"
+                dir="ltr"
+                value={permalinkMode}
+                onChange={(event) => {
+                  const mode = wordPressPermalinkModeSchema.parse(
+                    event.target.value,
+                  );
+                  setPermalinkMode(mode);
+                  updateWordPressEndpoint(siteUrl, mode);
+                }}
+              >
+                <option value="pretty">
+                  Pretty /wp-json/openseo-mcp/v1/mcp
+                </option>
+                <option value="plain">
+                  Plain /?rest_route=/openseo-mcp/v1/mcp
+                </option>
+              </select>
+            </label>
+          </>
+        ) : null}
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-medium">HTTPS MCP endpoint</span>
           <input
             className="input input-sm input-bordered"
             dir="ltr"
             placeholder="https://mcp.example.com/mcp"
+            aria-invalid={Boolean(endpointUrl) && !validEndpoint}
             value={endpointUrl}
             onChange={(e) => setEndpointUrl(e.target.value)}
           />
+          {endpointUrl && !validEndpoint ? (
+            <span role="alert" className="text-error">
+              Use a dedicated HTTPS OpenSEO WordPress MCP endpoint.
+            </span>
+          ) : null}
         </label>
         <SamExternalMcpCredentialFields
           idPrefix={`create-${scope.kind}`}
@@ -184,7 +289,12 @@ export function SamExternalMcpPanel({
       <button
         type="button"
         className="btn btn-primary btn-xs gap-1"
-        disabled={!name.trim() || !endpointUrl.trim() || saveMutation.isPending}
+        disabled={
+          !name.trim() ||
+          !endpointUrl.trim() ||
+          !validEndpoint ||
+          saveMutation.isPending
+        }
         onClick={() => saveMutation.mutate()}
       >
         <Plus className="size-3" />
@@ -228,5 +338,31 @@ export function SamExternalMcpPanel({
         />
       ) : null}
     </section>
+  );
+}
+
+function WordPressSetupChecklist() {
+  return (
+    <details className="rounded border border-base-300 p-2 text-xs">
+      <summary className="cursor-pointer font-medium">
+        WordPress setup checklist
+      </summary>
+      <ol className="mt-2 list-decimal space-y-1 ps-5">
+        <li>
+          Install OpenSEO WordPress Companion and the official MCP Adapter 0.7.4
+          or newer.
+        </li>
+        <li>
+          Create a dedicated user with the <code>openseo_seo_reader</code> role
+          and zero editorial write permissions.
+        </li>
+        <li>Generate an Application Password for that user.</li>
+        <li>
+          Enter the username and Application Password below. Test and enable the
+          connection, then refresh its catalog and grant the site identity
+          ability in Tools before verifying.
+        </li>
+      </ol>
+    </details>
   );
 }

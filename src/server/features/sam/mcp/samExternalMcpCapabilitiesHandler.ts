@@ -5,7 +5,7 @@ import type {
   ExternalMcpScopeInput,
 } from "@/shared/samExternalMcp";
 import { ExternalMcpClientError } from "./samExternalMcpClient";
-import { isExternalMcpReadTool } from "./samExternalMcpReadPolicy";
+import { isExternalMcpConnectionReadTool } from "./samExternalMcpReadPolicy";
 import {
   createExternalMcpHandlerDeps,
   toExternalMcpActionError,
@@ -183,7 +183,7 @@ export async function listScopedExternalMcpTools(
           tool.sideEffectHint === "read" || tool.sideEffectHint === "write"
             ? tool.sideEffectHint
             : "unknown",
-        isReadEligible: isExternalMcpReadTool(tool),
+        isReadEligible: isExternalMcpConnectionReadTool(tool, connection),
         schemaFingerprint: tool.schemaFingerprint,
         catalogVersion: tool.catalogVersion,
         grantEffect:
@@ -222,13 +222,22 @@ export async function setScopedExternalMcpToolGrant(
   try {
     await repo.assertAuthorizedScope(scope, actor.userId);
     const ref = { scope, connectionId: input.connectionId };
-    const tool = (await repo.listCatalog(ref)).find(
-      (item) => item.id === input.toolId,
-    );
-    if (!tool || tool.schemaFingerprint !== input.schemaFingerprint) {
+    const [connection, catalog] = await Promise.all([
+      repo.getConnectionForScope(scope, input.connectionId),
+      repo.listCatalog(ref),
+    ]);
+    const tool = catalog.find((item) => item.id === input.toolId);
+    if (
+      !connection ||
+      !tool ||
+      tool.schemaFingerprint !== input.schemaFingerprint
+    ) {
       throw new ExternalMcpClientError("PERMISSION_DENIED");
     }
-    if (input.effect === "allow_read" && !isExternalMcpReadTool(tool)) {
+    if (
+      input.effect === "allow_read" &&
+      !isExternalMcpConnectionReadTool(tool, connection)
+    ) {
       throw new ExternalMcpClientError("PERMISSION_DENIED");
     }
     const row = await repo.setToolGrant({

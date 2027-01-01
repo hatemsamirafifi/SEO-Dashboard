@@ -327,7 +327,8 @@ export function redactExternalMcpSecrets(
         const normalized = key.replaceAll(/[^a-z\d]/gi, "");
         return [
           redact(key),
-          secretField.test(normalized) ||
+          (secretField.test(normalized) &&
+            !(normalized === "haspassword" && typeof entry === "boolean")) ||
           (options?.redactPersonalData && personalField.test(normalized))
             ? mask
             : redact(entry),
