@@ -25,8 +25,26 @@ const BLOCKED_HOST_SUFFIXES = [
   ".internal",
   ".home.arpa",
 ];
+/**
+ * @typedef {Array<string | { address?: string; family?: number }>} DnsLookupRecords
+ * @typedef {(hostname: string, options: { all: true; verbatim: true }) => Promise<DnsLookupRecords>} DnsLookupFn
+ * @typedef {{
+ *   expectedOrigin?: string | null;
+ *   allowInsecureHttpForTests?: boolean;
+ *   testPinnedLoopbackAddresses?: Iterable<string>;
+ *   lookup?: DnsLookupFn;
+ * }} ResolveTargetOptions
+ * @typedef {{ ok: false; code: "INVALID_ENDPOINT" | "EGRESS_BLOCKED"; reason: string }} TargetValidationError
+ * @typedef {{ ok: true; url: URL } | TargetValidationError} UrlValidationResult
+ * @typedef {{ ok: true; url: URL; pinnedAddress: string; pinnedFamily: 4 | 6 } | TargetValidationError} ResolvedTargetResult
+ */
+
+/**
+ * @param {unknown} hostname
+ * @returns {string}
+ */
 export function normalizeHostname(hostname) {
-  let host = String(hostname ?? "")
+  let host = (typeof hostname === "string" ? hostname : "")
     .trim()
     .toLowerCase();
   if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
@@ -34,9 +52,14 @@ export function normalizeHostname(hostname) {
   while (host.endsWith(".")) host = host.slice(0, -1);
   return host;
 }
+/**
+ * @param {unknown} address
+ * @returns {number[] | null}
+ */
 export function parseIpv4(address) {
-  const parts = String(address ?? "").split(".");
+  const parts = (typeof address === "string" ? address : "").split(".");
   if (parts.length !== 4) return null;
+  /** @type {number[]} */
   const octets = [];
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null;
@@ -46,6 +69,10 @@ export function parseIpv4(address) {
   }
   return octets;
 }
+/**
+ * @param {number[]} octets
+ * @returns {boolean}
+ */
 export function isBlockedIpv4Octets(octets) {
   if (!Array.isArray(octets) || octets.length !== 4) return true;
   const [a, b, c] = octets;
@@ -64,9 +91,14 @@ export function isBlockedIpv4Octets(octets) {
     a >= 224
   );
 }
+/**
+ * @param {unknown} address
+ * @returns {number[] | null}
+ */
 export function parseIpv6Groups(address) {
   let input = normalizeHostname(address);
   if (!input.includes(":")) return null;
+  /** @type {[number, number] | null} */
   let embeddedIpv4 = null;
   const lastColon = input.lastIndexOf(":");
   const tail = input.slice(lastColon + 1);
@@ -78,6 +110,7 @@ export function parseIpv6Groups(address) {
   }
   const halves = input.split("::");
   if (halves.length > 2) return null;
+  /** @type {number[]} */
   let groups;
   if (halves.length === 2) {
     const left = halves[0] ? halves[0].split(":") : [];
@@ -106,6 +139,10 @@ export function parseIpv6Groups(address) {
   }
   return groups;
 }
+/**
+ * @param {number[]} groups
+ * @returns {boolean}
+ */
 export function isBlockedIpv6Groups(groups) {
   if (!Array.isArray(groups) || groups.length !== 8) return true;
   const [first, second, third] = groups;
@@ -140,6 +177,10 @@ export function isBlockedIpv6Groups(groups) {
     (first & 0xff00) === 0xff00
   );
 }
+/**
+ * @param {unknown} address
+ * @returns {boolean}
+ */
 export function isBlockedAddress(address) {
   const host = normalizeHostname(address);
   if (!host) return true;
@@ -149,6 +190,10 @@ export function isBlockedAddress(address) {
   if (ipv6) return isBlockedIpv6Groups(ipv6);
   return true;
 }
+/**
+ * @param {unknown} hostname
+ * @returns {boolean}
+ */
 export function isBlockedHostname(hostname) {
   const host = normalizeHostname(hostname);
   if (!host) return true;
@@ -164,6 +209,12 @@ export function isBlockedHostname(hostname) {
   if (!isIp && !host.includes(".")) return true;
   return false;
 }
+/**
+ * @param {unknown} targetUrl
+ * @param {string | null | undefined} expectedOrigin
+ * @param {ResolveTargetOptions} [options]
+ * @returns {Promise<UrlValidationResult>}
+ */
 export async function validateTargetUrl(
   targetUrl,
   expectedOrigin,
@@ -222,21 +273,43 @@ export async function validateTargetUrl(
   }
   return { ok: true, url };
 }
+/**
+ * @param {unknown} records
+ * @returns {string[]}
+ */
 function toAddressList(records) {
   if (Array.isArray(records)) {
-    return records
-      .map((r) => (typeof r === "string" ? r : r?.address))
-      .filter((a) => typeof a === "string" && a.length > 0);
+    /** @type {string[]} */
+    const out = [];
+    for (const item of /** @type {unknown[]} */ (records)) {
+      if (typeof item === "string" && item.length > 0) out.push(item);
+      else if (
+        item &&
+        typeof item === "object" &&
+        "address" in item &&
+        typeof item.address === "string" &&
+        item.address.length > 0
+      ) {
+        out.push(item.address);
+      }
+    }
+    return out;
   }
   if (
     records &&
     typeof records === "object" &&
+    "address" in records &&
     typeof records.address === "string"
   ) {
     return [records.address];
   }
   return [];
 }
+/**
+ * @param {unknown} targetUrl
+ * @param {ResolveTargetOptions} [options]
+ * @returns {Promise<ResolvedTargetResult>}
+ */
 export async function resolveAndValidateTarget(targetUrl, options = {}) {
   const structural = await validateTargetUrl(
     targetUrl,
@@ -265,7 +338,14 @@ export async function resolveAndValidateTarget(targetUrl, options = {}) {
       pinnedFamily: host.includes(":") ? 6 : 4,
     };
   }
-  const lookup = options.lookup ?? (await import("node:dns")).promises.lookup;
+  /** @type {DnsLookupFn} */
+  const lookup =
+    options.lookup ??
+    ((targetHost, lookupOpts) =>
+      import("node:dns").then((dns) =>
+        dns.promises.lookup(targetHost, lookupOpts),
+      ));
+  /** @type {unknown} */
   let records;
   try {
     records = await lookup(host, { all: true, verbatim: true });

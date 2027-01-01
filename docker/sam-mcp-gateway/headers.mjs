@@ -56,8 +56,12 @@ const ALLOWED_FORWARD_RESPONSE_HEADERS = new Set([
   "cache-control",
 ]);
 
+/**
+ * @param {unknown} name
+ * @returns {boolean}
+ */
 export function validateCustomHeaderName(name) {
-  const n = String(name ?? "").trim();
+  const n = typeof name === "string" ? name.trim() : "";
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/i.test(n)) return false;
   const low = n.toLowerCase();
   if (FORBIDDEN_HEADER_NAMES.has(low)) return false;
@@ -106,10 +110,15 @@ export function filterForwardResponseHeaders(headers) {
   return out;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {unknown}
+ */
 export function redactForLog(value) {
   if (value == null || typeof value === "string") return value;
   if (Array.isArray(value)) return value.map(redactForLog);
   if (typeof value === "object") {
+    /** @type {Record<string, unknown>} */
     const out = {};
     for (const [k, v] of Object.entries(value)) {
       out[k] = /token|secret|key|authorization|password|cookie/i.test(k)
@@ -121,6 +130,25 @@ export function redactForLog(value) {
   return value;
 }
 
+/**
+ * @typedef {{
+ *   event?: string;
+ *   method?: string;
+ *   origin?: string;
+ *   status?: number;
+ *   code?: string;
+ *   durationMs?: number;
+ *   bytes?: number | null;
+ *   caller?: string;
+ * }} GatewayLogEvent
+ * @typedef {{ log?: (line: string) => void; info?: (line: string) => void }} GatewayLogger
+ */
+
+/**
+ * @param {GatewayLogEvent | null | undefined} event
+ * @param {GatewayLogger | undefined} logger
+ * @returns {GatewayLogEvent & { ts: string }}
+ */
 export function logGatewayEvent(event, logger) {
   const safe = {
     ts: new Date().toISOString(),

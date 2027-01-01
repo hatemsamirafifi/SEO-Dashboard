@@ -8,17 +8,62 @@ import {
 } from "./policy.mjs";
 import { forwardMcpRequest } from "./forwarder.mjs";
 
+/** @typedef {import("node:http").IncomingMessage} IncomingMessage */
+/** @typedef {import("node:http").ServerResponse} ServerResponse */
+/** @typedef {import("./headers.mjs").GatewayLogger} GatewayLogger */
+/** @typedef {import("./policy.mjs").DnsLookupFn} DnsLookupFn */
+/** @typedef {import("./forwarder.mjs").CaInput} CaInput */
+/** @typedef {{
+ *   token?: string;
+ *   allowedCallers?: string[];
+ *   allowInsecureHttpForTests?: boolean;
+ *   maxRequestBytes?: number;
+ *   maxEnvelopeBytes?: number;
+ *   maxResponseBytes?: number;
+ *   maxConcurrency?: number;
+ *   maxConcurrencyPerOrigin?: number;
+ *   connectTimeoutMs?: number;
+ *   idleTimeoutMs?: number;
+ *   lookup?: DnsLookupFn;
+ *   testPinnedLoopbackAddresses?: Iterable<string>;
+ *   testCa?: CaInput;
+ *   logger?: GatewayLogger;
+ * }} GatewayServerOptions
+ */
+/** @typedef {{
+ *   targetUrl: string;
+ *   expectedOrigin?: string | null;
+ *   method?: string;
+ *   headers?: Record<string, unknown>;
+ *   customApiKeyHeader?: string | null;
+ *   bodyBase64?: string | null;
+ *   timeoutMs?: number | null;
+ *   maxResponseBytes?: number | null;
+ * }} ForwardPayload
+ */
+
 const DEFAULT_CALLERS = ["openseo-app"];
 
+/**
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
 function timingSafeEqualToken(a, b) {
   const ab = crypto.createHash("sha256").update(String(a)).digest();
   const bb = crypto.createHash("sha256").update(String(b)).digest();
   return crypto.timingSafeEqual(ab, bb);
 }
 
+/**
+ * @param {ServerResponse} res
+ * @param {number} status
+ * @param {{ ok?: boolean; code?: string; [key: string]: unknown }} body
+ */
 function sendJson(res, status, body) {
   if (res.headersSent || res.writableEnded) return;
   const payload = JSON.stringify(body);
+  /** @type {Record<string, string | number>} */
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
@@ -31,18 +76,25 @@ function sendJson(res, status, body) {
   res.end(payload);
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @param {number} limit
+ * @returns {Promise<unknown>}
+ */
 function readJsonBody(req, limit) {
   return new Promise((resolve, reject) => {
     let total = 0;
+    /** @type {Buffer[]} */
     const chunks = [];
-    req.on("data", (c) => {
-      total += c.length;
+    req.on("data", (/** @type {Buffer | string} */ c) => {
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      total += buf.length;
       if (total > limit) {
         reject(new Error("REQUEST_TOO_LARGE"));
         req.destroy();
         return;
       }
-      chunks.push(c);
+      chunks.push(buf);
     });
     req.on("end", () => {
       try {
@@ -55,32 +107,49 @@ function readJsonBody(req, limit) {
   });
 }
 
-function validateForwardPayload(body) {
-  if (body === null || typeof body !== "object" || Array.isArray(body)) {
-    return "Body must be a JSON object.";
+/**
+ * @param {unknown} raw
+ * @returns {raw is Record<string, unknown>}
+ */
+function isRecord(raw) {
+  return raw !== null && typeof raw === "object" && !Array.isArray(raw);
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {{ ok: true; payload: ForwardPayload } | { ok: false; error: string }}
+ */
+function validateForwardPayload(raw) {
+  if (!isRecord(raw)) {
+    return { ok: false, error: "Body must be a JSON object." };
   }
-  if (typeof body.targetUrl !== "string") return "targetUrl must be a string.";
-  if (
-    body.headers !== undefined &&
-    (body.headers === null ||
-      typeof body.headers !== "object" ||
-      Array.isArray(body.headers))
-  ) {
-    return "headers must be an object.";
+  /** @type {Record<string, unknown>} */
+  const body = raw;
+  if (typeof body.targetUrl !== "string") {
+    return { ok: false, error: "targetUrl must be a string." };
+  }
+  const headers =
+    body.headers === undefined
+      ? undefined
+      : isRecord(body.headers)
+        ? body.headers
+        : null;
+  if (headers === null) {
+    return { ok: false, error: "headers must be an object." };
   }
   if (
     body.customApiKeyHeader !== undefined &&
     body.customApiKeyHeader !== null &&
     !validateCustomHeaderName(body.customApiKeyHeader)
   ) {
-    return "Invalid custom API key header.";
+    return { ok: false, error: "Invalid custom API key header." };
   }
   if (
     body.bodyBase64 !== undefined &&
     body.bodyBase64 !== null &&
     typeof body.bodyBase64 !== "string"
   ) {
-    return "bodyBase64 must be a string.";
+    return { ok: false, error: "bodyBase64 must be a string." };
   }
   if (
     body.timeoutMs !== undefined &&
@@ -89,7 +158,7 @@ function validateForwardPayload(body) {
       !Number.isFinite(body.timeoutMs) ||
       body.timeoutMs < 0)
   ) {
-    return "timeoutMs invalid.";
+    return { ok: false, error: "timeoutMs invalid." };
   }
   if (
     body.maxResponseBytes !== undefined &&
@@ -98,11 +167,35 @@ function validateForwardPayload(body) {
       !Number.isFinite(body.maxResponseBytes) ||
       body.maxResponseBytes < 0)
   ) {
-    return "maxResponseBytes invalid.";
+    return { ok: false, error: "maxResponseBytes invalid." };
   }
-  return null;
+  return {
+    ok: true,
+    payload: /** @type {ForwardPayload} */ ({
+      targetUrl: body.targetUrl,
+      expectedOrigin:
+        typeof body.expectedOrigin === "string" ? body.expectedOrigin : null,
+      method: typeof body.method === "string" ? body.method : undefined,
+      headers,
+      customApiKeyHeader:
+        typeof body.customApiKeyHeader === "string"
+          ? body.customApiKeyHeader
+          : null,
+      bodyBase64: typeof body.bodyBase64 === "string" ? body.bodyBase64 : null,
+      timeoutMs:
+        typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
+      maxResponseBytes:
+        typeof body.maxResponseBytes === "number"
+          ? body.maxResponseBytes
+          : undefined,
+    }),
+  };
 }
 
+/**
+ * @param {GatewayServerOptions} [options]
+ * @returns {import("node:http").Server}
+ */
 export function createGatewayServer(options = {}) {
   const token = options.token ?? "";
   const allowedCallers = new Set(
@@ -188,16 +281,17 @@ export function createGatewayServer(options = {}) {
       res.once("close", onClose);
 
       readJsonBody(req, maxEnvelopeBytes)
-        .then(async (body) => {
-          const validationError = validateForwardPayload(body);
-          if (validationError) {
+        .then(async (rawBody) => {
+          const validated = validateForwardPayload(rawBody);
+          if (!validated.ok) {
             sendJson(res, 400, {
               ok: false,
               code: "INVALID_ENDPOINT",
-              message: validationError,
+              message: validated.error,
             });
             return;
           }
+          const body = validated.payload;
 
           const resolved = await resolveAndValidateTarget(body.targetUrl, {
             expectedOrigin: body.expectedOrigin ?? null,
@@ -264,8 +358,12 @@ export function createGatewayServer(options = {}) {
             });
           }
         })
-        .catch((err) => {
-          const tooLarge = String(err?.message ?? "") === "REQUEST_TOO_LARGE";
+        .catch((/** @type {unknown} */ err) => {
+          const msg =
+            err && typeof err === "object" && "message" in err
+              ? String(err.message)
+              : "";
+          const tooLarge = msg === "REQUEST_TOO_LARGE";
           sendJson(res, tooLarge ? 413 : 400, {
             ok: false,
             code: tooLarge ? "REQUEST_TOO_LARGE" : "INVALID_ENDPOINT",

@@ -6,6 +6,50 @@ import {
   filterForwardResponseHeaders,
 } from "./policy.mjs";
 
+/** @typedef {import("node:http").ServerResponse} ServerResponse */
+/** @typedef {import("node:https").RequestOptions} HttpsRequestOptions */
+/** @typedef {string | Buffer | Array<string | Buffer> | undefined} CaInput */
+/** @typedef {{
+ *   url: URL;
+ *   method?: string;
+ *   headers?: Record<string, unknown>;
+ *   customApiKeyHeader?: string | null;
+ *   bodyBase64?: string | null;
+ *   body?: string | null;
+ *   timeoutMs?: number;
+ *   maxResponseBytes?: number;
+ *   pinnedAddress: string;
+ *   pinnedFamily: 4 | 6;
+ *   allowInsecureHttpForTests?: boolean;
+ *   testPinnedLoopbackAddresses?: Iterable<string>;
+ *   testCa?: CaInput;
+ *   clientAbortSignal?: AbortSignal;
+ *   res?: ServerResponse;
+ * }} ForwardRequestInput
+ */
+/** @typedef {{
+ *   maxRequestBytes?: number;
+ *   maxResponseBytes?: number;
+ *   maxConcurrency?: number;
+ *   maxConcurrencyPerOrigin?: number;
+ *   connectTimeoutMs?: number;
+ *   idleTimeoutMs?: number;
+ *   totalTimeoutMs?: number;
+ *   testCa?: CaInput;
+ * }} ForwardDeps
+ */
+/** @typedef {{
+ *   status: number;
+ *   code: string;
+ *   message?: string;
+ *   headers?: Record<string, string>;
+ *   body?: string | null;
+ *   bytes?: number;
+ *   streamed?: boolean;
+ *   streamedTooLarge?: boolean;
+ * }} ForwardResult
+ */
+
 const DEFAULTS = {
   maxRequestBytes: 262144,
   maxResponseBytes: 1048576,
@@ -17,16 +61,31 @@ const DEFAULTS = {
 };
 
 let globalInFlight = 0;
+/** @type {Map<string, number>} */
 const perOrigin = new Map();
 
+/**
+ * @param {unknown} n
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {number}
+ */
 function clamp(n, lo, hi) {
   if (typeof n !== "number" || !Number.isFinite(n)) return lo;
   return Math.min(hi, Math.max(lo, Math.floor(n)));
 }
 
+/**
+ * @param {unknown} err
+ * @returns {boolean}
+ */
 function isTlsError(err) {
-  const code = String(err?.code ?? "");
-  const msg = String(err?.message ?? "");
+  const errObj =
+    err && typeof err === "object"
+      ? /** @type {{ code?: unknown; message?: unknown }} */ (err)
+      : null;
+  const code = typeof errObj?.code === "string" ? errObj.code : "";
+  const msg = typeof errObj?.message === "string" ? errObj.message : "";
   return (
     /^(?:ERR_(?:TLS|SSL|OSSL)_|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT$|SELF_SIGNED_CERT_IN_CHAIN$|UNABLE_TO_VERIFY_LEAF_SIGNATURE$|UNABLE_TO_GET_ISSUER_CERT)/.test(
       code,
@@ -34,6 +93,11 @@ function isTlsError(err) {
   );
 }
 
+/**
+ * @param {string} addr
+ * @param {ForwardRequestInput} input
+ * @returns {boolean}
+ */
 function isLoopbackAllowed(addr, input) {
   if (input.allowInsecureHttpForTests !== true) return false;
   const allowSet =
@@ -43,6 +107,11 @@ function isLoopbackAllowed(addr, input) {
   return allowSet.has(addr);
 }
 
+/**
+ * @param {ForwardRequestInput} input
+ * @param {ForwardDeps} [deps]
+ * @returns {Promise<ForwardResult>}
+ */
 export async function forwardMcpRequest(input, deps = {}) {
   const opts = { ...DEFAULTS, ...deps };
   const maxResponseBytes = clamp(
@@ -100,6 +169,7 @@ export async function forwardMcpRequest(input, deps = {}) {
     else perOrigin.set(origin, c - 1);
   };
 
+  /** @type {Buffer | null} */
   let bodyBuffer = null;
   if (input.bodyBase64) {
     bodyBuffer = Buffer.from(input.bodyBase64, "base64");
@@ -121,17 +191,23 @@ export async function forwardMcpRequest(input, deps = {}) {
   );
   const isHttps = url.protocol === "https:";
   const transport = isHttps ? https : http;
+  /** @type {Record<string, string>} */
   const reqHeaders = { ...filteredHeaders, host: url.host };
   if (bodyBuffer) reqHeaders["content-length"] = String(bodyBuffer.length);
 
   let settled = false;
   let totalBytes = 0;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let idleTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let totalTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let connectTimer = null;
+  /** @type {(() => void) | null} */
   let abortListener = null;
 
   return new Promise((resolve) => {
+    /** @param {ForwardResult} result */
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -145,6 +221,7 @@ export async function forwardMcpRequest(input, deps = {}) {
       resolve(result);
     };
 
+    /** @type {HttpsRequestOptions} */
     const reqOpts = {
       hostname: url.hostname,
       port: url.port ? Number(url.port) : isHttps ? 443 : 80,
@@ -156,9 +233,10 @@ export async function forwardMcpRequest(input, deps = {}) {
       servername: isHttps ? url.hostname : undefined,
       lookup: (_host, lookupOpts, cb) => {
         if (lookupOpts && lookupOpts.all) {
-          return cb(null, [
+          cb(null, [
             { address: input.pinnedAddress, family: input.pinnedFamily },
           ]);
+          return;
         }
         cb(null, input.pinnedAddress, input.pinnedFamily);
       },
@@ -214,11 +292,13 @@ export async function forwardMcpRequest(input, deps = {}) {
 
       const filtered = filterForwardResponseHeaders(res.headers || {});
       const streamRes = input.res;
+      /** @type {Buffer[] | null} */
       const chunks = streamRes ? null : [];
-      res.on("data", (chunk) => {
+      res.on("data", (/** @type {Buffer | string} */ chunk) => {
         if (settled) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         resetIdle();
-        totalBytes += chunk.length;
+        totalBytes += buf.length;
         if (totalBytes > maxResponseBytes) {
           res.destroy();
           if (streamRes && streamRes.headersSent) {
@@ -248,9 +328,9 @@ export async function forwardMcpRequest(input, deps = {}) {
             }
             streamRes.setHeader("cache-control", "no-store");
           }
-          streamRes.write(chunk);
+          streamRes.write(buf);
         } else if (chunks) {
-          chunks.push(chunk);
+          chunks.push(buf);
         }
       });
       res.on("end", () => {

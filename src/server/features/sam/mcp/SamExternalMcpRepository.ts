@@ -13,7 +13,10 @@ import {
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { runBatch } from "@/db/runBatch";
 import { projects as sqliteProjects } from "@/db/app.schema";
-import { member as sqliteMember } from "@/db/better-auth-schema";
+import {
+  member as sqliteMember,
+  organization as sqliteOrganization,
+} from "@/db/better-auth-schema";
 import * as sqliteSam from "@/db/sam.schema";
 import {
   ExternalMcpClientError,
@@ -184,6 +187,7 @@ export class SamExternalMcpRepository {
         ...sqliteSam,
         projects: sqliteProjects,
         member: sqliteMember,
+        organization: sqliteOrganization,
       };
     }
     const [{ db }, schema] = await Promise.all([
@@ -198,9 +202,32 @@ export class SamExternalMcpRepository {
     actorUserId: string,
   ): Promise<void> {
     const target = scopeColumns(scope);
-    const { db, member, projects } = await this.context();
+    const { db, member, organization, projects } = await this.context();
     if (target.ownerUserId !== null && target.ownerUserId !== actorUserId) {
       throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+    const projectExists = target.projectId
+      ? exists(
+          db
+            .select({ id: projects.id })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.id, target.projectId),
+                eq(projects.organizationId, target.organizationId),
+                isNull(projects.archivedAt),
+              ),
+            ),
+        )
+      : undefined;
+    if (target.organizationId === `delegated-${actorUserId}`) {
+      const [org] = await db
+        .select({ id: organization.id })
+        .from(organization)
+        .where(and(eq(organization.id, target.organizationId), projectExists))
+        .limit(1);
+      if (!org) throw new ExternalMcpClientError("PERMISSION_DENIED");
+      return;
     }
     const [membership] = await db
       .select({ id: member.id })
@@ -209,20 +236,7 @@ export class SamExternalMcpRepository {
         and(
           eq(member.organizationId, target.organizationId),
           eq(member.userId, actorUserId),
-          target.projectId
-            ? exists(
-                db
-                  .select({ id: projects.id })
-                  .from(projects)
-                  .where(
-                    and(
-                      eq(projects.id, target.projectId),
-                      eq(projects.organizationId, target.organizationId),
-                      isNull(projects.archivedAt),
-                    ),
-                  ),
-              )
-            : undefined,
+          projectExists,
         ),
       )
       .limit(1);
@@ -233,7 +247,16 @@ export class SamExternalMcpRepository {
     organizationId: string,
     actorUserId: string,
   ): Promise<void> {
-    const { db, member } = await this.context();
+    const { db, member, organization } = await this.context();
+    if (organizationId === `delegated-${actorUserId}`) {
+      const [org] = await db
+        .select({ id: organization.id })
+        .from(organization)
+        .where(eq(organization.id, organizationId))
+        .limit(1);
+      if (!org) throw new ExternalMcpClientError("PERMISSION_DENIED");
+      return;
+    }
     const memberships = await db
       .select({ role: member.role })
       .from(member)

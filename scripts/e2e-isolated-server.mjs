@@ -13,6 +13,7 @@
  * 5. Stops the child and deletes only the disposable directory on exit.
  */
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -48,6 +49,9 @@ const SCRUBBED_ENV_KEYS = [
   "GOOGLE_CLIENT_SECRET",
   "OPENROUTER_API_KEY",
   "OLLAMA_API_KEY",
+  "SAM_MCP_CREDENTIALS_ENCRYPTION_KEY",
+  "AI_CREDENTIALS_ENCRYPTION_KEY",
+  "BETTER_AUTH_SECRET",
 ];
 
 let persistDir = null;
@@ -149,6 +153,10 @@ function buildChildEnv() {
   env.GOOGLE_ADS_ENABLED = "false";
   env.DATAFORSEO_ENABLED = "false";
   env.AUTH_MODE = "local_noauth";
+  // Ephemeral per-run encryption key for disposable E2E credential storage only.
+  env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY = crypto
+    .randomBytes(32)
+    .toString("hex");
   env.VITE_E2E_DOMAIN_FIXTURES = "1";
   env.VITE_E2E_KEYWORD_FIXTURES = "1";
   env.VITE_E2E_AUDIT_FIXTURES = "1";

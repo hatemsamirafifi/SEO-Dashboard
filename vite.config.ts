@@ -124,6 +124,17 @@ export default defineConfig(({ mode }) => {
           ? {
               persistState: { path: e2ePersistDir },
               remoteBindings: false,
+              config: (userConfig) => ({
+                vars: {
+                  ...userConfig.vars,
+                  ...(process.env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY
+                    ? {
+                        SAM_MCP_CREDENTIALS_ENCRYPTION_KEY:
+                          process.env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY,
+                      }
+                    : {}),
+                },
+              }),
             }
           : {}),
       }),

@@ -432,4 +432,78 @@ describe("SAM external MCP scoped repository", () => {
       service.setConnectionEnabled({ ...input, enabled: true }),
     ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });
+
+  it("authorizes delegated owner workspaces without a member row while denying cross-user, missing org, archived, and cross-org projects", async () => {
+    const { client, repo } = fixture;
+    await client.executeMultiple(`
+      INSERT INTO "organization" VALUES ('delegated-local-admin');
+      INSERT INTO "user" VALUES ('local-admin');
+      INSERT INTO projects (id, organization_id, archived_at) VALUES
+        ('delegated-proj-active', 'delegated-local-admin', NULL),
+        ('delegated-proj-archived', 'delegated-local-admin', '2026-12-01T00:00:00.000Z');
+    `);
+
+    const delegatedProjectScope = {
+      organizationId: "delegated-local-admin",
+      projectId: "delegated-proj-active",
+    };
+    const delegatedOwnerScope = {
+      organizationId: "delegated-local-admin",
+      ownerUserId: "local-admin",
+    };
+
+    await expect(
+      repo.assertAuthorizedScope(delegatedProjectScope, "local-admin"),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo.assertAuthorizedScope(delegatedOwnerScope, "local-admin"),
+    ).resolves.toBeUndefined();
+    await expect(
+      repo.assertCanManageQuarantine("delegated-local-admin", "local-admin"),
+    ).resolves.toBeUndefined();
+
+    // Cross-user access denied
+    await expect(
+      repo.assertAuthorizedScope(delegatedProjectScope, "owner-a"),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(
+      repo.assertAuthorizedScope(delegatedOwnerScope, "owner-a"),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(
+      repo.assertCanManageQuarantine("delegated-local-admin", "owner-a"),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+
+    // Non-existent delegated org denied
+    await expect(
+      repo.assertAuthorizedScope(
+        { organizationId: "delegated-ghost", ownerUserId: "ghost" },
+        "ghost",
+      ),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(
+      repo.assertCanManageQuarantine("delegated-ghost", "ghost"),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+
+    // Archived project denied
+    await expect(
+      repo.assertAuthorizedScope(
+        {
+          organizationId: "delegated-local-admin",
+          projectId: "delegated-proj-archived",
+        },
+        "local-admin",
+      ),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+
+    // Cross-org project denied
+    await expect(
+      repo.assertAuthorizedScope(
+        {
+          organizationId: "delegated-local-admin",
+          projectId: "project-a",
+        },
+        "local-admin",
+      ),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  });
 });
