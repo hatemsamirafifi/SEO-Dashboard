@@ -1,81 +1,138 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { requireAuthenticatedContext } from "@/serverFunctions/middleware";
-import { saveExternalMcpServerInputSchema } from "@/shared/samExternalMcp";
 import {
-  deleteExternalMcpServerConfig,
-  listExternalMcpServerConfigs,
-  listExternalMcpServersPublic,
-  saveExternalMcpServerConfig,
-} from "@/server/features/sam/mcp/samExternalMcpStore";
-import { discoverAndAdaptExternalMcpTools } from "@/server/features/sam/mcp/samExternalMcpClient";
-import { resolveSamKvEnv } from "@/server/features/sam/samKvBinding";
+  discardExternalMcpLegacyQuarantineSchema,
+  externalMcpScopedConnectionRefSchema,
+  externalMcpScopeInputSchema,
+  listExternalMcpActivitySchema,
+  promoteExternalMcpLegacyQuarantineSchema,
+  rotateExternalMcpCredentialSchema,
+  saveScopedExternalMcpConnectionSchema,
+  setExternalMcpConnectionEnabledSchema,
+  setExternalMcpToolGrantSchema,
+} from "@/shared/samExternalMcp";
+import {
+  disconnectScopedExternalMcpConnection,
+  discardScopedExternalMcpLegacyQuarantine,
+  getExternalMcpStatusAndConnections,
+  listScopedExternalMcpActivity,
+  listScopedExternalMcpLegacyQuarantine,
+  listScopedExternalMcpTools,
+  promoteScopedExternalMcpLegacyQuarantine,
+  refreshScopedExternalMcpCatalog,
+  revokeScopedExternalMcpCredentials,
+  rotateScopedExternalMcpCredential,
+  saveScopedExternalMcpConnection,
+  setScopedExternalMcpConnectionEnabled,
+  setScopedExternalMcpToolGrant,
+  testScopedExternalMcpConnection,
+} from "@/server/features/sam/mcp/samExternalMcpCapabilitiesHandler";
 
-export const listExternalMcpServersFn = createServerFn({ method: "GET" })
+export const getExternalMcpStatusAndConnectionsFn = createServerFn({
+  method: "POST",
+})
   .middleware(requireAuthenticatedContext)
-  .handler(async ({ context }) => {
-    const env = await resolveSamKvEnv();
-    return listExternalMcpServersPublic(context.organizationId, env);
-  });
+  .validator(externalMcpScopeInputSchema)
+  .handler(async ({ data, context }) =>
+    getExternalMcpStatusAndConnections(context, data),
+  );
 
-export const saveExternalMcpServerFn = createServerFn({ method: "POST" })
+export const saveExternalMcpConnectionFn = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)
-  .validator(saveExternalMcpServerInputSchema)
-  .handler(async ({ data, context }) => {
-    const env = await resolveSamKvEnv();
-    return saveExternalMcpServerConfig({
-      organizationId: context.organizationId,
-      server: data,
-      env,
-    });
-  });
+  .validator(saveScopedExternalMcpConnectionSchema)
+  .handler(async ({ data, context }) =>
+    saveScopedExternalMcpConnection(context, data),
+  );
 
-export const deleteExternalMcpServerFn = createServerFn({ method: "POST" })
+export const testExternalMcpConnectionFn = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)
-  .validator(z.object({ serverId: z.string().min(1).max(100) }))
-  .handler(async ({ data, context }) => {
-    const env = await resolveSamKvEnv();
-    const deleted = await deleteExternalMcpServerConfig({
-      organizationId: context.organizationId,
-      serverId: data.serverId,
-      env,
-    });
-    return { deleted };
-  });
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    testScopedExternalMcpConnection(context, data),
+  );
 
-export const testExternalMcpServerFn = createServerFn({ method: "POST" })
+export const refreshExternalMcpCatalogFn = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)
-  .validator(z.object({ serverId: z.string().min(1).max(100) }))
-  .handler(async ({ data, context }) => {
-    const env = await resolveSamKvEnv();
-    const configs = await listExternalMcpServerConfigs(
-      context.organizationId,
-      env,
-    );
-    const target = configs.find((item) => item.id === data.serverId);
-    if (!target) {
-      return { ok: false, toolCount: 0, tools: [], error: "Server not found." };
-    }
-    const discovered = await discoverAndAdaptExternalMcpTools({
-      organizationId: context.organizationId,
-      configs: [{ ...target, enabled: true }],
-    });
-    if (discovered.unavailable.length > 0) {
-      return {
-        ok: false,
-        toolCount: 0,
-        tools: [],
-        error: discovered.unavailable[0].reason,
-      };
-    }
-    return {
-      ok: true,
-      toolCount: discovered.descriptors.length,
-      tools: discovered.descriptors.map((cap) => ({
-        name: cap.name,
-        sideEffect: cap.sideEffect,
-        requiresApproval: cap.requiresApproval,
-        costClass: cap.costClass,
-      })),
-    };
-  });
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    refreshScopedExternalMcpCatalog(context, data),
+  );
+
+export const listExternalMcpToolsFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    listScopedExternalMcpTools(context, data),
+  );
+
+export const setExternalMcpToolGrantFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(setExternalMcpToolGrantSchema)
+  .handler(async ({ data, context }) =>
+    setScopedExternalMcpToolGrant(context, data),
+  );
+
+export const setExternalMcpConnectionEnabledFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(setExternalMcpConnectionEnabledSchema)
+  .handler(async ({ data, context }) =>
+    setScopedExternalMcpConnectionEnabled(context, data),
+  );
+
+export const rotateExternalMcpCredentialFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(rotateExternalMcpCredentialSchema)
+  .handler(async ({ data, context }) =>
+    rotateScopedExternalMcpCredential(context, data),
+  );
+
+export const revokeExternalMcpCredentialsFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    revokeScopedExternalMcpCredentials(context, data),
+  );
+
+export const disconnectExternalMcpConnectionFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    disconnectScopedExternalMcpConnection(context, data),
+  );
+
+export const listExternalMcpActivityFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(listExternalMcpActivitySchema)
+  .handler(async ({ data, context }) =>
+    listScopedExternalMcpActivity(context, data),
+  );
+
+export const listExternalMcpLegacyQuarantineFn = createServerFn({
+  method: "GET",
+})
+  .middleware(requireAuthenticatedContext)
+  .handler(async ({ context }) =>
+    listScopedExternalMcpLegacyQuarantine(context),
+  );
+
+export const promoteExternalMcpLegacyQuarantineFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(promoteExternalMcpLegacyQuarantineSchema)
+  .handler(async ({ data, context }) =>
+    promoteScopedExternalMcpLegacyQuarantine(context, data),
+  );
+
+export const discardExternalMcpLegacyQuarantineFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(discardExternalMcpLegacyQuarantineSchema)
+  .handler(async ({ data, context }) =>
+    discardScopedExternalMcpLegacyQuarantine(context, data),
+  );

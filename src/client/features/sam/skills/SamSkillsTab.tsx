@@ -18,10 +18,12 @@ export function SamSkillsTab({
   onRunSkillInChat,
   activeSkillSlugs,
   onToggleActiveSkill,
+  projectId,
 }: {
   onRunSkillInChat: (slug: string) => void;
   activeSkillSlugs: readonly string[];
   onToggleActiveSkill: (slug: string) => void;
+  projectId?: string;
 }) {
   const queryClient = useQueryClient();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -292,7 +294,11 @@ export function SamSkillsTab({
         </button>
       </section>
 
-      <SamExternalMcpPanel />
+      <SamExternalMcpPanel
+        scope={
+          projectId ? { kind: "project", projectId } : { kind: "standalone" }
+        }
+      />
     </div>
   );
 }

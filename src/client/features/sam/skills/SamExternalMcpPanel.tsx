@@ -1,161 +1,184 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Plug, Trash2 } from "lucide-react";
+import { Plug, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import {
-  deleteExternalMcpServerFn,
-  listExternalMcpServersFn,
-  saveExternalMcpServerFn,
-  testExternalMcpServerFn,
+  getExternalMcpStatusAndConnectionsFn,
+  saveExternalMcpConnectionFn,
 } from "@/serverFunctions/samCapabilities";
 import {
-  externalMcpAuthTypeSchema,
   externalMcpCostClassSchema,
-  type ExternalMcpAuthType,
+  externalMcpScopeQueryKey,
+  type ExternalMcpCostClass,
+  type ExternalMcpScopeInput,
 } from "@/shared/samExternalMcp";
+import { SamExternalMcpConnectionCard } from "./SamExternalMcpConnectionCard";
+import {
+  buildCredentialPayload,
+  emptyCredentialDraft,
+  SamExternalMcpCredentialFields,
+} from "./SamExternalMcpCredentialFields";
+import { SamExternalMcpLegacySection } from "./SamExternalMcpLegacySection";
 
-export function SamExternalMcpPanel() {
+export function SamExternalMcpPanel({
+  scope,
+}: {
+  scope: ExternalMcpScopeInput;
+}) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
-  const [authType, setAuthType] = useState<ExternalMcpAuthType>("none");
-  const [headerName, setHeaderName] = useState("x-api-key");
-  const [credential, setCredential] = useState("");
-  const [allowedTools, setAllowedTools] = useState("");
-  const [costClass, setCostClass] = useState<
-    "free" | "configured_quota" | "paid" | "unknown"
-  >("unknown");
-  const [testMessage, setTestMessage] = useState<string | null>(null);
+  const [costClass, setCostClass] = useState<ExternalMcpCostClass>("unknown");
+  const [maxTimeoutMs, setMaxTimeoutMs] = useState(20_000);
+  const [credentialDraft, setCredentialDraft] = useState(() =>
+    emptyCredentialDraft("none"),
+  );
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const scopeKey = externalMcpScopeQueryKey(scope);
 
-  const serversQuery = useQuery({
-    queryKey: ["sam", "external-mcp"],
-    queryFn: () => listExternalMcpServersFn(),
+  const statusQuery = useQuery({
+    queryKey: scopeKey,
+    queryFn: () => getExternalMcpStatusAndConnectionsFn({ data: scope }),
   });
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      saveExternalMcpServerFn({
+      saveExternalMcpConnectionFn({
         data: {
-          name,
-          endpointUrl,
-          transport: "streamable_http",
-          enabled: true,
-          authType,
-          headerName: authType === "api_key_header" ? headerName : null,
-          credential: authType === "none" ? null : credential || undefined,
-          allowedTools: allowedTools
-            .split(",")
-            .map((item) => item.trim())
-            .filter(Boolean),
-          blockedTools: [],
-          readOnlyTools: [],
-          requireApprovalForWrites: true,
-          maxTimeoutMs: 20_000,
-          costClass,
+          scope,
+          config: {
+            kind: "generic_mcp",
+            name: name.trim(),
+            endpointUrl: endpointUrl.trim(),
+            transport: "streamable_http",
+            authKind: credentialDraft.authKind,
+            headerName:
+              credentialDraft.authKind === "api_key_header"
+                ? credentialDraft.headerName.trim()
+                : null,
+            costClass,
+            maxTimeoutMs,
+          },
+          credential: buildCredentialPayload(credentialDraft),
         },
       }),
-    onSuccess: () => {
-      setName("");
-      setEndpointUrl("");
-      setCredential("");
-      setAllowedTools("");
-      void queryClient.invalidateQueries({ queryKey: ["sam", "external-mcp"] });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (serverId: string) =>
-      deleteExternalMcpServerFn({ data: { serverId } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["sam", "external-mcp"] });
-    },
-  });
-
-  const testMutation = useMutation({
-    mutationFn: (serverId: string) =>
-      testExternalMcpServerFn({ data: { serverId } }),
     onSuccess: (res) => {
-      setTestMessage(
-        res.ok
-          ? `Connected: discovered ${res.toolCount} tool(s).`
-          : `Failed: ${res.error ?? "unknown error"}`,
-      );
+      if (res.ok) {
+        setName("");
+        setEndpointUrl("");
+        setCredentialDraft(emptyCredentialDraft("none"));
+        setStatusMessage(
+          `Saved "${res.connection.name}". Connections start disabled until tested and tools are reviewed.`,
+        );
+        void queryClient.invalidateQueries({ queryKey: scopeKey });
+      } else {
+        setStatusMessage(`Save blocked: ${res.error}`);
+      }
     },
   });
+
+  const payload = statusQuery.data?.ok ? statusQuery.data : null;
+  const egressEnabled = payload?.egressPolicy.enabled ?? false;
+  const egressMode = payload?.egressPolicy.mode ?? "disabled";
+  const connections = payload?.connections ?? [];
+  const canManageQuarantine = payload?.canManageQuarantine ?? false;
 
   return (
     <section className="space-y-4 rounded-lg border border-base-300 bg-base-200/40 p-4">
-      <div className="flex items-center gap-2">
-        <Plug className="size-4 text-primary" />
-        <h3 className="text-sm font-semibold">External MCP Servers</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Plug className="size-4 text-primary" />
+          <h3 className="text-sm font-semibold">
+            External MCP Connections (
+            {scope.kind === "project" ? "Project-scoped" : "Standalone owner"})
+          </h3>
+        </div>
+        <span className="badge badge-xs badge-outline gap-1">
+          <ShieldCheck className="size-3" />
+          Phase 1 read-only
+        </span>
       </div>
+
+      {!egressEnabled ? (
+        <div role="status" className="alert alert-warning py-2 text-xs">
+          <span>
+            Outbound external MCP execution is currently{" "}
+            <strong>disabled</strong> (mode: <code>{egressMode}</code>). You can
+            stage connections and review policy safely; live probes and tool
+            calls remain blocked until connect-time egress enforcement is
+            enabled.
+          </span>
+        </div>
+      ) : null}
+
       <p className="text-xs text-base-content/70">
-        Connect authorized remote MCP servers. Endpoints pass SSRF validation,
-        credentials are encrypted at rest, write/paid tools require explicit
-        approval, and remote outputs are treated as untrusted data.
+        Connections are isolated strictly to{" "}
+        {scope.kind === "project"
+          ? "this project"
+          : "your standalone SAM account"}
+        . Endpoints require HTTPS and pass SSRF checks, credentials are
+        encrypted at rest and never returned, and newly discovered tools stay
+        blocked until explicitly granted read-only access.
       </p>
 
       <div className="grid gap-2 md:grid-cols-2">
-        <input
-          className="input input-sm"
-          placeholder="Server name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <input
-          className="input input-sm"
-          dir="ltr"
-          placeholder="https://mcp.example.com/mcp"
-          value={endpointUrl}
-          onChange={(e) => setEndpointUrl(e.target.value)}
-        />
-        <select
-          className="select select-sm"
-          value={authType}
-          onChange={(e) => {
-            const parsed = externalMcpAuthTypeSchema.safeParse(e.target.value);
-            if (parsed.success) setAuthType(parsed.data);
-          }}
-        >
-          <option value="none">No auth</option>
-          <option value="bearer">Bearer token</option>
-          <option value="api_key_header">API key header</option>
-        </select>
-        <select
-          className="select select-sm"
-          value={costClass}
-          onChange={(e) => {
-            const parsed = externalMcpCostClassSchema.safeParse(e.target.value);
-            if (parsed.success) setCostClass(parsed.data);
-          }}
-        >
-          <option value="free">Free</option>
-          <option value="configured_quota">Configured quota</option>
-          <option value="paid">Paid (requires approval)</option>
-          <option value="unknown">Unknown cost</option>
-        </select>
-        {authType === "api_key_header" ? (
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-medium">Connection name</span>
           <input
-            className="input input-sm"
-            placeholder="Header name (e.g. x-api-key)"
-            value={headerName}
-            onChange={(e) => setHeaderName(e.target.value)}
+            className="input input-sm input-bordered"
+            placeholder="e.g. Docs MCP server"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
           />
-        ) : null}
-        {authType !== "none" ? (
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-medium">HTTPS MCP endpoint</span>
           <input
-            type="password"
-            className="input input-sm"
-            placeholder="Secret token / API key (encrypted)"
-            value={credential}
-            onChange={(e) => setCredential(e.target.value)}
+            className="input input-sm input-bordered"
+            dir="ltr"
+            placeholder="https://mcp.example.com/mcp"
+            value={endpointUrl}
+            onChange={(e) => setEndpointUrl(e.target.value)}
           />
-        ) : null}
-        <input
-          className="input input-sm md:col-span-2"
-          placeholder="Allowed tools (comma-separated, leave blank for discovery)"
-          value={allowedTools}
-          onChange={(e) => setAllowedTools(e.target.value)}
+        </label>
+        <SamExternalMcpCredentialFields
+          idPrefix={`create-${scope.kind}`}
+          draft={credentialDraft}
+          onChange={setCredentialDraft}
         />
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-medium">Cost class</span>
+          <select
+            className="select select-sm select-bordered"
+            value={costClass}
+            onChange={(e) => {
+              const parsed = externalMcpCostClassSchema.safeParse(
+                e.target.value,
+              );
+              if (parsed.success) setCostClass(parsed.data);
+            }}
+          >
+            <option value="free">Free</option>
+            <option value="configured_quota">Configured quota</option>
+            <option value="paid">Paid</option>
+            <option value="unknown">Unknown cost</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-medium">Timeout (ms)</span>
+          <input
+            type="number"
+            min={1000}
+            max={120000}
+            step={1000}
+            dir="ltr"
+            className="input input-sm input-bordered"
+            value={maxTimeoutMs}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              if (Number.isFinite(next)) setMaxTimeoutMs(next);
+            }}
+          />
+        </label>
       </div>
 
       <button
@@ -165,45 +188,45 @@ export function SamExternalMcpPanel() {
         onClick={() => saveMutation.mutate()}
       >
         <Plus className="size-3" />
-        Add MCP server
+        Add connection
       </button>
 
-      {testMessage ? (
-        <p className="text-xs text-base-content/80">{testMessage}</p>
+      {statusMessage ? (
+        <div role="status" className="alert alert-info py-2 text-xs">
+          <span>{statusMessage}</span>
+        </div>
+      ) : null}
+
+      {statusQuery.data && !statusQuery.data.ok ? (
+        <div role="alert" className="alert alert-error py-2 text-xs">
+          <span>{statusQuery.data.error}</span>
+        </div>
       ) : null}
 
       <div className="space-y-2">
-        {(serversQuery.data ?? []).map((server) => (
-          <div
-            key={server.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded border border-base-300 bg-base-100 p-2.5 text-xs"
-          >
-            <div>
-              <div className="font-medium">{server.name}</div>
-              <div className="text-base-content/60" dir="ltr">
-                {server.endpointUrl} · {server.costClass} ·{" "}
-                {server.hasCredential ? "credentials stored" : "no secret"}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => testMutation.mutate(server.id)}
-              >
-                Test
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs text-error"
-                onClick={() => deleteMutation.mutate(server.id)}
-              >
-                <Trash2 className="size-3" />
-              </button>
-            </div>
-          </div>
+        {connections.map((connection) => (
+          <SamExternalMcpConnectionCard
+            key={connection.id}
+            scope={scope}
+            connection={connection}
+            egressEnabled={egressEnabled}
+            onStatusMessage={setStatusMessage}
+          />
         ))}
+        {!statusQuery.isLoading && connections.length === 0 ? (
+          <p className="text-xs text-base-content/60">
+            No connections configured for this scope yet.
+          </p>
+        ) : null}
       </div>
+
+      {canManageQuarantine ? (
+        <SamExternalMcpLegacySection
+          scope={scope}
+          egressEnabled={egressEnabled}
+          onStatusMessage={setStatusMessage}
+        />
+      ) : null}
     </section>
   );
 }

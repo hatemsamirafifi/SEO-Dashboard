@@ -105,3 +105,189 @@ export function toExternalMcpPublic(
     hasCredential: Boolean(credentialCiphertext),
   };
 }
+
+export const externalMcpEgressModeSchema = z.enum([
+  "disabled",
+  "pinned_gateway",
+  "workers_platform_https_only",
+]);
+export type ExternalMcpEgressModeDto = z.infer<
+  typeof externalMcpEgressModeSchema
+>;
+
+export const externalMcpScopeInputSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("project"),
+    projectId: z.string().trim().min(1).max(120),
+  }),
+  z.strictObject({
+    kind: z.literal("standalone"),
+  }),
+]);
+export type ExternalMcpScopeInput = z.infer<typeof externalMcpScopeInputSchema>;
+
+export const externalMcpCredentialInputSchema = z.discriminatedUnion(
+  "authKind",
+  [
+    z.strictObject({
+      authKind: z.literal("bearer"),
+      token: z.string().min(1).max(4000),
+    }),
+    z.strictObject({
+      authKind: z.literal("api_key_header"),
+      headerName: z.string().trim().min(1).max(80),
+      apiKey: z.string().min(1).max(4000),
+    }),
+    z.strictObject({
+      authKind: z.literal("basic_app_password"),
+      username: z.string().min(1).max(4000),
+      appPassword: z.string().min(1).max(4000),
+    }),
+  ],
+);
+export type ExternalMcpCredentialPayload = z.infer<
+  typeof externalMcpCredentialInputSchema
+>;
+
+export const externalMcpConnectionConfigSchema = z.strictObject({
+  kind: z.enum(["generic_mcp", "wordpress"]).default("generic_mcp"),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(2000).nullable().optional(),
+  endpointUrl: z.string().trim().min(1).max(500),
+  transport: externalMcpTransportSchema.default("streamable_http"),
+  authKind: externalMcpAuthTypeSchema.default("none"),
+  headerName: z.string().trim().max(80).nullable().optional(),
+  costClass: externalMcpCostClassSchema.default("unknown"),
+  maxTimeoutMs: z.number().int().min(1_000).max(120_000).default(20_000),
+});
+export type ExternalMcpConnectionConfigInput = z.input<
+  typeof externalMcpConnectionConfigSchema
+>;
+
+export const saveScopedExternalMcpConnectionSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120).optional(),
+  config: externalMcpConnectionConfigSchema,
+  credential: externalMcpCredentialInputSchema.optional(),
+});
+
+export const externalMcpScopedConnectionRefSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+});
+
+export const setExternalMcpConnectionEnabledSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  enabled: z.boolean(),
+});
+
+export const rotateExternalMcpCredentialSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  credential: externalMcpCredentialInputSchema,
+});
+
+export const setExternalMcpToolGrantSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  toolId: z.string().trim().min(1).max(160),
+  effect: z.enum(["allow_read", "deny"]),
+  schemaFingerprint: z.string().trim().min(16).max(128),
+});
+
+export const listExternalMcpActivitySchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export const promoteExternalMcpLegacyQuarantineSchema = z.strictObject({
+  quarantineId: z.string().trim().min(1).max(160),
+  scope: externalMcpScopeInputSchema,
+  credential: externalMcpCredentialInputSchema.optional(),
+  requireValidation: z.boolean().default(true),
+});
+
+export const discardExternalMcpLegacyQuarantineSchema = z.strictObject({
+  quarantineId: z.string().trim().min(1).max(160),
+});
+
+export type ExternalMcpPublicConnection = {
+  id: string;
+  kind: "generic_mcp" | "wordpress";
+  name: string;
+  description: string | null;
+  endpointUrl: string;
+  transport: ExternalMcpTransport;
+  authKind: ExternalMcpAuthType;
+  headerName: string | null;
+  costClass: ExternalMcpCostClass;
+  maxTimeoutMs: number;
+  executionMode: "analysis_only" | "approval_required" | "autonomous";
+  status: "active" | "disabled" | "disconnected";
+  configVersion: number;
+  catalogVersion: number;
+  healthStatus: "unknown" | "ok" | "error";
+  healthCode: string | null;
+  lastCheckedAt: string | null;
+  lastSuccessAt: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ExternalMcpPublicTool = {
+  id: string;
+  modelAlias: string;
+  remoteName: string;
+  identityDiscriminator: "mcp_tool" | "wp_ability";
+  abilitySlug: string | null;
+  description: string;
+  sideEffectHint: "read" | "write" | "unknown";
+  isReadEligible: boolean;
+  schemaFingerprint: string;
+  catalogVersion: number;
+  grantEffect: "allow_read" | "deny" | null;
+  grantMatchesSchema: boolean;
+  grantedAt: string | null;
+};
+
+export type ExternalMcpPublicActivity = {
+  id: string;
+  eventType: string;
+  statusCode: string | null;
+  errorCode: string | null;
+  durationMs: number | null;
+  createdAt: string;
+};
+
+export type ExternalMcpPublicLegacyEntry = {
+  id: string;
+  legacyServerId: string;
+  name: string;
+  endpointUrl: string;
+  transport: ExternalMcpTransport;
+  authKind: ExternalMcpAuthType;
+  headerName: string | null;
+  costClass: ExternalMcpCostClass;
+  credentialStatus: "none" | "present" | "unreadable";
+  importStatus: "quarantined" | "promoted" | "discarded";
+  promotedConnectionId: string | null;
+  importedAt: string;
+};
+
+export type ExternalMcpActionError = {
+  ok: false;
+  errorCode: ExternalMcpErrorCode;
+  error: string;
+};
+
+export function externalMcpScopeQueryKey(scope: ExternalMcpScopeInput) {
+  return [
+    "sam",
+    "external-mcp",
+    scope.kind,
+    scope.kind === "project" ? scope.projectId : "standalone",
+  ] as const;
+}

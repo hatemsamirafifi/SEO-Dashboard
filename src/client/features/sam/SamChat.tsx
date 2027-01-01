@@ -138,6 +138,7 @@ export function SamChat({
         {tabBar}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <SamSkillsTab
+            projectId={projectId}
             onRunSkillInChat={runSkillInChat}
             activeSkillSlugs={execution.settings.activeSkillSlugs ?? []}
             onToggleActiveSkill={toggleActiveSkill}
