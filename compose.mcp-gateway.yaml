@@ -1,0 +1,62 @@
+# Additive compose overlay for the SAM outbound MCP egress gateway.
+#
+#   docker compose -f compose.dev.yaml -f compose.mcp-gateway.yaml up -d
+#
+# The gateway has no published host ports. It joins `sam_mcp_ipc` (internal-only,
+# shared with the app container) and `sam_mcp_egress` (outbound public web access
+# only). Keep this file additive; do not fold these settings into compose.dev.yaml.
+
+services:
+  sam-mcp-gateway:
+    container_name: openseo-sam-mcp-gateway
+    build: ./docker/sam-mcp-gateway
+    image: open-seo-sam-mcp-gateway:local
+    restart: unless-stopped
+    user: "node"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: "0.5"
+    mem_limit: "256m"
+    pids_limit: 64
+    env_file:
+      - path: .env.mcp-gateway
+        required: false
+    environment:
+      PORT: "4320"
+      # SAM_MCP_GATEWAY_TOKEN flows from env_file or shell without an empty override.
+      SAM_MCP_GATEWAY_ALLOWED_CALLERS: "${SAM_MCP_GATEWAY_ALLOWED_CALLERS:-openseo-app}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4320/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - sam_mcp_ipc
+      - sam_mcp_egress
+
+  open-seo-dev:
+    environment:
+      SAM_MCP_GATEWAY_URL: "http://sam-mcp-gateway:4320"
+      SAM_MCP_GATEWAY_CALLER: "${SAM_MCP_GATEWAY_CALLER:-openseo-app}"
+      SAM_EXTERNAL_MCP_ENABLED: "${SAM_EXTERNAL_MCP_ENABLED:-false}"
+    networks:
+      - default
+      - sam_mcp_ipc
+
+networks:
+  sam_mcp_ipc:
+    internal: true
+  sam_mcp_egress:
+    driver: bridge
