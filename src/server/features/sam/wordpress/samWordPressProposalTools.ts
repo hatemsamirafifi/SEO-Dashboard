@@ -123,11 +123,19 @@ export async function buildWordPressProposalToolset(input: {
   for (const def of proposalDefs) {
     descriptors.push({
       name: def.toolName,
-      category: "external_mcp",
       description: def.description,
-      provider: "external_mcp",
+      source: "external_mcp",
+      category: "external",
+      requiredPermissions: ["allow_write_with_approval"],
+      availability: "available",
+      projectDependency: Boolean(input.scope.projectId),
+      providerDependency: null,
       costClass: "free",
-      requiresConfirmation: true,
+      sideEffect: "write",
+      requiresApproval: true,
+      evidenceProvenance: "external_untrusted",
+      timeoutMs: 25_000,
+      maxRetries: 0,
     });
     tools[def.toolName] = defineTool({
       description: def.description,
