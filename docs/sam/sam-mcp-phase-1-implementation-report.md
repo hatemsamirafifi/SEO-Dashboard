@@ -33,40 +33,48 @@ samExternalMcpCapabilitiesHandler.ts  (+ Support + LegacyHandlers)
 ## 2. Implementation Inventory by Task (`P1-T01` – `P1-T09`)
 
 ### P1-T01 — Outbound Network Security Hardening (`3fccc22e`)
+
 - `src/server/lib/audit/url-policy.ts` (+ `.test.ts`)
 - `src/server/features/sam/mcp/samExternalMcpEgress.ts` (+ `.test.ts`)
 - `src/server/features/sam/mcp/phase0/samMcpPhase0NetworkSecurity.test.ts` (updated to assert fixed behavior rather than Phase 0 bugs)
 
 ### P1-T02 — Standards-Compliant MCP SDK Client (`3fccc22e`, extended `59eb5e95`)
+
 - `src/server/features/sam/mcp/samExternalMcpClient.ts` (+ `.test.ts`)
 - `src/shared/samExternalMcp.ts` (added `basic_app_password`, `externalMcpErrorCodeSchema`, M4 scoped DTO schemas)
 - Legacy `discoverAndAdaptExternalMcpTools` refuses to expose executable tools outside `NODE_ENV === "test"` with injected transport.
 
 ### P1-T03 — Dynamic JSON Schema Validation (`3fccc22e`)
+
 - `src/server/features/sam/mcp/samExternalMcpSchemaValidator.ts` (+ `.test.ts`)
 - Uses `@modelcontextprotocol/sdk/validation/cfworker` (`CfWorkerJsonSchemaValidator` via already-installed `@cfworker/json-schema@4.1.1`). Zero new dependencies, zero `eval`/`new Function`, zero `ajv` imports.
 
 ### P1-T04 — Scoped MCP Registry & Persistence (`1da5dfba`, extended `59eb5e95`)
+
 - `src/db/sam.schema.ts`, `src/db/pg/sam.schema.ts`, `src/db/samMcpColumnEnums.ts`, `src/db/schema.ts`, `src/db/runBatch.ts`, `src/db/schema-parity.test.ts`
 - `drizzle/0085_sam_external_mcp.sql`, `drizzle/meta/_journal.json`
 - `drizzle-pg/0062_sam_external_mcp.sql`, `drizzle-pg/meta/_journal.json`
 - `src/server/features/sam/mcp/SamExternalMcpRepository.ts` (+ `.test.ts`), `samExternalMcpRepositoryQueries.ts`, `samExternalMcpMigration.test.ts`, `samExternalMcpTestFixtures.ts`
 
 ### P1-T05 — Legacy KV Migration & Quarantine (`1da5dfba`)
+
 - `src/server/features/sam/mcp/samExternalMcpLegacyImport.ts`
 - `src/server/features/sam/mcp/samExternalMcpLegacyMigration.test.ts`
 - `SamExternalMcpService.ts` (`importLegacyKvConnectionsToQuarantine`, `listLegacyQuarantineForOrg`, `promoteLegacyQuarantinedConnection`, `discardLegacyQuarantinedConnection`)
 
 ### P1-T06 — Credential & Authentication Security (`1da5dfba`, extended `59eb5e95`)
+
 - `src/server/features/sam/mcp/samExternalMcpCrypto.ts` (+ `.test.ts`)
 - Domain-separated encryption key (`:sam-mcp-credentials-v1`), forbidden header allowlist/denylist, strict Zod credential union, origin-bound HTTPS-only header resolution, fail-closed missing-key/revoked/mismatch handling, recursive secret + optional PII redaction.
 
 ### P1-T07 — Safe Tool Discovery & Registry (`59eb5e95`)
+
 - `src/server/features/sam/mcp/SamExternalMcpDiscoveryService.ts` (+ `.test.ts`)
 - `src/server/features/sam/mcp/samExternalMcpReadPolicy.ts`
 - Bounded discovery (`MAX_DISCOVERY_PAGES = 20`, `MAX_DISCOVERED_TOOLS = 250`), collision-resistant `ext_<conn>_<label>_<id>` aliases (`<= 64` chars), sanitized prompt-injection-stripped descriptions, versioned snapshot upsert, automatic grant invalidation on `schemaFingerprint` change, `elementor-enable-elementor-abilities` regression, generic wrapper `execute-ability` block.
 
 ### P1-T08 — Unified SAM Execution Gateway & Lifecycle Fix (`59eb5e95`)
+
 - `src/server/features/sam/mcp/SamExternalMcpExecutionService.ts` (+ `.test.ts`)
 - `src/server/features/sam/mcp/samExternalMcpConnectionAccess.ts` (cohesive transport, concurrency slot, result framing, retry-auth, and blocked-audit helpers)
 - `src/server/features/sam/SamChatAgent.ts` (merges external tools **before** `wrapSamToolsWithLifecycle` via `registerSamTurnTools`; tracks `toolsMcp` and `toolsExternalMcp` separately)
@@ -75,6 +83,7 @@ samExternalMcpCapabilitiesHandler.ts  (+ Support + LegacyHandlers)
 - `src/server/features/sam/samGenerationModel.ts`, `src/server/features/sam/samTurnTelemetry.ts` (`toolsExternalMcp`), `src/shared/samTaskState.ts` (`external_untrusted`)
 
 ### P1-T09 — Scoped Connection Management UI & Server Functions (`06744324`)
+
 - `src/serverFunctions/samCapabilities.ts` (14 thin TanStack server functions using `requireAuthenticatedContext` + Zod validation)
 - `src/server/features/sam/mcp/samExternalMcpCapabilitiesHandler.ts`, `samExternalMcpCapabilitiesSupport.ts`, `samExternalMcpLegacyHandlers.ts`
 - `src/server/features/sam/mcp/samCapabilitiesServerFunctions.test.ts`

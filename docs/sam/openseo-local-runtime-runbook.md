@@ -6,16 +6,16 @@ This runbook documents the durable, reproducible local development startup and r
 
 ## 1. Architecture & Preserved Infrastructure
 
-| Component | Source / Volume | Container Target | Purpose |
-| --- | --- | --- | --- |
-| Base Compose config | `/home/hatem/projects/SEO-Dashboard/compose.openseo.yaml` | `openseo` project | Primary stack (`open-seo-dev`, `sam-browser-bridge`, `sam-searxng`) |
-| Phase 3.2 override | `/home/hatem/.local/state/openseo/compose.phase3.2.override.yaml` | `open-seo-dev` | Selects Phase 3.2 worktree, publishes `3002` + `3101`, pins `SAM_EXTERNAL_MCP_ENABLED=false` |
-| Active code worktree | `/home/hatem/projects/SEO-Dashboard-phase3.2-worktree` | `/app` | Verified `feat/sam-mcp-phase-3.2` runtime (`b7ed6591` + docs) |
-| Persistent Wrangler/D1 state | `/home/hatem/projects/SEO-Dashboard/.wrangler` | `/app/.wrangler` | Preserves local D1 (`88/88` migrations, 11 projects, 88 SAM sessions, 9,928 rank snapshots) |
-| Local secrets & bindings | `/home/hatem/projects/SEO-Dashboard/.dev.vars` | `/app/.dev.vars:ro` | Preserves Workerd env vars (never printed or duplicated) |
-| Docker env file | `/home/hatem/projects/SEO-Dashboard/.env.docker` | `env_file` | Preserves API keys, auth mode, port `3101`, pilot config |
-| Browser bridge env | `/home/hatem/projects/SEO-Dashboard/.env.browser-bridge` | `env_file` | Preserves `SAM_BROWSER_BRIDGE_TOKEN` |
-| Named volumes | `openseo_open_seo_dev_node_modules`, `openseo_open_seo_dev_pnpm_store` | `/app/node_modules`, `/pnpm/store` | Reused Linux deps & pnpm cache |
+| Component                    | Source / Volume                                                        | Container Target                   | Purpose                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| Base Compose config          | `/home/hatem/projects/SEO-Dashboard/compose.openseo.yaml`              | `openseo` project                  | Primary stack (`open-seo-dev`, `sam-browser-bridge`, `sam-searxng`)                          |
+| Phase 3.2 override           | `/home/hatem/.local/state/openseo/compose.phase3.2.override.yaml`      | `open-seo-dev`                     | Selects Phase 3.2 worktree, publishes `3002` + `3101`, pins `SAM_EXTERNAL_MCP_ENABLED=false` |
+| Active code worktree         | `/home/hatem/projects/SEO-Dashboard-phase3.2-worktree`                 | `/app`                             | Verified `feat/sam-mcp-phase-3.2` runtime (`b7ed6591` + docs)                                |
+| Persistent Wrangler/D1 state | `/home/hatem/projects/SEO-Dashboard/.wrangler`                         | `/app/.wrangler`                   | Preserves local D1 (`88/88` migrations, 11 projects, 88 SAM sessions, 9,928 rank snapshots)  |
+| Local secrets & bindings     | `/home/hatem/projects/SEO-Dashboard/.dev.vars`                         | `/app/.dev.vars:ro`                | Preserves Workerd env vars (never printed or duplicated)                                     |
+| Docker env file              | `/home/hatem/projects/SEO-Dashboard/.env.docker`                       | `env_file`                         | Preserves API keys, auth mode, port `3101`, pilot config                                     |
+| Browser bridge env           | `/home/hatem/projects/SEO-Dashboard/.env.browser-bridge`               | `env_file`                         | Preserves `SAM_BROWSER_BRIDGE_TOKEN`                                                         |
+| Named volumes                | `openseo_open_seo_dev_node_modules`, `openseo_open_seo_dev_pnpm_store` | `/app/node_modules`, `/pnpm/store` | Reused Linux deps & pnpm cache                                                               |
 
 Previous override (`/home/hatem/.local/state/openseo/compose.phase3.1.override.yaml`) is preserved unmodified for immediate rollback to Phase 3.1 (`9069392d`).
 
@@ -39,6 +39,7 @@ services:
 ```
 
 Key safety defaults preserved:
+
 - `SAM_EXTERNAL_MCP_ENABLED=false`
 - `OPENSEO_ALLOW_AUTO_MIGRATE=false`
 - `AUTH_MODE=local_noauth`
@@ -49,6 +50,7 @@ Key safety defaults preserved:
 ## 3. Reproducible Start / Restart Procedure
 
 ### Validate merged configuration first
+
 ```bash
 docker compose -p openseo \
   --project-directory /home/hatem/projects/SEO-Dashboard \
@@ -59,6 +61,7 @@ docker compose -p openseo \
 ```
 
 ### Start or restart ONLY `open-seo-dev` (preserving SearXNG and browser bridge)
+
 ```bash
 docker compose -p openseo \
   --project-directory /home/hatem/projects/SEO-Dashboard \
@@ -69,6 +72,7 @@ docker compose -p openseo \
 ```
 
 ### Check status & health
+
 ```bash
 docker ps --filter "name=openseo" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 docker logs --tail 25 openseo-dev-app
@@ -77,6 +81,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3101/sam/mcp
 ```
 
 Expected startup log line:
+
 ```text
 [db-migration-guard] OK: All 88 local D1 migrations are already applied (latest: 0087_sam_wordpress_write_approvals.sql). Starting without running migrations.
 ```

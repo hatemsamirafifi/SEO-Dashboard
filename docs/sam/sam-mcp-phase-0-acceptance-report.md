@@ -19,7 +19,7 @@ A full unconditional `PASS` is withheld strictly because Phase 0 uncovered **4 c
 3. **Elementor & third-party tool injection:** Elementor `4.4.6` auto-registered `elementor-enable-elementor-abilities` as a top-level MCP tool on Site A's default server, and Webmastery's `get-page` returned fallback HTML with no builder flag. Phase 1/2 must default-deny unexpected top-level tools and inspect `_elementor_edit_mode`.
 4. **Missing JSON Schema validator:** `package.json` ships `zod@4.6.7` only — no JSON Schema validator is installed yet to validate dynamic MCP `inputSchema` / `outputSchema` (and Phase 0 live test confirmed `list-content-blocks` rejects mismatched parameter names like `post_id` instead of `content_id`).
 
-*(Also noted for production version floors: Yoast SEO `28.9`/`29.1` require WordPress `7.0+`; Yoast `28.0` supports WordPress `6.8+`.)*
+_(Also noted for production version floors: Yoast SEO `28.9`/`29.1` require WordPress `7.0+`; Yoast `28.0` supports WordPress `6.8+`.)_
 
 ---
 
@@ -38,14 +38,14 @@ A full unconditional `PASS` is withheld strictly because Phase 0 uncovered **4 c
 
 ## 2. Exact Test & Gate Results Observed
 
-| Command / Gate | Result | Notes |
-|---|---|---|
-| `pnpm vitest run` (7 pre-existing SAM/MCP + 4 Phase 0 incl. live WP Site A & B) | **PASS — 11/11 files, 71/71 tests** (`11.58s`) | Zero failures, zero unhandled errors |
-| `pnpm vitest run src/server/features/sam/ --reporter=dot` | **PASS — 42/42 files, 437/437 tests** (`22.43s`) | Full SAM regression sweep |
-| `pnpm types:check` (`tsc --noEmit`) | **PASS — 0 errors** | Clean TypeScript check |
-| `pnpm lint` (`oxlint . --type-aware`) | **PASS — 0 errors** (`167` pre-existing warnings, **`0`** in Phase 0 files) | `2165` files checked in `111.4s` |
-| `pnpm prettier --check src/server/features/sam/mcp/phase0/` | **PASS** | All matched files formatted |
-| `sha256sum -c checksums.sha256` | **PASS — 5/5 OK** | `mcp-adapter v0.7.4` & `webmastery v3.2.2` matched GitHub release digests byte-for-byte |
+| Command / Gate                                                                  | Result                                                                      | Notes                                                                                   |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm vitest run` (7 pre-existing SAM/MCP + 4 Phase 0 incl. live WP Site A & B) | **PASS — 11/11 files, 71/71 tests** (`11.58s`)                              | Zero failures, zero unhandled errors                                                    |
+| `pnpm vitest run src/server/features/sam/ --reporter=dot`                       | **PASS — 42/42 files, 437/437 tests** (`22.43s`)                            | Full SAM regression sweep                                                               |
+| `pnpm types:check` (`tsc --noEmit`)                                             | **PASS — 0 errors**                                                         | Clean TypeScript check                                                                  |
+| `pnpm lint` (`oxlint . --type-aware`)                                           | **PASS — 0 errors** (`167` pre-existing warnings, **`0`** in Phase 0 files) | `2165` files checked in `111.4s`                                                        |
+| `pnpm prettier --check src/server/features/sam/mcp/phase0/`                     | **PASS**                                                                    | All matched files formatted                                                             |
+| `sha256sum -c checksums.sha256`                                                 | **PASS — 5/5 OK**                                                           | `mcp-adapter v0.7.4` & `webmastery v3.2.2` matched GitHub release digests byte-for-byte |
 
 ---
 
@@ -99,6 +99,7 @@ No production application files, DB schemas, Docker OpenSEO configs, or unrelate
 ## 6. Corrected Phase 1 Specification Reference
 
 See `docs/sam/sam-mcp-phase-1-revised-implementation-plan.md`, which resolves:
+
 1. Legacy KV migration via separate **`sam_mcp_legacy_quarantine`** table (preserving `CHECK` scope invariant on `sam_mcp_connections`).
 2. Unified non-bypassable **`SamExternalMcpExecutionService.invoke()`** with external tools merged **before** `wrapSamToolsWithLifecycle`.
 3. Execution modes (`analysis_only`, `approval_mode`, disabled `autonomous_mode`), 10-field action-bound approvals, separate publish approval, and optional future two-person publishing (`required_approvals_count` + `sam_mcp_approval_signatures`).

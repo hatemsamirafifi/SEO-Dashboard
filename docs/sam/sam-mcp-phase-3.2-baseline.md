@@ -12,15 +12,15 @@
 
 ## 1. Git Worktree & Branch Inventory (Preserved Untouched)
 
-| Worktree Path | Branch | HEAD | Status |
-| --- | --- | --- | --- |
-| `/home/hatem/projects/SEO-Dashboard` | `fix/seranking-gsc-keyword-resilience` | `f08297c8` | Clean (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase0-worktree` | `feat/sam-mcp-phase-0` | `95aeb143` | Preserved (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase1-worktree` | `feat/sam-mcp-phase-1` | `39381b3c` | Preserved (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase2-worktree` | `feat/sam-mcp-phase-2` | `77a04f9c` | Preserved (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase3-worktree` | `feat/sam-mcp-phase-3` | `48ebeca6` | Preserved (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase3.1-worktree` | `feat/sam-mcp-phase-3.1` | `9069392d` | Preserved (untouched) |
-| `/home/hatem/projects/SEO-Dashboard-phase3.2-worktree` | `feat/sam-mcp-phase-3.2` | `b7ed6591` (+ docs commit) | Active Phase 3.2 runtime |
+| Worktree Path                                          | Branch                                 | HEAD                       | Status                   |
+| ------------------------------------------------------ | -------------------------------------- | -------------------------- | ------------------------ |
+| `/home/hatem/projects/SEO-Dashboard`                   | `fix/seranking-gsc-keyword-resilience` | `f08297c8`                 | Clean (untouched)        |
+| `/home/hatem/projects/SEO-Dashboard-phase0-worktree`   | `feat/sam-mcp-phase-0`                 | `95aeb143`                 | Preserved (untouched)    |
+| `/home/hatem/projects/SEO-Dashboard-phase1-worktree`   | `feat/sam-mcp-phase-1`                 | `39381b3c`                 | Preserved (untouched)    |
+| `/home/hatem/projects/SEO-Dashboard-phase2-worktree`   | `feat/sam-mcp-phase-2`                 | `77a04f9c`                 | Preserved (untouched)    |
+| `/home/hatem/projects/SEO-Dashboard-phase3-worktree`   | `feat/sam-mcp-phase-3`                 | `48ebeca6`                 | Preserved (untouched)    |
+| `/home/hatem/projects/SEO-Dashboard-phase3.1-worktree` | `feat/sam-mcp-phase-3.1`               | `9069392d`                 | Preserved (untouched)    |
+| `/home/hatem/projects/SEO-Dashboard-phase3.2-worktree` | `feat/sam-mcp-phase-3.2`               | `b7ed6591` (+ docs commit) | Active Phase 3.2 runtime |
 
 `origin/main` was fetched read-only and points to `de58ab4696eba41dbf95a79075ed8b21b38be428`, which is the exact merge base of the entire Phase 0–3.2 chain.
 

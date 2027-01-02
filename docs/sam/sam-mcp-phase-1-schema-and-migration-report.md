@@ -10,15 +10,15 @@
 
 All seven tables are paired in `src/db/sam.schema.ts` and `src/db/pg/sam.schema.ts`, share enum definitions in `src/db/samMcpColumnEnums.ts`, and are exported from `src/db/schema.ts`:
 
-| Table | Purpose | Key Constraints & Indexes |
-|---|---|---|
-| `sam_mcp_connections` | Active/disabled/disconnected scoped MCP server definitions | `CHECK sam_mcp_connections_scope_check`: `((project_id IS NOT NULL AND owner_user_id IS NULL) OR (project_id IS NULL AND owner_user_id IS NOT NULL))`; `UNIQUE (organization_id, id)`; indexes on `(organization_id, project_id, status)` and `(organization_id, owner_user_id, status)`; `execution_mode` locked to `'analysis_only'`. |
-| `sam_mcp_legacy_quarantine` | Staging table for legacy org-scoped KV connections | `UNIQUE (organization_id, legacy_server_id)`; `import_status IN ('quarantined','promoted','discarded')`; preserves `credential_ciphertext` verbatim; structurally isolated from active connection queries. |
-| `sam_mcp_credentials` | Versioned encrypted credentials per connection | PK `(organization_id, connection_id, version)`; FK → `sam_mcp_connections (organization_id, id)` `ON DELETE CASCADE`; partial unique index `sam_mcp_credentials_active_idx` where `revoked_at IS NULL`. |
-| `sam_mcp_tools` | Versioned discovered tool catalog per connection | PK `(organization_id, connection_id, id)`; unique `model_alias` per connection/org (`sam_mcp_tools_alias_unique`); tracks `remote_name`, `identity_discriminator`, `ability_slug`, `schema_fingerprint`, `catalog_version`, `side_effect_hint`, `retired_at`. |
-| `sam_mcp_tool_grants` | Explicit default-deny tool grants bound to `schema_fingerprint` | FK → `sam_mcp_tools`; partial unique active grant index where `revoked_at IS NULL`; revoking or changing schema invalidates prior grant. |
-| `sam_mcp_operations` | Pre-dispatch & finalized execution receipts | Records `operation_kind` (`read` / `write_blocked`), `status` (`executing` / `ok` / `error` / `blocked`), SHA-256 `argument_hash` (zero raw arguments), `catalog_version`, `credential_version`, `duration_ms`, `error_code`. |
-| `sam_mcp_operation_events` | Metadata-only audit event stream | Zero credentials, zero raw request/response bodies; records `event_type`, `status_code`, `error_code`, `duration_ms`, `actor_user_id`, `created_at`. |
+| Table                       | Purpose                                                         | Key Constraints & Indexes                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sam_mcp_connections`       | Active/disabled/disconnected scoped MCP server definitions      | `CHECK sam_mcp_connections_scope_check`: `((project_id IS NOT NULL AND owner_user_id IS NULL) OR (project_id IS NULL AND owner_user_id IS NOT NULL))`; `UNIQUE (organization_id, id)`; indexes on `(organization_id, project_id, status)` and `(organization_id, owner_user_id, status)`; `execution_mode` locked to `'analysis_only'`. |
+| `sam_mcp_legacy_quarantine` | Staging table for legacy org-scoped KV connections              | `UNIQUE (organization_id, legacy_server_id)`; `import_status IN ('quarantined','promoted','discarded')`; preserves `credential_ciphertext` verbatim; structurally isolated from active connection queries.                                                                                                                              |
+| `sam_mcp_credentials`       | Versioned encrypted credentials per connection                  | PK `(organization_id, connection_id, version)`; FK → `sam_mcp_connections (organization_id, id)` `ON DELETE CASCADE`; partial unique index `sam_mcp_credentials_active_idx` where `revoked_at IS NULL`.                                                                                                                                 |
+| `sam_mcp_tools`             | Versioned discovered tool catalog per connection                | PK `(organization_id, connection_id, id)`; unique `model_alias` per connection/org (`sam_mcp_tools_alias_unique`); tracks `remote_name`, `identity_discriminator`, `ability_slug`, `schema_fingerprint`, `catalog_version`, `side_effect_hint`, `retired_at`.                                                                           |
+| `sam_mcp_tool_grants`       | Explicit default-deny tool grants bound to `schema_fingerprint` | FK → `sam_mcp_tools`; partial unique active grant index where `revoked_at IS NULL`; revoking or changing schema invalidates prior grant.                                                                                                                                                                                                |
+| `sam_mcp_operations`        | Pre-dispatch & finalized execution receipts                     | Records `operation_kind` (`read` / `write_blocked`), `status` (`executing` / `ok` / `error` / `blocked`), SHA-256 `argument_hash` (zero raw arguments), `catalog_version`, `credential_version`, `duration_ms`, `error_code`.                                                                                                           |
+| `sam_mcp_operation_events`  | Metadata-only audit event stream                                | Zero credentials, zero raw request/response bodies; records `event_type`, `status_code`, `error_code`, `duration_ms`, `actor_user_id`, `created_at`.                                                                                                                                                                                    |
 
 ---
 
@@ -27,6 +27,7 @@ All seven tables are paired in `src/db/sam.schema.ts` and `src/db/pg/sam.schema.
 `src/db/runBatch.ts` was extended minimally with lazy dialect imports and an optional injected `sqliteDb` parameter for libSQL parity tests — **zero direct `.batch(` calls exist outside `src/db/runBatch.ts`**.
 
 Atomic batches guard all authorization-relevant mutations:
+
 - **Credential rotation:** revokes prior active credential version and inserts `version + 1` in one batch.
 - **Catalog upsert:** retires vanished tools, updates/inserts discovered tools, invalidates grants on changed `schemaFingerprint`, and bumps `catalog_version` with optimistic `expectedConfigVersion` / `expectedCatalogVersion` checks.
 - **Tool grant update:** verifies active non-retired tool matching exact `schemaFingerprint` and `catalog_version`, revokes old grant, inserts new grant atomically.
@@ -39,6 +40,7 @@ Atomic batches guard all authorization-relevant mutations:
 ## 3. Legacy KV Migration & Quarantine (`P1-T05`)
 
 Resolves the conflict between the XOR scope invariant and legacy org-wide KV entries (`sam3:external_mcp:<organizationId>`):
+
 1. **Idempotent import:** `importLegacyKvConnectionsToQuarantine` generates deterministic IDs `mcpq_<sha256(orgId, legacyServerId)>` and inserts with `ON CONFLICT DO NOTHING`. Duplicate runs never duplicate or overwrite promoted/discarded entries.
 2. **Disabled & unassigned by default:** No automatic project or owner assignment; invisible to `listActiveConnectionsForScope()`, tool discovery, chat, skills, workflows, and invocation.
 3. **Credential handling:** Calls `inspectLegacyKvCredential` without returning plaintext, recording `credential_status` (`none` / `present` / `unreadable`) and `credential_key_id`. Unreadable credentials cannot be promoted without explicit new credential entry.

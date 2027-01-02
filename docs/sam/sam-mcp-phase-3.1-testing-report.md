@@ -19,21 +19,21 @@ Pre-production gates explicitly kept out of scope by Phase 3.1 instructions (pub
 
 ## 2. Exact Verification Matrix (Commit `586a5a83` / Companion `1.1.1`)
 
-| # | Gate / Command | Observed Result | Duration / Notes |
-| --- | --- | --- | --- |
-| 1 | PHP syntax lint (`wordpress:cli-php8.3`) | **`17/17` PHP files clean (`0` errors)** | All files in `wordpress/openseo-wordpress-companion/` |
-| 2 | PHP unit tests (`wordpress:cli-php8.3`) | **`68/68` read + `10/10` write = `78/78` passed, `0` failed** | Includes `1.1.1` concurrency & 7-field SEO allowlist assertions |
-| 3 | Companion `1.1.1` ZIP double-build | **MATCH — SHA-256 `ac8018079cb85359a96a2741e2e99fd44a471558007903830f6a43a4f797c3d2`** | `dist/wordpress/openseo-wordpress-companion-1.1.1.zip` (18 files) |
-| 4 | Live Docker WP `6.9.4` Site A (Yoast `28.0` + Elementor `4.4.6`) & Site B (Rank Math `1.0.285`) concurrency probes | **6/6 scenarios passed on both sites + InnoDB row-lock race proof (`1.407s`)** | See Section 3 below; containers cleanly stopped (`Exited (0)`) |
-| 5 | Live 10-field SEO set/readback/clear/readback matrix (Sites A & B) | **7 fields verified writable; 3 fields disabled (`og_image`, `twitter_title`, `twitter_description`)** | Removed unmanaged companion keys/flags from `WRITABLE_FIELDS` & Zod schema |
-| 6 | Full Vitest regression (`pnpm test --reporter=dot`) | **`644 passed \| 3 skipped (647)` files; `6522 passed \| 8 skipped (6530)` tests; `0` failed** | `194.05s` (transform `36.44s`, setup `8.86s`, collect `688.46s`, tests `363.97s`) |
-| 7 | Full repo lint (`pnpm lint` = `oxlint . --type-aware`) | **`0` errors, `167` pre-existing warnings (`0` new warnings)** | `15.0s` across repository |
-| 8 | Production build + TypeScript (`NODE_OPTIONS="--max-old-space-size=4096" pnpm build`) | **Exit `0` (`vite build` client `12.76s` / server `38.32s`, `tsc --noEmit` `0` errors)** | Verified clean client + server bundles and full typecheck |
-| 9 | Prettier check (`pnpm exec prettier --check` on all 35 new/modified TS/TSX files) | **All matched files use Prettier code style! (`0` issues)** | Verified across routes, UI, shared helpers, server, tests, and E2E |
-| 10 | Chrome Playwright E2E — `e2e/sam-external-mcp.spec.ts` | **`1 passed`, `0` failed** | `17.5s` (isolated D1) |
-| 11 | Chrome Playwright E2E — `e2e/sam-mcp-manager.spec.ts` | **`1 passed`, `0` failed** | `19.1s`, total `43.4s` (captures 7 real UI screenshots) |
-| 12 | Chrome Playwright E2E — `e2e/sam-wordpress-read.spec.ts` | **`1 passed`, `0` failed** | `22.5s` (live pinned gateway + WP fixture) |
-| 13 | Chrome Playwright E2E — `e2e/sam-wordpress-write-approval.spec.ts` | **`1 passed`, `0` failed** | `29.3s`, total `53.8s` (live pinned gateway + approved draft write + readback) |
+| #   | Gate / Command                                                                                                     | Observed Result                                                                                        | Duration / Notes                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 1   | PHP syntax lint (`wordpress:cli-php8.3`)                                                                           | **`17/17` PHP files clean (`0` errors)**                                                               | All files in `wordpress/openseo-wordpress-companion/`                             |
+| 2   | PHP unit tests (`wordpress:cli-php8.3`)                                                                            | **`68/68` read + `10/10` write = `78/78` passed, `0` failed**                                          | Includes `1.1.1` concurrency & 7-field SEO allowlist assertions                   |
+| 3   | Companion `1.1.1` ZIP double-build                                                                                 | **MATCH — SHA-256 `ac8018079cb85359a96a2741e2e99fd44a471558007903830f6a43a4f797c3d2`**                 | `dist/wordpress/openseo-wordpress-companion-1.1.1.zip` (18 files)                 |
+| 4   | Live Docker WP `6.9.4` Site A (Yoast `28.0` + Elementor `4.4.6`) & Site B (Rank Math `1.0.285`) concurrency probes | **6/6 scenarios passed on both sites + InnoDB row-lock race proof (`1.407s`)**                         | See Section 3 below; containers cleanly stopped (`Exited (0)`)                    |
+| 5   | Live 10-field SEO set/readback/clear/readback matrix (Sites A & B)                                                 | **7 fields verified writable; 3 fields disabled (`og_image`, `twitter_title`, `twitter_description`)** | Removed unmanaged companion keys/flags from `WRITABLE_FIELDS` & Zod schema        |
+| 6   | Full Vitest regression (`pnpm test --reporter=dot`)                                                                | **`644 passed \| 3 skipped (647)` files; `6522 passed \| 8 skipped (6530)` tests; `0` failed**         | `194.05s` (transform `36.44s`, setup `8.86s`, collect `688.46s`, tests `363.97s`) |
+| 7   | Full repo lint (`pnpm lint` = `oxlint . --type-aware`)                                                             | **`0` errors, `167` pre-existing warnings (`0` new warnings)**                                         | `15.0s` across repository                                                         |
+| 8   | Production build + TypeScript (`NODE_OPTIONS="--max-old-space-size=4096" pnpm build`)                              | **Exit `0` (`vite build` client `12.76s` / server `38.32s`, `tsc --noEmit` `0` errors)**               | Verified clean client + server bundles and full typecheck                         |
+| 9   | Prettier check (`pnpm exec prettier --check` on all 35 new/modified TS/TSX files)                                  | **All matched files use Prettier code style! (`0` issues)**                                            | Verified across routes, UI, shared helpers, server, tests, and E2E                |
+| 10  | Chrome Playwright E2E — `e2e/sam-external-mcp.spec.ts`                                                             | **`1 passed`, `0` failed**                                                                             | `17.5s` (isolated D1)                                                             |
+| 11  | Chrome Playwright E2E — `e2e/sam-mcp-manager.spec.ts`                                                              | **`1 passed`, `0` failed**                                                                             | `19.1s`, total `43.4s` (captures 7 real UI screenshots)                           |
+| 12  | Chrome Playwright E2E — `e2e/sam-wordpress-read.spec.ts`                                                           | **`1 passed`, `0` failed**                                                                             | `22.5s` (live pinned gateway + WP fixture)                                        |
+| 13  | Chrome Playwright E2E — `e2e/sam-wordpress-write-approval.spec.ts`                                                 | **`1 passed`, `0` failed**                                                                             | `29.3s`, total `53.8s` (live pinned gateway + approved draft write + readback)    |
 
 ---
 
@@ -90,15 +90,15 @@ Included and passing inside the full `644 passed | 3 skipped (647)` Vitest run:
 
 Identical to the Phase 3 baseline (`8` skipped tests gated behind live external credentials/env flags — **none** are Phase 3.1 unit/UI/manager tests):
 
-| File | Gate | Count |
-| --- | --- | --- |
-| `src/server/email/loops.spike.test.ts` | `describe.skipIf(!hasLiveEnv)` (spec 009 live email provider checks) | `3` |
-| `src/server/features/rank-tracking/services/livePausedAccountCheck.test.ts` | `it.skipIf(!runLive)` | `1` |
-| `src/server/features/sam/wordpress/samWordPressLiveWriteGateway.integration.test.ts` | `describe.skipIf(!hasCreds)` (2 `describe.skipIf` blocks; live WP creds required) | `1` |
-| `src/server/features/sam/wordpress/samWordPressLiveGateway.integration.test.ts` | Live WP creds required | `1` |
-| `src/server/features/sam/mcp/phase0/samMcpPhase0Security.test.ts` | `describe.skipIf(!hasCreds)` | `1` |
-| `src/server/features/sam/mcp/phase0/samMcpPhase0WordPress.integration.test.ts` | `describe.skipIf(!hasCreds)` | `1` |
-| **Total** | | **`8` skipped tests (`3` fully skipped files)** |
+| File                                                                                 | Gate                                                                              | Count                                           |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `src/server/email/loops.spike.test.ts`                                               | `describe.skipIf(!hasLiveEnv)` (spec 009 live email provider checks)              | `3`                                             |
+| `src/server/features/rank-tracking/services/livePausedAccountCheck.test.ts`          | `it.skipIf(!runLive)`                                                             | `1`                                             |
+| `src/server/features/sam/wordpress/samWordPressLiveWriteGateway.integration.test.ts` | `describe.skipIf(!hasCreds)` (2 `describe.skipIf` blocks; live WP creds required) | `1`                                             |
+| `src/server/features/sam/wordpress/samWordPressLiveGateway.integration.test.ts`      | Live WP creds required                                                            | `1`                                             |
+| `src/server/features/sam/mcp/phase0/samMcpPhase0Security.test.ts`                    | `describe.skipIf(!hasCreds)`                                                      | `1`                                             |
+| `src/server/features/sam/mcp/phase0/samMcpPhase0WordPress.integration.test.ts`       | `describe.skipIf(!hasCreds)`                                                      | `1`                                             |
+| **Total**                                                                            |                                                                                   | **`8` skipped tests (`3` fully skipped files)** |
 
 ---
 

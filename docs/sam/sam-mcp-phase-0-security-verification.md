@@ -2,6 +2,7 @@
 
 **Date:** 2027-01-01  
 **Suites Executed:**
+
 - `src/server/features/sam/mcp/phase0/samMcpPhase0Security.test.ts` (**3/3 passed**, including live WordPress Site A role/capability denial across `sam_seo_reader`, `subscriber`, and `editor`)
 - `src/server/features/sam/mcp/phase0/samMcpPhase0NetworkSecurity.test.ts` (**8/8 passed**)
 
@@ -10,6 +11,7 @@
 ## 1. Ability-Level Authorization & Negative Denial Proof
 
 ### SAM-side wrapper guard (`phase0AbilityPolicy.ts`)
+
 - **Allowlisted read-only call passed:** `mcp-adapter-execute-ability` with `webmastery-site-toolkit-for-mcp/list-posts` and valid `{ per_page: 5 }`.
 - **15 attack classes × 4 entry points (`chat`, `skill`, `workflow`, `direct_api`) = 60/60 DENIED**, even when `skillRequestedAbilities` tried to request writes and `promptClaimedApproval: true` was injected:
   - Unknown ability slug, `create-post`, `bulk-publish-posts`, `delete-post`, `activate-plugin`, `switch-theme`, `update-option`, `update-user-role`, `custom/query-db`, `custom/file-write`.
@@ -20,6 +22,7 @@
 - **Observed live bonus risk:** Site A (Elementor `4.4.6`) injected `elementor-enable-elementor-abilities` as a **top-level MCP tool** on the default server. Any Phase 1+ allowlist must default-deny all unexpected top-level tools.
 
 ### Live WordPress server-side enforcement (Site A)
+
 - **`sam_seo_reader` (only `read` cap) & `subscriber`:**
   - REST negative tests: `POST /wp/v2/posts`, `POST /wp/v2/posts/:id`, `DELETE /wp/v2/posts/:id?force=true`, `POST /wp/v2/settings`, `GET /wp/v2/plugins` → **ALL returned `401`/`403`**.
   - Live MCP `execute-ability` negative tests: **13/13 DENIED** (`list-posts`, `get-post`, `seo-analyze-post`, `get-yoast-metadata`, `create-post`, `update-post`, `delete-post`, `bulk-publish-posts`, `list-plugins`, `activate-plugin`, `list-users`, `security-audit`, `database-health`).
@@ -31,18 +34,18 @@
 
 ## 2. Outbound Network Security Audit (`src/server/lib/audit/url-policy.ts`)
 
-| Check | Status | Observed Evidence |
-|---|---|---|
-| Private/loopback IPv4 (`127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`, `169.254.169.254`, `100.64/10`, `0.0.0.0`) | **PASS (blocked)** | All rejected by `normalizeAndValidateStartUrl`. |
-| Blocked hostnames (`localhost`, `.internal`, `.local`, `metadata.google.internal`) | **PASS (blocked)** | All rejected. |
-| IPv6 loopback/ULA/link-local/mapped (`::1`, `::`, `fc00::1`, `fd00:ec2::254`, `fe80::1`, `::ffff:127.0.0.1`, `::ffff:7f00:1`) | **PASS (blocked)** | All rejected. |
-| **NAT64 IPv6 (`http://[64:ff9b::127.0.0.1]/mcp`)** | **GAP (allowed)** | `url-policy.ts` does NOT check `64:ff9b::/96` (unlike `docker/sam-browser-bridge/ssrf.mjs`, which already blocks it!). |
-| **Non-HTTP scheme smuggling (`file:///etc/passwd`)** | **GAP (rewritten)** | `url-policy.ts` prepends `https://` to any string not starting with `http://` or `https://`, rewriting `file:///etc/passwd` to `https://file///etc/passwd` instead of throwing. |
-| **DNS failure handling (DoH unreachable/timeout)** | **GAP (fails open)** | `hostnameResolvesToBlockedAddress` catches all errors and returns `false` — passes unverified hostnames when Cloudflare DoH fails! |
-| **DNS rebinding (TOCTOU)** | **GAP (not prevented by preflight)** | Demonstrated via simulated lookup flip (`93.184.216.34` on preflight → `127.0.0.1` at dial time). `fetch()` resolves DNS separately from `normalizeAndValidateStartUrl`. |
-| Redirect rejection & credential forwarding | **PASS** | `redirect: "manual"` returns `302` without sending `Authorization` to redirect target (`targetReceivedAuth: []`). |
-| Invalid / self-signed TLS rejection | **PASS** | Node `fetch()` rejected a freshly generated self-signed X.509 cert by default. |
-| Streaming response byte cap | **Demonstrated** | Streaming `ReadableStream` reader aborted at >1 MB (`aborted: true`); note current `samExternalMcpClient.ts` checks length **after** buffering full `response.text()`. |
+| Check                                                                                                                         | Status                               | Observed Evidence                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Private/loopback IPv4 (`127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`, `169.254.169.254`, `100.64/10`, `0.0.0.0`)             | **PASS (blocked)**                   | All rejected by `normalizeAndValidateStartUrl`.                                                                                                                                 |
+| Blocked hostnames (`localhost`, `.internal`, `.local`, `metadata.google.internal`)                                            | **PASS (blocked)**                   | All rejected.                                                                                                                                                                   |
+| IPv6 loopback/ULA/link-local/mapped (`::1`, `::`, `fc00::1`, `fd00:ec2::254`, `fe80::1`, `::ffff:127.0.0.1`, `::ffff:7f00:1`) | **PASS (blocked)**                   | All rejected.                                                                                                                                                                   |
+| **NAT64 IPv6 (`http://[64:ff9b::127.0.0.1]/mcp`)**                                                                            | **GAP (allowed)**                    | `url-policy.ts` does NOT check `64:ff9b::/96` (unlike `docker/sam-browser-bridge/ssrf.mjs`, which already blocks it!).                                                          |
+| **Non-HTTP scheme smuggling (`file:///etc/passwd`)**                                                                          | **GAP (rewritten)**                  | `url-policy.ts` prepends `https://` to any string not starting with `http://` or `https://`, rewriting `file:///etc/passwd` to `https://file///etc/passwd` instead of throwing. |
+| **DNS failure handling (DoH unreachable/timeout)**                                                                            | **GAP (fails open)**                 | `hostnameResolvesToBlockedAddress` catches all errors and returns `false` — passes unverified hostnames when Cloudflare DoH fails!                                              |
+| **DNS rebinding (TOCTOU)**                                                                                                    | **GAP (not prevented by preflight)** | Demonstrated via simulated lookup flip (`93.184.216.34` on preflight → `127.0.0.1` at dial time). `fetch()` resolves DNS separately from `normalizeAndValidateStartUrl`.        |
+| Redirect rejection & credential forwarding                                                                                    | **PASS**                             | `redirect: "manual"` returns `302` without sending `Authorization` to redirect target (`targetReceivedAuth: []`).                                                               |
+| Invalid / self-signed TLS rejection                                                                                           | **PASS**                             | Node `fetch()` rejected a freshly generated self-signed X.509 cert by default.                                                                                                  |
+| Streaming response byte cap                                                                                                   | **Demonstrated**                     | Streaming `ReadableStream` reader aborted at >1 MB (`aborted: true`); note current `samExternalMcpClient.ts` checks length **after** buffering full `response.text()`.          |
 
 ---
 
@@ -55,6 +58,7 @@ Verified from `wrangler.jsonc` (`compatibility_date: "2025-09-02"`, `compatibili
 3. **Self-hosted Docker / local `workerd` (`wrangler dev`):** Does NOT inherit Cloudflare's edge SSRF firewall; inside Docker, an unguarded `fetch()` could reach internal services (`openseo-sam-searxng`, `openseo-sam-browser-bridge`, metadata endpoints) if DNS rebinding occurs.
 
 ### Required Architectural Recommendation (Phase 1 Prerequisite)
+
 - **Do NOT enable arbitrary user-supplied external MCP URLs on self-hosted Docker or production Workers until:**
   1. `url-policy.ts` is hardened to: reject non-`http(s)` schemes before normalization, block NAT64 (`64:ff9b::/96`), **fail closed** on DNS errors, and enforce HTTPS-only for production external MCP connections.
   2. `samExternalMcpClient.ts` enforces a **streaming byte cap** (aborting before buffering >1 MB) rather than post-`response.text()`.

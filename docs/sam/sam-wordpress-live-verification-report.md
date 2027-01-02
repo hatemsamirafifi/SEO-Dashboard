@@ -3,6 +3,7 @@
 **Companion Plugin Version:** `1.1.1` (contract `1.1.0`, DB `1.1.1`)
 **Reproducible ZIP SHA-256:** `ac8018079cb85359a96a2741e2e99fd44a471558007903830f6a43a4f797c3d2` (18 files, verified match in Phase 3.2 worktree)
 **Disposable Sites Tested:**
+
 - **Site A:** `http://127.0.0.1:18081` — WordPress `6.9.4`, PHP `8.3`, `openseo-wordpress-companion` `1.1.1`, `mcp-adapter` `0.7.4`, **Yoast SEO `28.0`**, **Elementor `4.4.6`**
 - **Site B:** `http://127.0.0.1:18082` — WordPress `6.9.4`, PHP `8.3`, `openseo-wordpress-companion` `1.1.1`, `mcp-adapter` `0.7.4`, **Rank Math `1.0.285`**
 
@@ -47,15 +48,16 @@ Executed via the real pinned gateway (`docker/sam-mcp-gateway/server.mjs`) with 
 
 A dedicated live probe simulated an admin holding an open Classic Editor tab (`T0`) while OpenSEO committed a mutation (`T1`):
 
-| Step | Action | Observed Result |
-| --- | --- | --- |
-| 1 | Admin holds active `_edit_lock` | `native_editor_lock_active: true`; OpenSEO write **blocked** with `"A WordPress editor currently holds an active edit lock on this draft. Wait until they finish, refresh state, and re-approve."` |
-| 2 | `_edit_lock` released; OpenSEO commits `T1` | `readback_verified: true` (`"P32 OpenSEO Committed T1"`) |
-| 3 | Stale Classic Editor tab submits `wp_update_post` carrying `T0` (no `_edit_lock`) | WordPress allows save (`update_error: null`), head title reverts to `"P32 Stale Probe T0"`, **`revision_count: 2`**, and OpenSEO's `T1` mutation **IS preserved in WordPress revisions** (revision `#37: "P32 OpenSEO Committed T1"`, revision `#38: "P32 Stale Probe T0"`) |
-| 4 | Subsequent OpenSEO write using `T1` token | **Blocked** (`isError: true`): `"Draft state changed since approval. Refresh and re-approve."` |
+| Step | Action                                                                            | Observed Result                                                                                                                                                                                                                                                             |
+| ---- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Admin holds active `_edit_lock`                                                   | `native_editor_lock_active: true`; OpenSEO write **blocked** with `"A WordPress editor currently holds an active edit lock on this draft. Wait until they finish, refresh state, and re-approve."`                                                                          |
+| 2    | `_edit_lock` released; OpenSEO commits `T1`                                       | `readback_verified: true` (`"P32 OpenSEO Committed T1"`)                                                                                                                                                                                                                    |
+| 3    | Stale Classic Editor tab submits `wp_update_post` carrying `T0` (no `_edit_lock`) | WordPress allows save (`update_error: null`), head title reverts to `"P32 Stale Probe T0"`, **`revision_count: 2`**, and OpenSEO's `T1` mutation **IS preserved in WordPress revisions** (revision `#37: "P32 OpenSEO Committed T1"`, revision `#38: "P32 Stale Probe T0"`) |
+| 4    | Subsequent OpenSEO write using `T1` token                                         | **Blocked** (`isError: true`): `"Draft state changed since approval. Refresh and re-approve."`                                                                                                                                                                              |
 
 ### Remaining Limitation & Impact
-- **Boundary:** Native Classic WordPress Admin does not validate OpenSEO's `concurrency_token` if a browser tab was opened before OpenSEO committed *and* `_edit_lock` is absent or bypassed.
+
+- **Boundary:** Native Classic WordPress Admin does not validate OpenSEO's `concurrency_token` if a browser tab was opened before OpenSEO committed _and_ `_edit_lock` is absent or bypassed.
 - **Mitigation & recoverability:** OpenSEO blocks edits while `_edit_lock` is held, physically blocks concurrent SQL/REST/WP-CLI writes during its atomic `FOR UPDATE` transaction window, fails closed on any subsequent OpenSEO write after a classic overwrite, and **WordPress preserves OpenSEO's committed `T1` state in post revisions** (`#37`) so editors can recover cleanly with zero permanent data loss.
 
 ---
@@ -63,7 +65,7 @@ A dedicated live probe simulated an admin holding an open Classic Editor tab (`T
 ## 5. Browser E2E Verification (Isolated Live-Fixture Gateway)
 
 - `e2e/sam-wordpress-read.spec.ts`: **`1 passed` (`36.0s`)** — EN/AR/Elementor inspection, scope isolation, truthful `connected` badge, gateway outage fail-closed.
-- `e2e/sam-wordpress-write-approval.spec.ts`: **`1 passed` (`40.0s`)** — Approval Mode, diff & high-impact review, reject/approve/execute, duplicate & stale revision protection, published `proposal_only`, RTL, gateway outage *(note: initial run timed out on 30s cold-start `waitForURL` before passing cleanly on retry).*
+- `e2e/sam-wordpress-write-approval.spec.ts`: **`1 passed` (`40.0s`)** — Approval Mode, diff & high-impact review, reject/approve/execute, duplicate & stale revision protection, published `proposal_only`, RTL, gateway outage _(note: initial run timed out on 30s cold-start `waitForURL` before passing cleanly on retry)._
 
 ---
 
@@ -79,6 +81,7 @@ A dedicated live probe simulated an admin holding an open Classic Editor tab (`T
 ## 7. Unprovisioned Pre-Production Prerequisites (Honestly Open)
 
 The following items require dedicated authorized staging resources and were **not** executed on local disposable Docker sites:
+
 1. **Public HTTPS WordPress staging endpoint** verification (real TLS cert, no loopback flags or `testCa`).
 2. **Live two-subsite WordPress Multisite** `blog_id` isolation verification.
 3. **Rendered `<head>` SEO verification** after staging publish for Yoast `28.0` indexables and Rank Math social tags (draft saves do not populate `wp_yoast_indexable`).

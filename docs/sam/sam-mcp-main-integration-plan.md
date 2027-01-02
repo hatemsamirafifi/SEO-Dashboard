@@ -19,14 +19,14 @@
 
 ## 2. Unmerged Phase Branch Chain
 
-| Branch | HEAD | Tree Prefix | Commits Ahead of `origin/main` |
-| --- | --- | --- | --- |
-| `feat/sam-mcp-phase-0` | `95aeb143` | `7d8f91cd9f61` | `1` |
-| `feat/sam-mcp-phase-1` | `39381b3c` | `906a81ae3683` | `11` |
-| `feat/sam-mcp-phase-2` | `77a04f9c` | `cc4605f7c113` | `18` |
-| `feat/sam-mcp-phase-3` | `48ebeca6` | `4a27267a96a7` | `27` |
-| `feat/sam-mcp-phase-3.1` | `9069392d` | `b8c8c3f9f26c` | `34` |
-| `feat/sam-mcp-phase-3.2` | `b7ed6591` (+ docs commit) | `d1dde75b6039` | `35` (+1 docs) |
+| Branch                   | HEAD                       | Tree Prefix    | Commits Ahead of `origin/main` |
+| ------------------------ | -------------------------- | -------------- | ------------------------------ |
+| `feat/sam-mcp-phase-0`   | `95aeb143`                 | `7d8f91cd9f61` | `1`                            |
+| `feat/sam-mcp-phase-1`   | `39381b3c`                 | `906a81ae3683` | `11`                           |
+| `feat/sam-mcp-phase-2`   | `77a04f9c`                 | `cc4605f7c113` | `18`                           |
+| `feat/sam-mcp-phase-3`   | `48ebeca6`                 | `4a27267a96a7` | `27`                           |
+| `feat/sam-mcp-phase-3.1` | `9069392d`                 | `b8c8c3f9f26c` | `34`                           |
+| `feat/sam-mcp-phase-3.2` | `b7ed6591` (+ docs commit) | `d1dde75b6039` | `35` (+1 docs)                 |
 
 Because each phase branched linearly from the previous one, merging **`feat/sam-mcp-phase-3.2`** into `main` lands the complete, verified Phase 0–3.2 history in a single reviewable PR. No earlier phase branches should be merged separately or deleted until after post-merge verification and explicit operator sign-off.
 
@@ -36,11 +36,11 @@ Because each phase branched linearly from the previous one, merging **`feat/sam-
 
 All migrations added across Phase 0–3.2 are **purely additive** (zero destructive alters or drops; Phase 3.1 & 3.2 added zero new migrations):
 
-| SQLite / D1 (`drizzle/`) | Postgres (`drizzle-pg/`) | Contents |
-| --- | --- | --- |
-| `0085_sam_external_mcp.sql` | `0062_sam_external_mcp.sql` | 7 `sam_mcp_*` tables (`connections`, `legacy_quarantine`, `credentials`, `tools`, `tool_grants`, `operations`, `operation_events`) |
-| `0086_sam_wordpress_read.sql` | `0063_sam_wordpress_read.sql` | 3 `sam_wordpress_*` tables (`sites`, `detected_plugins`, `content_types`) |
-| `0087_sam_wordpress_write_approvals.sql` | `0064_sam_wordpress_write_approvals.sql` | 3 `ALTER TABLE sam_wordpress_sites ADD` write-scope columns + 2 `sam_mcp_approval*` tables |
+| SQLite / D1 (`drizzle/`)                 | Postgres (`drizzle-pg/`)                 | Contents                                                                                                                           |
+| ---------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `0085_sam_external_mcp.sql`              | `0062_sam_external_mcp.sql`              | 7 `sam_mcp_*` tables (`connections`, `legacy_quarantine`, `credentials`, `tools`, `tool_grants`, `operations`, `operation_events`) |
+| `0086_sam_wordpress_read.sql`            | `0063_sam_wordpress_read.sql`            | 3 `sam_wordpress_*` tables (`sites`, `detected_plugins`, `content_types`)                                                          |
+| `0087_sam_wordpress_write_approvals.sql` | `0064_sam_wordpress_write_approvals.sql` | 3 `ALTER TABLE sam_wordpress_sites ADD` write-scope columns + 2 `sam_mcp_approval*` tables                                         |
 
 No schema collisions exist with any tables on `origin/main`. Note: `drizzle-pg/0062`–`0064` must receive a staging Postgres dry-run prior to deploying any Postgres environment.
 

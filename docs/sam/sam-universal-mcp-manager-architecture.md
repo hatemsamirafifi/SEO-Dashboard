@@ -12,6 +12,7 @@
 The Universal MCP Management Center consolidates Phase 1/1.1 connection management, Phase 2 WordPress read capabilities, and Phase 3 approval-controlled draft writes into a dedicated SAM surface — **without** duplicating any repository, execution gateway, credential store, or approval engine.
 
 ### Reused Core Infrastructure
+
 - `SamExternalMcpRepository` (`src/server/features/sam/mcp/SamExternalMcpRepository.ts`)
 - `SamExternalMcpApprovalRepository` (`src/server/features/sam/mcp/SamExternalMcpApprovalRepository.ts`)
 - `SamExternalMcpService` (`src/server/features/sam/mcp/SamExternalMcpService.ts`)
@@ -20,6 +21,7 @@ The Universal MCP Management Center consolidates Phase 1/1.1 connection manageme
 - Existing UI drawers/review components: `SamWordPressEndpointFields`, `SamWordPressDetailsDrawer`, `SamWordPressApprovalQueue`, `SamWordPressApprovalDiff`, `SamWordPressProposalForm`, `SamExternalMcpCredentialFields`, `SamExternalMcpConnectionPanels`, `SamExternalMcpLegacySection`
 
 ### Minimal Additive Extensions
+
 1. **Shared pure helpers (`src/shared/samExternalMcpImportExport.ts`):**
    - `MCP_SERVER_TEMPLATES`: `wordpress_read`, `wordpress_write`, `generic_streamable_http`, `generic_sse`.
    - `UNSUPPORTED_MCP_TRANSPORTS`: explicit runtime rejection descriptors for `stdio`, `local_command` (`npx`/`uvx`/`docker exec`), and `websocket`.
@@ -53,20 +55,20 @@ The Universal MCP Management Center consolidates Phase 1/1.1 connection manageme
 
 ## 3. Component Decomposition (`src/client/features/sam/mcp-manager/`)
 
-| File | Responsibility |
-| --- | --- |
-| `SamMcpManagerPage.tsx` | Shell, Scope Switcher, EN/AR + RTL `dir`, truthful egress banner, keyboard-accessible 8-section nav |
-| `McpOverviewSection.tsx` | KPI cards, pending approvals alert, quick actions, connected/staged server table |
-| `McpServersSection.tsx` | Template gallery, unsupported transport disclosures, server list |
-| `ServerEditorForm.tsx` | Create/edit connection form (WordPress endpoint builder + generic HTTPS + credential fields) |
-| `ManagedServerCard.tsx` | Server actions (Edit, Test, Refresh, Enable/Disable, Reconnect/Disconnect, Rotate, Delete w/ confirmation, drawers) |
-| `McpToolsSection.tsx` | Scope-wide tool inventory, search/filters, expandable JSON schema viewer, untrusted annotations banner, grants |
-| `McpPermissionsSection.tsx` | Global runtime policy, scope isolation summary, per-server policy selector (Autonomous locked) |
-| `McpApprovalsSection.tsx` | Scope-wide approval summary + filter chips reusing `SamWordPressApprovalQueue` & `SamWordPressApprovalDiff` |
-| `McpActivitySection.tsx` | Searchable, filterable, redacted operation + approval audit stream |
-| `McpSecuritySection.tsx` | Live security posture matrix, blocked transports, legacy quarantine section (admin/owner only) |
-| `McpSettingsSection.tsx` | Standard MCP JSON import (dry-run preview + secret stripping + `stdio` rejection) and redacted JSON export |
-| `SamExternalMcpSummaryCard.tsx` | Contextual summary card embedded in Project Settings and Skills tab |
+| File                            | Responsibility                                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SamMcpManagerPage.tsx`         | Shell, Scope Switcher, EN/AR + RTL `dir`, truthful egress banner, keyboard-accessible 8-section nav                 |
+| `McpOverviewSection.tsx`        | KPI cards, pending approvals alert, quick actions, connected/staged server table                                    |
+| `McpServersSection.tsx`         | Template gallery, unsupported transport disclosures, server list                                                    |
+| `ServerEditorForm.tsx`          | Create/edit connection form (WordPress endpoint builder + generic HTTPS + credential fields)                        |
+| `ManagedServerCard.tsx`         | Server actions (Edit, Test, Refresh, Enable/Disable, Reconnect/Disconnect, Rotate, Delete w/ confirmation, drawers) |
+| `McpToolsSection.tsx`           | Scope-wide tool inventory, search/filters, expandable JSON schema viewer, untrusted annotations banner, grants      |
+| `McpPermissionsSection.tsx`     | Global runtime policy, scope isolation summary, per-server policy selector (Autonomous locked)                      |
+| `McpApprovalsSection.tsx`       | Scope-wide approval summary + filter chips reusing `SamWordPressApprovalQueue` & `SamWordPressApprovalDiff`         |
+| `McpActivitySection.tsx`        | Searchable, filterable, redacted operation + approval audit stream                                                  |
+| `McpSecuritySection.tsx`        | Live security posture matrix, blocked transports, legacy quarantine section (admin/owner only)                      |
+| `McpSettingsSection.tsx`        | Standard MCP JSON import (dry-run preview + secret stripping + `stdio` rejection) and redacted JSON export          |
+| `SamExternalMcpSummaryCard.tsx` | Contextual summary card embedded in Project Settings and Skills tab                                                 |
 
 ## 4. SAM Dynamic Tool Exposure & Compatibility
 

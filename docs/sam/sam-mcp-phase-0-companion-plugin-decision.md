@@ -3,7 +3,7 @@
 **Date:** 2027-01-01  
 **Decision:** **YES — A minimal, GPL-2.0-or-later OpenSEO WordPress Companion Plugin IS REQUIRED before production read-only separation OR production writes.**
 
-*(Per Phase 0 constraints, the companion plugin has NOT been implemented in Phase 0.)*
+_(Per Phase 0 constraints, the companion plugin has NOT been implemented in Phase 0.)_
 
 ---
 
@@ -11,18 +11,18 @@
 
 Evaluated directly against `WordPress/mcp-adapter v0.7.4` and `webmastery-site-toolkit-for-mcp v3.2.2` PHP source code:
 
-| Requirement | Adapter `v0.7.4` + Webmastery `v3.2.2` | Verdict | Source Evidence |
-|---|---|---|---|
-| Pure read-only WP user can read posts/pages/SEO | **NO** — `list-posts` requires `edit_posts`, `list-pages` requires `edit_pages`, `get-post`/`seo-analyze-post`/`get-*-metadata` require `edit_post` | **GAP** | `class-posts.php:196,208`; `class-seo.php:111,355-363` |
-| Fixed ability exposure (no generic wrapper bypass) | **PARTIAL** — Adapter default server exposes generic `mcp-adapter/execute-ability` | **GAP** | `DefaultServerFactory.php:54-58` |
-| Draft-only creation | **NO** — `create-post` defaults to `draft` but accepts `status: publish/future/private/pending` | **GAP** | `class-posts.php:108,162-164` |
-| Deny publishing via generic update ability | **NO** — `update-post` allows setting `status: publish/future` whenever caller holds `publish_posts` | **GAP** | `class-posts.php:139-141,162-164` |
-| Revision precondition (`base_revision` / `expected_modified_gmt`) | **NO** — no optimistic concurrency check exists anywhere in `includes/` | **GAP** | Verified via grep across `includes/` |
-| Mutation idempotency key | **NO** — no server-side idempotency token / replay guard for `create-post` or `update-post` | **GAP** | Verified via grep across `includes/` |
-| Atomic content + SEO metadata draft | **NO** — ability description explicitly states steps are non-atomic | **GAP** | `class-posts.php:220` |
-| Rank Math SEO metadata writes | **NO** — explicitly inspect-only (`// Inspect-only: never writable`) | **GAP** | `class-post-meta.php:54` |
-| Elementor ownership detection & protection | **NO** — no `_elementor_edit_mode` guard or block/layout preservation check | **GAP** | Verified via grep across `includes/` |
-| Mutation reconciliation (`lookup by idempotency key`) | **NO** — timeout post-dispatch cannot look up whether remote post was created | **GAP** | Absent in `includes/` |
+| Requirement                                                       | Adapter `v0.7.4` + Webmastery `v3.2.2`                                                                                                              | Verdict | Source Evidence                                        |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------ |
+| Pure read-only WP user can read posts/pages/SEO                   | **NO** — `list-posts` requires `edit_posts`, `list-pages` requires `edit_pages`, `get-post`/`seo-analyze-post`/`get-*-metadata` require `edit_post` | **GAP** | `class-posts.php:196,208`; `class-seo.php:111,355-363` |
+| Fixed ability exposure (no generic wrapper bypass)                | **PARTIAL** — Adapter default server exposes generic `mcp-adapter/execute-ability`                                                                  | **GAP** | `DefaultServerFactory.php:54-58`                       |
+| Draft-only creation                                               | **NO** — `create-post` defaults to `draft` but accepts `status: publish/future/private/pending`                                                     | **GAP** | `class-posts.php:108,162-164`                          |
+| Deny publishing via generic update ability                        | **NO** — `update-post` allows setting `status: publish/future` whenever caller holds `publish_posts`                                                | **GAP** | `class-posts.php:139-141,162-164`                      |
+| Revision precondition (`base_revision` / `expected_modified_gmt`) | **NO** — no optimistic concurrency check exists anywhere in `includes/`                                                                             | **GAP** | Verified via grep across `includes/`                   |
+| Mutation idempotency key                                          | **NO** — no server-side idempotency token / replay guard for `create-post` or `update-post`                                                         | **GAP** | Verified via grep across `includes/`                   |
+| Atomic content + SEO metadata draft                               | **NO** — ability description explicitly states steps are non-atomic                                                                                 | **GAP** | `class-posts.php:220`                                  |
+| Rank Math SEO metadata writes                                     | **NO** — explicitly inspect-only (`// Inspect-only: never writable`)                                                                                | **GAP** | `class-post-meta.php:54`                               |
+| Elementor ownership detection & protection                        | **NO** — no `_elementor_edit_mode` guard or block/layout preservation check                                                                         | **GAP** | Verified via grep across `includes/`                   |
+| Mutation reconciliation (`lookup by idempotency key`)             | **NO** — timeout post-dispatch cannot look up whether remote post was created                                                                       | **GAP** | Absent in `includes/`                                  |
 
 ---
 
@@ -52,4 +52,4 @@ Keep scope strictly minimal — **8 narrow abilities maximum**, gated by dedicat
 
 **Dedicated custom MCP server endpoint option:** Register an `openseo-editorial` MCP server via `McpAdapter::create_server()` exposing **only** those typed abilities directly (eliminating the generic `execute-ability` wrapper for OpenSEO-managed sites while keeping Webmastery compatibility for read-only discovery).
 
-*(Implementation deferred until Phase 3 approval.)*
+_(Implementation deferred until Phase 3 approval.)_

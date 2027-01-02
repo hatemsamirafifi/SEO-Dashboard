@@ -8,20 +8,21 @@
 
 ## 1. Canonical Repository & Isolated Worktree
 
-| Item | Observed Value |
-|---|---|
-| Canonical repository | `/home/hatem/projects/SEO-Dashboard` |
-| Canonical branch (left untouched) | `fix/seranking-gsc-keyword-resilience` at `f08297c8a084131a4db2a3a06139c6f8ca55752f` |
-| PR #35 status | **`MERGED`** (`2027-01-01T13:00:04Z`) into `main`, merge commit **`de58ab4696eba41dbf95a79075ed8b21b38be428`** |
-| Updated `origin/main` | `de58ab4696eba41dbf95a79075ed8b21b38be428` (fetched cleanly from `origin`) |
-| Isolated Phase 0 worktree | `/home/hatem/projects/SEO-Dashboard-phase0-worktree` |
-| Phase 0 branch | `feat/sam-mcp-phase-0` tracking `origin/main` (`de58ab46`) |
-| Secondary checkout (untouched) | `/media/hatem/Driver E/SEO-Dashboard` (not modified) |
-| Existing prunable worktrees | 9 Windows-era entries (`1` on `C:`, `8` on `F:`) — **not pruned or modified** |
+| Item                              | Observed Value                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Canonical repository              | `/home/hatem/projects/SEO-Dashboard`                                                                           |
+| Canonical branch (left untouched) | `fix/seranking-gsc-keyword-resilience` at `f08297c8a084131a4db2a3a06139c6f8ca55752f`                           |
+| PR #35 status                     | **`MERGED`** (`2027-01-01T13:00:04Z`) into `main`, merge commit **`de58ab4696eba41dbf95a79075ed8b21b38be428`** |
+| Updated `origin/main`             | `de58ab4696eba41dbf95a79075ed8b21b38be428` (fetched cleanly from `origin`)                                     |
+| Isolated Phase 0 worktree         | `/home/hatem/projects/SEO-Dashboard-phase0-worktree`                                                           |
+| Phase 0 branch                    | `feat/sam-mcp-phase-0` tracking `origin/main` (`de58ab46`)                                                     |
+| Secondary checkout (untouched)    | `/media/hatem/Driver E/SEO-Dashboard` (not modified)                                                           |
+| Existing prunable worktrees       | 9 Windows-era entries (`1` on `C:`, `8` on `F:`) — **not pruned or modified**                                  |
 
 ### Verification of SAM Architecture Unchanged Since Audit
 
 Command:
+
 ```bash
 git -C /home/hatem/projects/SEO-Dashboard diff --stat fadd4f7f..origin/main -- \
   src/server/features/sam \
@@ -37,6 +38,7 @@ git -C /home/hatem/projects/SEO-Dashboard diff --stat fadd4f7f..origin/main -- \
 ## 2. Applicable Agent Instruction Files
 
 Verified identical in canonical repo and Phase 0 worktree:
+
 - `AGENTS.md` (engineering principles, SQLite/D1 + Postgres parity, Zod validation, TanStack server fn → service → repo, papercuts, Greptile review rules, TODO MCP rules)
 - `CLAUDE.md` (identical copy)
 
@@ -44,16 +46,17 @@ Verified identical in canonical repo and Phase 0 worktree:
 
 ## 3. Installed Runtime & Dependency Versions (`package.json`)
 
-| Dependency | Pinned Spec |
-|---|---|
-| `@modelcontextprotocol/sdk` | `1.29.0` (exports `Client`, `StreamableHTTPClientTransport`, `McpServer`, `WebStandardStreamableHTTPServerTransport`, `SSEClientTransport`, `StdioClientTransport`) |
-| `ai` | `^6.0.258` |
-| `zod` | `^4.6.7` |
-| `wrangler` | `^4.105.0` |
-| `vitest` | `^3.2.6` |
-| JSON Schema validator (e.g., `ajv`) | **None installed** (only `zod`) — relevant gap for Phase 1 dynamic MCP `inputSchema` validation |
+| Dependency                          | Pinned Spec                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@modelcontextprotocol/sdk`         | `1.29.0` (exports `Client`, `StreamableHTTPClientTransport`, `McpServer`, `WebStandardStreamableHTTPServerTransport`, `SSEClientTransport`, `StdioClientTransport`) |
+| `ai`                                | `^6.0.258`                                                                                                                                                          |
+| `zod`                               | `^4.6.7`                                                                                                                                                            |
+| `wrangler`                          | `^4.105.0`                                                                                                                                                          |
+| `vitest`                            | `^3.2.6`                                                                                                                                                            |
+| JSON Schema validator (e.g., `ajv`) | **None installed** (only `zod`) — relevant gap for Phase 1 dynamic MCP `inputSchema` validation                                                                     |
 
 `wrangler.jsonc` runtime settings:
+
 - `compatibility_date`: `"2025-09-02"`
 - `compatibility_flags`: `["nodejs_compat", "global_fetch_strictly_public"]`
 
@@ -62,7 +65,7 @@ Verified identical in canonical repo and Phase 0 worktree:
 ## 4. Reconciliation with `SAM-Universal-MCP-Platform-Master-Plan.md`
 
 - Location: `/home/hatem/projects/SEO-Dashboard/SAM-Universal-MCP-Platform-Master-Plan.md` (`41,013` bytes, ignored in Git via `.gitignore:72`).
-- Document status: *"Approved roadmap / not yet implemented"*.
+- Document status: _"Approved roadmap / not yet implemented"_.
 - Reconciled invariants carried into Phase 0 and revised Phase 1:
   1. **Universal MCP Core:** WordPress-specific semantics stay outside SAM's core agent loop and outside the generic MCP transport client.
   2. **Three Execution Modes:** `Analysis Only`, `Approval Mode` (default for writes), and `Autonomous Mode` (disabled until separate acceptance/security gates pass).

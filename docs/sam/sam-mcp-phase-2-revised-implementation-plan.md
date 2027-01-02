@@ -10,6 +10,7 @@ Based on Phase 0's verified upstream findings (`webmastery v3.2.2` requires `edi
 ## 1. Phase 2 — WordPress Read-Only Integration & Onboarding (Revised)
 
 ### 2A. OpenSEO WordPress Companion Plugin — Read-Only Scope (`openseo-wp-mcp-companion`, GPL-2.0-or-later)
+
 - Registers **explicit read-only WordPress abilities** under `openseo/*` exposed via the official unmodified WordPress MCP Adapter (`v0.7.4+`).
 - **No editorial write capabilities required:** Dedicated read-only WordPress role (`openseo_mcp_reader`) grants only `read` + `openseo_mcp_read` (no `edit_posts`, `edit_pages`, `upload_files`, or admin caps).
 - Minimum read abilities:
@@ -22,6 +23,7 @@ Based on Phase 0's verified upstream findings (`webmastery v3.2.2` requires `edi
 - **Webmastery `v3.2.2` remains optional** and restricted to individually verified read abilities; never expose `mcp-adapter-execute-ability` generically.
 
 ### 2B. OpenSEO Dashboard & WordPress Adapter Layer
+
 - Extend `SamExternalMcpPanel` / add WordPress-specific onboarding flow (strictly outside SAM's core agent loop):
   1. Select project (or standalone scope).
   2. Provide HTTPS WordPress site URL + MCP endpoint.
@@ -38,9 +40,10 @@ Based on Phase 0's verified upstream findings (`webmastery v3.2.2` requires `edi
 
 ## 2. Phase 3 — Safe WordPress Write Abilities & Action-Bound Approvals (Revised)
 
-*Remains strictly disabled until Phase 2 passes acceptance and Phase 3 is separately approved.*
+_Remains strictly disabled until Phase 2 passes acceptance and Phase 3 is separately approved._
 
 ### 3A. Companion Plugin — Safe Write Abilities (`openseo/*`)
+
 - Separate capability gate (`openseo_mcp_write_draft`, `openseo_mcp_write_seo`), still denying `publish_posts`, plugin/theme/settings/user/DB/filesystem operations.
 - Required safety contracts on every write ability:
   - **Draft-only creation:** `openseo/create-draft` hardcodes `post_status = 'draft'` server-side; ignores any caller-supplied status.
@@ -51,6 +54,7 @@ Based on Phase 0's verified upstream findings (`webmastery v3.2.2` requires `edi
   - **Readback & reconciliation:** Return post-write canonical state + revision ID for OpenSEO verification.
 
 ### 3B. OpenSEO Action-Bound Approvals
+
 - Enable `approval_required` mode with `sam_mcp_approvals` binding all 10 immutable fields (org/scope, connection & site identity, exact ability, target object, SHA-256 payload/diff digest, base revision, credential & catalog versions, expiration, idempotency key, single-use actor decision).
 - **Separate explicit approval for publishing/scheduling** (`publish` / `future` status with UTC + site timezone), with optional future two-person policy (`required_approvals_count` + `sam_mcp_approval_signatures`, disabled by default).
 - **`autonomous_mode` remains disabled** until separately approved in a later phase.
