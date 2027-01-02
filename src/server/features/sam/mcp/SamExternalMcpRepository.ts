@@ -102,7 +102,7 @@ export type ExternalMcpCredentialMutation = ScopedVersion & {
 };
 export type ExternalMcpRepositoryDb = Pick<
   LibSQLDatabase,
-  "select" | "insert" | "update" | "batch"
+  "select" | "insert" | "update" | "delete" | "batch"
 >;
 
 function connectionValues(
@@ -531,6 +531,209 @@ export class SamExternalMcpRepository {
         disconnectActor: input.actorUserId,
       },
     );
+  }
+
+  async reconnectConnection(
+    input: ScopedVersion & { now: string; actorUserId: string },
+  ) {
+    const { samMcpConnections: table, samMcpOperationEvents: events } =
+      await this.context();
+    const where = and(
+      this.connectionWhere(table, input),
+      eq(table.status, "disconnected"),
+    );
+    const results = await runBatch((tx) => {
+      const current = tx.select({ id: table.id }).from(table).where(where);
+      return [
+        this.lockConnection(tx, table, input),
+        tx.insert(events).select(sql`
+          select ${crypto.randomUUID()}, ${input.scope.organizationId}, ${input.connectionId}, null,
+            'reconnected', ${input.actorUserId}, 'disabled', null, 0, ${input.now}
+          where ${exists(current)}
+        `),
+        tx
+          .update(table)
+          .set({
+            status: "disabled",
+            disabledAt: input.now,
+            healthStatus: "unknown",
+            healthCode: null,
+            lastCheckedAt: null,
+            configVersion: sql`${table.configVersion} + 1`,
+            updatedAt: input.now,
+          })
+          .where(where)
+          .returning(),
+      ];
+    }, this.injectedDb);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- last batch statement is update().returning()
+    const [row] = (results.at(-1) as ExternalMcpConnection[]) ?? [];
+    return row ?? null;
+  }
+
+  async deleteConnection(
+    input: ScopedVersion & { now: string; actorUserId: string },
+  ): Promise<ExternalMcpConnection | null> {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpCredentials: credentials,
+      samMcpTools: tools,
+      samMcpToolGrants: grants,
+      samMcpOperations: operations,
+      samMcpOperationEvents: events,
+      samMcpApprovals: approvals,
+      samMcpApprovalEvents: approvalEvents,
+      samMcpLegacyQuarantine: quarantine,
+      samWordPressSites: wpSites,
+      samWordPressDetectedPlugins: wpPlugins,
+      samWordPressContentTypes: wpTypes,
+    } = await this.context();
+
+    const current = await this.getConnectionForScope(
+      input.scope,
+      input.connectionId,
+    );
+    if (!current) return null;
+
+    // Never allow deleting a connection while a write operation is in flight or reconciling.
+    const [inFlight] = await db
+      .select({ id: approvals.id })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.organizationId, input.scope.organizationId),
+          eq(approvals.connectionId, input.connectionId),
+          sql`${approvals.executionState} in ('dispatching', 'reconciling')`,
+        ),
+      )
+      .limit(1);
+    if (inFlight) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+
+    const org = input.scope.organizationId;
+    const id = input.connectionId;
+    const connWhere = and(
+      eq(connections.organizationId, org),
+      eq(connections.id, id),
+      scopeWhere(connections, input.scope),
+    );
+    const guard = exists(
+      db.select({ id: connections.id }).from(connections).where(connWhere),
+    );
+
+    const results = await runBatch((tx) => {
+      const txGuard = exists(
+        tx.select({ id: connections.id }).from(connections).where(connWhere),
+      );
+      return [
+        tx
+          .delete(approvalEvents)
+          .where(
+            and(
+              eq(approvalEvents.organizationId, org),
+              eq(approvalEvents.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(approvals)
+          .where(
+            and(
+              eq(approvals.organizationId, org),
+              eq(approvals.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(events)
+          .where(
+            and(
+              eq(events.organizationId, org),
+              eq(events.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(operations)
+          .where(
+            and(
+              eq(operations.organizationId, org),
+              eq(operations.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(grants)
+          .where(
+            and(
+              eq(grants.organizationId, org),
+              eq(grants.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(tools)
+          .where(
+            and(
+              eq(tools.organizationId, org),
+              eq(tools.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(credentials)
+          .where(
+            and(
+              eq(credentials.organizationId, org),
+              eq(credentials.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(wpTypes)
+          .where(
+            and(
+              eq(wpTypes.organizationId, org),
+              eq(wpTypes.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(wpPlugins)
+          .where(
+            and(
+              eq(wpPlugins.organizationId, org),
+              eq(wpPlugins.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .delete(wpSites)
+          .where(
+            and(
+              eq(wpSites.organizationId, org),
+              eq(wpSites.connectionId, id),
+              txGuard,
+            ),
+          ),
+        tx
+          .update(quarantine)
+          .set({ promotedConnectionId: null })
+          .where(
+            and(
+              eq(quarantine.organizationId, org),
+              eq(quarantine.promotedConnectionId, id),
+              guard,
+            ),
+          ),
+        tx.delete(connections).where(connWhere).returning(),
+      ];
+    }, this.injectedDb);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- last batch statement is delete().returning()
+    const [deleted] = (results.at(-1) as ExternalMcpConnection[]) ?? [];
+    return deleted ?? null;
   }
 
   private async changeConnection(
@@ -1102,6 +1305,44 @@ export class SamExternalMcpRepository {
         ),
       )
       .where(this.connectionWhere(connections, input))
+      .orderBy(desc(events.createdAt), desc(events.id))
+      .limit(limit);
+  }
+
+  async listRecentActivityForScope(input: {
+    scope: ExternalMcpScope;
+    connectionId?: string;
+    limit?: number;
+  }) {
+    const {
+      db,
+      samMcpConnections: connections,
+      samMcpOperationEvents: events,
+    } = await this.context();
+    const limit = Number.isSafeInteger(input.limit)
+      ? Math.max(1, Math.min(input.limit ?? 50, 100))
+      : 50;
+    return db
+      .select({
+        ...getTableColumns(events),
+        connectionName: connections.name,
+      })
+      .from(events)
+      .innerJoin(
+        connections,
+        and(
+          eq(events.organizationId, connections.organizationId),
+          eq(events.connectionId, connections.id),
+        ),
+      )
+      .where(
+        and(
+          scopeWhere(connections, input.scope),
+          input.connectionId
+            ? eq(connections.id, input.connectionId)
+            : undefined,
+        ),
+      )
       .orderBy(desc(events.createdAt), desc(events.id))
       .limit(limit);
   }

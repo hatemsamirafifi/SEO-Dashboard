@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Archive, Loader2, Plus, X } from "lucide-react";
+import { Archive, Loader2, Plug, Plus, X } from "lucide-react";
 import { BidiText } from "@/client/components/chat/bidiText";
 import { useSamLanguageSettings } from "./SamLanguageSettings";
 import { archiveSamSession, createSamSession } from "@/serverFunctions/sam";
@@ -120,7 +120,7 @@ export function SamSidebarPanel({
 
   return (
     <div dir={direction} className="flex min-h-0 flex-1 flex-col">
-      <div className="px-2 pb-1">
+      <div className="space-y-0.5 px-2 pb-1">
         {/* Ghost row styled like a list item so the sidebar header doesn't
             stack three heavy full-width controls. */}
         <button
@@ -136,6 +136,16 @@ export function SamSidebarPanel({
           )}
           New chat
         </button>
+        <Link
+          to="/p/$projectId/sam/mcp"
+          params={{ projectId }}
+          search={{}}
+          onClick={onNavigate}
+          className="btn btn-ghost btn-sm btn-block justify-start gap-2 font-normal text-base-content/70 hover:text-base-content"
+        >
+          <Plug className="size-4" />
+          MCP Manager
+        </Link>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">

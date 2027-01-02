@@ -10,63 +10,60 @@ async function getProjectId(page: Page): Promise<string> {
   return match[1];
 }
 
-test.describe("SAM External MCP scoped connection UI (Phase 1.1)", () => {
-  test("isolates project and standalone scopes, never renders secrets, and keeps disabled egress banner truthful", async ({
+test.describe("SAM External MCP scoped connection UI (Phase 1.1 / 3.1-B)", () => {
+  test("isolates project and standalone scopes via MCP Manager, never renders secrets, and keeps disabled egress banner truthful", async ({
     page,
   }) => {
     const projectId = await getProjectId(page);
     await page.goto(`/p/${projectId}/settings#external-mcp`);
 
-    const panel = page.locator("#external-mcp");
-    await expect(panel).toBeVisible({ timeout: 30_000 });
+    const summary = page.locator("#external-mcp");
+    await expect(summary).toBeVisible({ timeout: 30_000 });
     await expect(
-      panel.getByText("External MCP Connections (Project-scoped)"),
+      summary.getByText(/External MCP & WordPress \(Project-scoped\)/),
     ).toBeVisible();
-    await expect(panel.getByText("Read-only", { exact: true })).toBeVisible();
-    await expect(
-      panel.getByText(/Outbound external MCP execution is currently/),
-    ).toBeVisible();
-    await expect(panel.getByText("disabled").first()).toBeVisible();
-
-    const connectionName = "E2E Project WP Fixture";
-    await panel.getByPlaceholder("e.g. Docs MCP server").fill(connectionName);
-    await panel
-      .getByPlaceholder("https://mcp.example.com/mcp")
-      .fill("https://example.com/wp-json/mcp/mcp-adapter-default-server");
-    await panel
-      .locator("#create-project-auth")
-      .selectOption("basic_app_password");
-    await panel.locator("#create-project-username").fill("openseo-reader-e2e");
-    await panel
-      .locator("#create-project-app-password")
-      .fill(SECRET_APP_PASSWORD);
-    await panel.getByRole("button", { name: "Add connection" }).click();
-
-    // Check either persisted success OR honest DNS/egress block if offline.
-    const savedNotice = panel.getByText(
-      new RegExp(`Saved "${connectionName}"`),
-    );
-    await expect(savedNotice).toBeVisible({ timeout: 15_000 });
-    await expect(panel.getByText(connectionName).first()).toBeVisible();
-
-    // Reload to confirm real D1 persistence.
-    await page.reload();
-    await expect(panel.getByText(connectionName).first()).toBeVisible({
+    await expect(summary.getByText("Gateway disabled")).toBeVisible();
+    await summary.getByRole("link", { name: /Open MCP Manager/i }).click();
+    await page.waitForURL(new RegExp(`/p/${projectId}/sam/mcp`), {
       timeout: 30_000,
     });
-    const card = panel.locator("article", { hasText: connectionName });
+
+    await expect(
+      page.getByText(/Outbound external MCP execution is currently/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Servers", exact: true }).click();
+
+    const connectionName = "E2E Project WP Fixture";
+    const addBtn = page.getByRole("button", { name: /Add MCP Server/i });
+    if ((await page.getByLabel("Connection name").count()) === 0) {
+      await addBtn.click();
+    }
+    await page.getByLabel("Connection name").fill(connectionName);
+    await page
+      .getByLabel("HTTPS MCP endpoint")
+      .fill("https://example.com/wp-json/mcp/mcp-adapter-default-server");
+    await page.locator('[id$="-auth"]').selectOption("basic_app_password");
+    await page.locator('[id$="-username"]').fill("openseo-reader-e2e");
+    await page.locator('[id$="-app-password"]').fill(SECRET_APP_PASSWORD);
+    await page.getByRole("button", { name: "Save connection" }).click();
+
+    await expect(
+      page.getByText(new RegExp(`Saved "${connectionName}"`)),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.reload();
+    const card = page.locator("article", { hasText: connectionName });
+    await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card.getByText("analysis_only")).toBeVisible();
-    await expect(card.getByText("disabled")).toBeVisible();
+    await expect(card.getByText("configured")).toBeVisible();
     await expect(
       card.locator('[dir="ltr"]', {
         hasText: "https://example.com/wp-json/mcp/mcp-adapter-default-server",
       }),
     ).toBeVisible();
 
-    // Secrets must NEVER appear anywhere in DOM/HTML.
     expect(await page.content()).not.toContain(SECRET_APP_PASSWORD);
 
-    // Open Tools, Activity, and Rotate drawers cleanly.
     await card.getByRole("button", { name: "Tools" }).click();
     await expect(card.getByText(/Default-deny review/)).toBeVisible();
     await card.getByRole("button", { name: "Activity" }).click();
@@ -78,23 +75,28 @@ test.describe("SAM External MCP scoped connection UI (Phase 1.1)", () => {
       card.getByRole("button", { name: "Revoke stored credentials" }),
     ).toBeVisible();
 
-    // Navigate to Standalone /sam Skills & MCP tab and verify scope isolation.
-    await page.goto("/sam");
-    await page.getByRole("button", { name: "Skills & MCP" }).click();
+    // Navigate to Standalone /sam/mcp and verify scope isolation.
+    await page.goto("/sam/mcp?scope=standalone&section=servers");
     await expect(
-      page.getByText("External MCP Connections (Standalone owner)"),
+      page.getByRole("heading", { name: "Universal MCP Management Center" }),
     ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(connectionName)).toHaveCount(0);
 
-    // Clean up project connection via Disconnect button.
-    await page.goto(`/p/${projectId}/settings#external-mcp`);
-    const reloadedCard = page.locator("#external-mcp article", {
-      hasText: connectionName,
-    });
+    // Clean up project connection via Disconnect + Delete.
+    await page.goto(`/p/${projectId}/sam/mcp?section=servers`);
+    const reloadedCard = page.locator("article", { hasText: connectionName });
     await expect(reloadedCard).toBeVisible({ timeout: 30_000 });
     await reloadedCard.getByRole("button", { name: "Disconnect" }).click();
     await expect(reloadedCard.getByText("disconnected")).toBeVisible({
       timeout: 15_000,
     });
+    await reloadedCard.getByRole("button", { name: "Delete" }).click();
+    await reloadedCard
+      .getByLabel(`Confirm delete ${connectionName}`)
+      .fill(connectionName);
+    await reloadedCard.getByRole("button", { name: "Confirm delete" }).click();
+    await expect(
+      page.getByText(new RegExp(`Deleted "${connectionName}"`)),
+    ).toBeVisible({ timeout: 15_000 });
   });
 });

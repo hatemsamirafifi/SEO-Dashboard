@@ -193,6 +193,80 @@ export class SamExternalMcpApprovalRepository {
       .limit(Math.min(Math.max(1, limit), 100));
   }
 
+  async listApprovalsForScope(input: {
+    scope: ExternalMcpScope;
+    actorUserId: string;
+    connectionId?: string;
+    status?: WordPressApprovalStatus;
+    limit?: number;
+  }): Promise<SamMcpApprovalRow[]> {
+    await this.registry.assertAuthorizedScope(input.scope, input.actorUserId);
+    const { db, samMcpApprovals: approvals } = await this.context();
+    return db
+      .select()
+      .from(approvals)
+      .where(
+        and(
+          approvalScopeWhere(approvals, input.scope),
+          input.connectionId
+            ? eq(approvals.connectionId, input.connectionId)
+            : undefined,
+          input.status ? eq(approvals.status, input.status) : undefined,
+        ),
+      )
+      .orderBy(desc(approvals.createdAt))
+      .limit(Math.min(Math.max(1, input.limit ?? 50), 100));
+  }
+
+  async listApprovalEventsForScope(input: {
+    scope: ExternalMcpScope;
+    actorUserId: string;
+    connectionId?: string;
+    limit?: number;
+  }): Promise<SamMcpApprovalEventRow[]> {
+    await this.registry.assertAuthorizedScope(input.scope, input.actorUserId);
+    const {
+      db,
+      samMcpApprovals: approvals,
+      samMcpApprovalEvents: events,
+    } = await this.context();
+    const rows = await db
+      .select({
+        id: events.id,
+        organizationId: events.organizationId,
+        connectionId: events.connectionId,
+        approvalId: events.approvalId,
+        eventType: events.eventType,
+        actorUserId: events.actorUserId,
+        fromStatus: events.fromStatus,
+        toStatus: events.toStatus,
+        fromExecutionState: events.fromExecutionState,
+        toExecutionState: events.toExecutionState,
+        errorCode: events.errorCode,
+        note: events.note,
+        createdAt: events.createdAt,
+      })
+      .from(events)
+      .innerJoin(
+        approvals,
+        and(
+          eq(events.organizationId, approvals.organizationId),
+          eq(events.approvalId, approvals.id),
+        ),
+      )
+      .where(
+        and(
+          approvalScopeWhere(approvals, input.scope),
+          input.connectionId
+            ? eq(events.connectionId, input.connectionId)
+            : undefined,
+        ),
+      )
+      .orderBy(desc(events.createdAt))
+      .limit(Math.min(Math.max(1, input.limit ?? 50), 100));
+    return rows;
+  }
+
   async approvePending(input: {
     scope: ExternalMcpScope;
     connectionId: string;

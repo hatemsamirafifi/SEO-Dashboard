@@ -11,7 +11,7 @@ import {
   saveSamSkillFn,
   toggleSamSkillFn,
 } from "@/serverFunctions/samSkills";
-import { SamExternalMcpPanel } from "./SamExternalMcpPanel";
+import { SamExternalMcpSummaryCard } from "../mcp-manager/SamExternalMcpSummaryCard";
 import { SamSkillCard } from "./SamSkillCard";
 
 export function SamSkillsTab({
@@ -294,7 +294,7 @@ export function SamSkillsTab({
         </button>
       </section>
 
-      <SamExternalMcpPanel
+      <SamExternalMcpSummaryCard
         scope={
           projectId ? { kind: "project", projectId } : { kind: "standalone" }
         }

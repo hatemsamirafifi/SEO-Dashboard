@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- keeps all scoped external MCP Zod DTOs and schemas in one cohesive contract module */
 import { z } from "zod";
 import {
   wpListContentInputSchema,
@@ -226,6 +227,54 @@ export const wordPressApproveProposalSchema = wordPressProposalRefSchema.extend(
   },
 );
 
+export const deleteExternalMcpConnectionSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  confirmName: z.string().trim().min(1).max(120),
+});
+
+export const importExternalMcpJsonSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  rawJson: z.string().min(1).max(100_000),
+});
+
+export const listScopeExternalMcpActivitySchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120).optional(),
+  category: z
+    .enum([
+      "all",
+      "connection",
+      "discovery",
+      "execution",
+      "approval",
+      "security",
+      "failure",
+    ])
+    .default("all"),
+  search: z.string().trim().max(120).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export const listScopeWordPressProposalsSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120).optional(),
+  status: z
+    .enum([
+      "all",
+      "pending",
+      "approved",
+      "consumed",
+      "rejected",
+      "expired",
+      "cancelled",
+      "stale",
+      "proposal_only",
+    ])
+    .default("all"),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
 export const listExternalMcpActivitySchema = z.strictObject({
   scope: externalMcpScopeInputSchema,
   connectionId: z.string().trim().min(1).max(120),
@@ -269,19 +318,38 @@ export type ExternalMcpPublicConnection = {
 
 export type ExternalMcpPublicTool = {
   id: string;
+  connectionId?: string;
+  connectionName?: string;
   modelAlias: string;
   remoteName: string;
   identityDiscriminator: "mcp_tool" | "wp_ability";
   abilitySlug: string | null;
   description: string;
+  inputSchemaJson?: string;
   sideEffectHint: "read" | "write" | "unknown";
+  riskClass?: string;
   isReadEligible: boolean;
   isWriteEligible?: boolean;
   schemaFingerprint: string;
   catalogVersion: number;
+  lastSeenAt?: string;
   grantEffect: "allow_read" | "allow_write_with_approval" | "deny" | null;
   grantMatchesSchema: boolean;
   grantedAt: string | null;
+};
+
+export type ExternalMcpScopeActivityItem = {
+  id: string;
+  source: "operation" | "approval";
+  connectionId: string;
+  connectionName: string;
+  eventType: string;
+  statusCode: string | null;
+  errorCode: string | null;
+  durationMs: number | null;
+  note: string | null;
+  approvalId: string | null;
+  createdAt: string;
 };
 
 export type ExternalMcpPublicActivity = {

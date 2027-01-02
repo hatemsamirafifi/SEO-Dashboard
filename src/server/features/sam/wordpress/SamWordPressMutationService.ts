@@ -14,7 +14,10 @@ import {
   SamExternalMcpExecutionService,
   type ExternalMcpEntryPoint,
 } from "../mcp/SamExternalMcpExecutionService";
-import { SamExternalMcpRepository } from "../mcp/SamExternalMcpRepository";
+import {
+  SamExternalMcpRepository,
+  type ExternalMcpScope,
+} from "../mcp/SamExternalMcpRepository";
 import type { ExternalMcpServiceConnectionRef } from "../mcp/SamExternalMcpService";
 import { ExternalMcpClientError } from "../mcp/samExternalMcpClient";
 import { externalMcpWriteGrantMatches } from "../mcp/samExternalMcpConnectionAccess";
@@ -616,6 +619,57 @@ export class SamWordPressMutationService {
     const siteUrl = snapshot?.site.siteUrl ?? "";
     const siteName = snapshot?.site.siteName ?? null;
     return rows.map((row) => toPublicApproval(row, siteUrl, siteName));
+  }
+
+  async listProposalsForScope(input: {
+    scope: ExternalMcpScope;
+    actorUserId: string;
+    connectionId?: string;
+    status?: WordPressPublicApproval["status"];
+    limit?: number;
+  }): Promise<Array<WordPressPublicApproval & { connectionName: string }>> {
+    const connections = input.scope.projectId
+      ? await this.registry.listConnectionsForProject(
+          input.scope.organizationId,
+          input.scope.projectId,
+        )
+      : await this.registry.listConnectionsForStandaloneOwner(
+          input.scope.organizationId,
+          input.scope.ownerUserId ?? input.actorUserId,
+        );
+    const names = new Map(connections.map((c) => [c.id, c.name]));
+    const rows = await this.approvals.listApprovalsForScope({
+      scope: input.scope,
+      actorUserId: input.actorUserId,
+      connectionId: input.connectionId,
+      status: input.status,
+      limit: input.limit,
+    });
+    const siteMap = new Map<
+      string,
+      { siteUrl: string; siteName: string | null }
+    >();
+    const uniqueConnectionIds = [...new Set(rows.map((r) => r.connectionId))];
+    await Promise.all(
+      uniqueConnectionIds.map(async (connectionId) => {
+        const snapshot = await this.snapshots.getSiteSnapshotForScope(
+          input.scope,
+          connectionId,
+          input.actorUserId,
+        );
+        siteMap.set(connectionId, {
+          siteUrl: snapshot?.site.siteUrl ?? "",
+          siteName: snapshot?.site.siteName ?? null,
+        });
+      }),
+    );
+    return rows.map((row) => {
+      const site = siteMap.get(row.connectionId);
+      return {
+        ...toPublicApproval(row, site?.siteUrl ?? "", site?.siteName ?? null),
+        connectionName: names.get(row.connectionId) ?? "Unknown",
+      };
+    });
   }
 
   private async formatApproval(ref: Ref, row: SamMcpApprovalRow) {

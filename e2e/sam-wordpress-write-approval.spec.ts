@@ -35,10 +35,18 @@ test.describe("SAM WordPress Companion approval-controlled draft writes E2E (Pha
     const meta = JSON.parse(fs.readFileSync(metaFile!, "utf8")) as FixtureMeta;
     const projectId = await getProjectId(page);
     await page.goto(`/p/${projectId}/settings#external-mcp`);
+    const summary = page.locator("#external-mcp");
+    await expect(summary).toBeVisible({ timeout: 30_000 });
+    await summary.getByRole("link", { name: /Open MCP Manager/i }).click();
+    await page.waitForURL(new RegExp(`/p/${projectId}/sam/mcp`), {
+      timeout: 30_000,
+    });
+    await page.getByRole("button", { name: "Servers", exact: true }).click();
+    const panel = page.locator("main");
 
-    const panel = page.locator("#external-mcp");
-    await expect(panel).toBeVisible({ timeout: 30_000 });
-
+    if ((await panel.getByLabel("Connection type").count()) === 0) {
+      await page.getByRole("button", { name: /Add MCP Server/i }).click();
+    }
     await panel.getByLabel("Connection type").selectOption("wordpress");
     const connectionName = "E2E WP Write Site A";
     await panel.getByLabel("Connection name").fill(connectionName);
@@ -48,16 +56,15 @@ test.describe("SAM WordPress Companion approval-controlled draft writes E2E (Pha
       `${meta.siteUrl}/wp-json/openseo-mcp/v1/write`,
     );
 
-    await panel.locator("#create-project-username").fill(meta.writerUsername);
-    await panel
-      .locator("#create-project-app-password")
-      .fill(meta.writerAppPassword);
-    await panel.getByRole("button", { name: "Add connection" }).click();
+    await panel.locator('[id$="-username"]').fill(meta.writerUsername);
+    await panel.locator('[id$="-app-password"]').fill(meta.writerAppPassword);
+    await panel.getByRole("button", { name: "Save connection" }).click();
     await expect(
       panel.getByText(new RegExp(`Saved "${connectionName}"`)),
     ).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
+    await page.getByRole("button", { name: "Servers", exact: true }).click();
     const card = panel.locator("article", { hasText: connectionName });
     await expect(card).toBeVisible({ timeout: 30_000 });
     expect(await page.content()).not.toContain(meta.writerAppPassword);
@@ -70,7 +77,7 @@ test.describe("SAM WordPress Companion approval-controlled draft writes E2E (Pha
       ),
     ).toBeVisible({ timeout: 20_000 });
 
-    await card.getByRole("button", { name: "Refresh catalog" }).click();
+    await card.getByRole("button", { name: "Refresh" }).click();
     await expect(
       panel.getByText(
         new RegExp(
@@ -112,7 +119,7 @@ test.describe("SAM WordPress Companion approval-controlled draft writes E2E (Pha
     }
 
     await card.getByRole("button", { name: "Enable" }).click();
-    await expect(card.getByText("active", { exact: true })).toBeVisible({
+    await expect(card.getByText("connected", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
 
@@ -278,15 +285,14 @@ test.describe("SAM WordPress Companion approval-controlled draft writes E2E (Pha
     );
 
     // 6. Standalone scope isolation check
-    await page.goto("/sam");
-    await page.getByRole("button", { name: "Skills & MCP" }).click();
+    await page.goto("/sam/mcp?scope=standalone&section=servers");
     await expect(
-      page.getByText("External MCP Connections (Standalone owner)"),
+      page.getByRole("heading", { name: "Universal MCP Management Center" }),
     ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(connectionName)).toHaveCount(0);
 
     // 7. Gateway outage fails closed + revoke + disconnect
-    await page.goto(`/p/${projectId}/settings#external-mcp`);
+    await page.goto(`/p/${projectId}/sam/mcp?section=servers`);
     const reloadedCard = panel.locator("article", { hasText: connectionName });
     await expect(reloadedCard).toBeVisible({ timeout: 30_000 });
     const stopRes = await fetch(`${meta.controlUrl}/stop-gateway`, {

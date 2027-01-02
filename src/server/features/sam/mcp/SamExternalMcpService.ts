@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- keeps external MCP lifecycle mutations (CRUD, rotation, reconnect, delete, quarantine) together */
 import { z } from "zod";
 import { SamExternalMcpDiscoveryService } from "./SamExternalMcpDiscoveryService";
 import {
@@ -245,6 +246,40 @@ export class SamExternalMcpService {
     if (current.status === "disconnected") return current;
     return requireConnection(
       await this.repo.disconnectConnection({
+        ...input,
+        expectedConfigVersion: current.configVersion,
+        now: timestamp(),
+      }),
+    );
+  }
+
+  async reconnectConnection(input: ExternalMcpServiceConnectionRef) {
+    await this.repo.assertAuthorizedScope(input.scope, input.actorUserId);
+    const current = requireConnection(
+      await this.repo.getConnectionForScope(input.scope, input.connectionId),
+    );
+    if (current.status !== "disconnected") return current;
+    return requireConnection(
+      await this.repo.reconnectConnection({
+        ...input,
+        expectedConfigVersion: current.configVersion,
+        now: timestamp(),
+      }),
+    );
+  }
+
+  async deleteConnection(
+    input: ExternalMcpServiceConnectionRef & { confirmName: string },
+  ) {
+    await this.repo.assertAuthorizedScope(input.scope, input.actorUserId);
+    const current = requireConnection(
+      await this.repo.getConnectionForScope(input.scope, input.connectionId),
+    );
+    if (input.confirmName.trim() !== current.name.trim()) {
+      throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    }
+    return requireConnection(
+      await this.repo.deleteConnection({
         ...input,
         expectedConfigVersion: current.configVersion,
         now: timestamp(),

@@ -85,7 +85,8 @@ export function Sidebar({ projectId, onNavigate, onClose }: SidebarProps) {
   ];
   const navigate = useNavigate();
   const location = useLocation();
-  const onSamRoute = location.pathname.includes("/sam");
+  const onSamRoute =
+    location.pathname.endsWith("/sam") || location.pathname.endsWith("/sam/");
 
   // PostHog-style sidebar tabs: Browse shows the regular nav, Chat shows the
   // SAM chat history. The tab is view state (switching to Browse leaves the

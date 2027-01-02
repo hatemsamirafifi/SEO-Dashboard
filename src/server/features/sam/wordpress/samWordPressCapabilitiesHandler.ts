@@ -1,8 +1,10 @@
 import {
+  listScopeWordPressProposalsSchema,
   wordPressApproveProposalSchema,
   wordPressConnectionRefSchema,
   wordPressProposalRefSchema,
   wordPressReadInspectInputSchema,
+  type ExternalMcpScopeInput,
   type WordPressConnectionRef,
   type WordPressReadInspectInput,
 } from "@/shared/samExternalMcp";
@@ -248,6 +250,42 @@ export async function executeWordPressProposal(
       );
     }
     return { ok: true as const, approval: outcome.approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function listScopeWordPressProposals(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: ExternalMcpScopeInput;
+    connectionId?: string;
+    status?:
+      | "all"
+      | "pending"
+      | "approved"
+      | "consumed"
+      | "rejected"
+      | "expired"
+      | "cancelled"
+      | "stale"
+      | "proposal_only";
+    limit?: number;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = listScopeWordPressProposalsSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const proposals = await mutations.listProposalsForScope({
+      scope: toExternalMcpScope(actor, parsed.data.scope),
+      actorUserId: actor.userId,
+      connectionId: parsed.data.connectionId,
+      status: parsed.data.status === "all" ? undefined : parsed.data.status,
+      limit: parsed.data.limit,
+    });
+    return { ok: true as const, proposals };
   } catch (error) {
     return toActionError(error);
   }

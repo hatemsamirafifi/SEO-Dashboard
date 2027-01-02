@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Suspense, useCallback, useEffect } from "react";
 import { Loader2, Plus, Wrench } from "lucide-react";
 import { createSamSession } from "@/serverFunctions/sam";
@@ -109,7 +109,7 @@ export function SamChat({
               { key: "chat", label: "Chat" },
               { key: "actions", label: "Action Plans" },
               { key: "autopilot", label: "Autopilot" },
-              { key: "skills", label: "Skills & MCP" },
+              { key: "skills", label: "Skills" },
             ] as const
           ).map((item) => (
             <button
@@ -121,6 +121,14 @@ export function SamChat({
               {item.label}
             </button>
           ))}
+          <Link
+            to="/p/$projectId/sam/mcp"
+            params={{ projectId }}
+            search={{}}
+            className="btn btn-xs btn-ghost"
+          >
+            MCP Manager
+          </Link>
         </div>
         <SamLanguageSettings {...preferences} />
       </div>

@@ -9,6 +9,7 @@ import {
   Link2,
   Megaphone,
   MessageSquare,
+  Plug,
   Search,
   Sparkles,
   Target,
@@ -99,10 +100,16 @@ const aiNavItem = linkOptions({
   icon: Bot,
 });
 
+const mcpManagerNavItem = linkOptions({
+  to: "/sam/mcp" as const,
+  label: "MCP Manager",
+  icon: Plug,
+});
+
 // Always-visible sidebar group (not project-scoped, unlike the groups below).
 export const connectNavGroup = {
   label: "Connect",
-  items: [aiNavItem],
+  items: [mcpManagerNavItem, aiNavItem],
 };
 
 function getProjectNavItems(projectId: string) {

@@ -1,10 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAuthenticatedContext } from "@/serverFunctions/middleware";
 import {
+  deleteExternalMcpConnectionSchema,
   discardExternalMcpLegacyQuarantineSchema,
   externalMcpScopedConnectionRefSchema,
   externalMcpScopeInputSchema,
+  importExternalMcpJsonSchema,
   listExternalMcpActivitySchema,
+  listScopeExternalMcpActivitySchema,
+  listScopeWordPressProposalsSchema,
   promoteExternalMcpLegacyQuarantineSchema,
   rotateExternalMcpCredentialSchema,
   saveScopedExternalMcpConnectionSchema,
@@ -18,13 +22,18 @@ import {
 } from "@/shared/samExternalMcp";
 import { wpProposeMutationInputSchema } from "@/shared/samWordPressWriteInputs";
 import {
+  deleteScopedExternalMcpConnection,
   disconnectScopedExternalMcpConnection,
   discardScopedExternalMcpLegacyQuarantine,
   getExternalMcpStatusAndConnections,
+  importScopedExternalMcpJson,
   listScopedExternalMcpActivity,
   listScopedExternalMcpLegacyQuarantine,
   listScopedExternalMcpTools,
+  listScopeExternalMcpActivity,
+  listScopeExternalMcpTools,
   promoteScopedExternalMcpLegacyQuarantine,
+  reconnectScopedExternalMcpConnection,
   refreshScopedExternalMcpCatalog,
   revokeScopedExternalMcpCredentials,
   rotateScopedExternalMcpCredential,
@@ -41,6 +50,7 @@ import {
   executeWordPressProposal,
   getWordPressSiteCapabilities,
   inspectWordPressReadPreview,
+  listScopeWordPressProposals,
   listWordPressProposals,
   proposeWordPressMutation,
   reconcileWordPressProposal,
@@ -230,4 +240,50 @@ export const reconcileWordPressProposalFn = createServerFn({ method: "POST" })
   .validator(wordPressProposalRefSchema)
   .handler(async ({ data, context }) =>
     reconcileWordPressProposal(context, data),
+  );
+
+export const reconnectExternalMcpConnectionFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(externalMcpScopedConnectionRefSchema)
+  .handler(async ({ data, context }) =>
+    reconnectScopedExternalMcpConnection(context, data),
+  );
+
+export const deleteExternalMcpConnectionFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(deleteExternalMcpConnectionSchema)
+  .handler(async ({ data, context }) =>
+    deleteScopedExternalMcpConnection(context, data),
+  );
+
+export const importExternalMcpJsonFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(importExternalMcpJsonSchema)
+  .handler(async ({ data, context }) =>
+    importScopedExternalMcpJson(context, data),
+  );
+
+export const listScopeExternalMcpToolsFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(externalMcpScopeInputSchema)
+  .handler(async ({ data, context }) =>
+    listScopeExternalMcpTools(context, data),
+  );
+
+export const listScopeExternalMcpActivityFn = createServerFn({
+  method: "POST",
+})
+  .middleware(requireAuthenticatedContext)
+  .validator(listScopeExternalMcpActivitySchema)
+  .handler(async ({ data, context }) =>
+    listScopeExternalMcpActivity(context, data),
+  );
+
+export const listScopeWordPressProposalsFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(listScopeWordPressProposalsSchema)
+  .handler(async ({ data, context }) =>
+    listScopeWordPressProposals(context, data),
   );
