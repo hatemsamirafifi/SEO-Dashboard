@@ -119,6 +119,14 @@ const clientMessages: Record<ExternalMcpErrorCode, string> = {
   EGRESS_BLOCKED: "External MCP outbound traffic was blocked.",
   EXECUTION_UNCERTAIN:
     "External MCP write may have executed. Verify the remote state before retrying.",
+  CONFLICT_STALE_REVISION:
+    "The remote WordPress draft changed since approval. Refresh and re-approve.",
+  APPROVAL_REQUIRED:
+    "This write operation requires explicit human approval before execution.",
+  APPROVAL_STALE:
+    "The approval is expired, already consumed, or no longer matches the current state.",
+  IDEMPOTENCY_CONFLICT:
+    "This idempotency key was already used for a different operation or payload.",
 };
 
 export class ExternalMcpClientError extends Error {

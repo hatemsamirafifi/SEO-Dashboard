@@ -5,12 +5,21 @@ export type WordPressPermalinkMode = z.infer<
   typeof wordPressPermalinkModeSchema
 >;
 
+export const wordPressServerChannelSchema = z.enum(["read", "write"]);
+export type WordPressServerChannel = z.infer<
+  typeof wordPressServerChannelSchema
+>;
+
 export const OPENSEO_WP_PRETTY_MCP_PATH = "/wp-json/openseo-mcp/v1/mcp";
 export const OPENSEO_WP_PLAIN_MCP_ROUTE = "/?rest_route=/openseo-mcp/v1/mcp";
+export const OPENSEO_WP_PRETTY_WRITE_PATH = "/wp-json/openseo-mcp/v1/write";
+export const OPENSEO_WP_PLAIN_WRITE_ROUTE =
+  "/?rest_route=/openseo-mcp/v1/write";
 
 export function buildWordPressMcpEndpointUrl(
   siteUrl: string,
   permalinkMode: WordPressPermalinkMode,
+  channel: WordPressServerChannel = "read",
 ):
   | { ok: true; endpointUrl: string; siteUrl: string }
   | { ok: false; error: string } {
@@ -33,30 +42,48 @@ export function buildWordPressMcpEndpointUrl(
   if (!url || url.protocol !== "https:" || url.username || url.password)
     return invalid;
   const normalized = url.origin + url.pathname.replace(/\/+$/, "");
-  const endpointUrl =
-    normalized +
-    (permalinkMode === "pretty"
-      ? OPENSEO_WP_PRETTY_MCP_PATH
-      : OPENSEO_WP_PLAIN_MCP_ROUTE);
+  const suffix =
+    channel === "write"
+      ? permalinkMode === "pretty"
+        ? OPENSEO_WP_PRETTY_WRITE_PATH
+        : OPENSEO_WP_PLAIN_WRITE_ROUTE
+      : permalinkMode === "pretty"
+        ? OPENSEO_WP_PRETTY_MCP_PATH
+        : OPENSEO_WP_PLAIN_MCP_ROUTE;
+  const endpointUrl = normalized + suffix;
   if (endpointUrl.length > 500)
     return { ok: false, error: "The MCP endpoint URL exceeds 500 characters." };
   return { ok: true, siteUrl: normalized, endpointUrl };
 }
 
-export function getWordPressSiteUrlFromEndpoint(
+export function getWordPressEndpointChannel(
   endpointUrl: string,
-): string | null {
-  for (const [suffix, mode] of [
-    [OPENSEO_WP_PRETTY_MCP_PATH, "pretty"],
-    [OPENSEO_WP_PLAIN_MCP_ROUTE, "plain"],
+): { siteUrl: string; channel: WordPressServerChannel } | null {
+  for (const [suffix, mode, channel] of [
+    [OPENSEO_WP_PRETTY_MCP_PATH, "pretty", "read"],
+    [OPENSEO_WP_PLAIN_MCP_ROUTE, "plain", "read"],
+    [OPENSEO_WP_PRETTY_WRITE_PATH, "pretty", "write"],
+    [OPENSEO_WP_PLAIN_WRITE_ROUTE, "plain", "write"],
   ] as const) {
     if (!endpointUrl.endsWith(suffix)) continue;
     const expected = buildWordPressMcpEndpointUrl(
       endpointUrl.slice(0, -suffix.length),
       mode,
+      channel,
     );
-    if (expected.ok && expected.endpointUrl === endpointUrl)
-      return expected.siteUrl;
+    if (expected.ok && expected.endpointUrl === endpointUrl) {
+      return { siteUrl: expected.siteUrl, channel };
+    }
   }
   return null;
+}
+
+export function getWordPressSiteUrlFromEndpoint(
+  endpointUrl: string,
+): string | null {
+  return getWordPressEndpointChannel(endpointUrl)?.siteUrl ?? null;
+}
+
+export function isWordPressWriteEndpoint(endpointUrl: string): boolean {
+  return getWordPressEndpointChannel(endpointUrl)?.channel === "write";
 }

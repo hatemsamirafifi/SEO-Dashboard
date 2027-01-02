@@ -30,6 +30,10 @@ export const externalMcpErrorCodeSchema = z.enum([
   "SERVER_UNAVAILABLE",
   "EGRESS_BLOCKED",
   "EXECUTION_UNCERTAIN",
+  "CONFLICT_STALE_REVISION",
+  "APPROVAL_REQUIRED",
+  "APPROVAL_STALE",
+  "IDEMPOTENCY_CONFLICT",
 ]);
 export type ExternalMcpErrorCode = z.infer<typeof externalMcpErrorCodeSchema>;
 
@@ -253,9 +257,10 @@ export type ExternalMcpPublicTool = {
   description: string;
   sideEffectHint: "read" | "write" | "unknown";
   isReadEligible: boolean;
+  isWriteEligible?: boolean;
   schemaFingerprint: string;
   catalogVersion: number;
-  grantEffect: "allow_read" | "deny" | null;
+  grantEffect: "allow_read" | "allow_write_with_approval" | "deny" | null;
   grantMatchesSchema: boolean;
   grantedAt: string | null;
 };
@@ -311,6 +316,7 @@ export const wordPressPluginKindSchema = z.enum(["seo", "builder", "mcp"]);
 export const wordPressPluginSupportSchema = z.enum([
   "supported",
   "supported_read",
+  "supported_draft_write",
   "detection_only",
   "ownership_detection_only",
   "inactive",
@@ -344,6 +350,9 @@ export const wordPressSiteSnapshotPublicSchema = z.object({
     activeThemeVersion: z.string().nullable(),
     readPublicGranted: z.boolean(),
     readPrivateGranted: z.boolean(),
+    writeCreateDraftGranted: z.boolean().optional().default(false),
+    writeEditDraftGranted: z.boolean().optional().default(false),
+    writeEditDraftSeoGranted: z.boolean().optional().default(false),
     siteIdentityHash: z.string(),
     lastVerifiedAt: z.string(),
     createdAt: z.string(),

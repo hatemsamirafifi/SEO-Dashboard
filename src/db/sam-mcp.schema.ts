@@ -46,7 +46,9 @@ export const samMcpConnections = sqliteTable(
     costClass: text("cost_class", {
       enum: costClass,
     }).notNull(),
-    executionMode: text("execution_mode", { enum: ["analysis_only"] })
+    executionMode: text("execution_mode", {
+      enum: ["analysis_only", "approval_required", "autonomous"],
+    })
       .notNull()
       .default("analysis_only"),
     status: text("status", { enum: ["active", "disabled", "disconnected"] })
@@ -228,7 +230,9 @@ export const samMcpToolGrants = sqliteTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     connectionId: text("connection_id").notNull(),
     toolId: text("tool_id").notNull(),
-    effect: text("effect", { enum: ["allow_read", "deny"] }).notNull(),
+    effect: text("effect", {
+      enum: ["allow_read", "allow_write_with_approval", "deny"],
+    }).notNull(),
     riskClass: text("risk_class").notNull().default("unknown"),
     schemaFingerprint: text("schema_fingerprint").notNull(),
     grantedByUserId: text("granted_by_user_id").references(() => user.id, {
@@ -278,7 +282,14 @@ export const samMcpOperations = sqliteTable(
     }),
     sessionRef: text("session_ref"),
     operationKind: text("operation_kind", {
-      enum: ["discovery", "read", "write_blocked", "health_check"],
+      enum: [
+        "discovery",
+        "read",
+        "write_blocked",
+        "write_approved",
+        "write_reconcile",
+        "health_check",
+      ],
     }).notNull(),
     remoteToolName: text("remote_tool_name"),
     abilitySlug: text("ability_slug"),
@@ -339,6 +350,161 @@ export const samMcpOperationEvents = sqliteTable(
     ),
     foreignKey({
       name: "sam_mcp_operation_events_connection_fk",
+      columns: [table.organizationId, table.connectionId],
+      foreignColumns: [samMcpConnections.organizationId, samMcpConnections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const samMcpApprovals = sqliteTable(
+  "sam_mcp_approvals",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").notNull(),
+    projectId: text("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    ownerUserId: text("owner_user_id").references(() => user.id, {
+      onDelete: "cascade",
+    }),
+    requestedByUserId: text("requested_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    approvedByUserId: text("approved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    siteIdentityHash: text("site_identity_hash").notNull(),
+    toolId: text("tool_id"),
+    remoteToolName: text("remote_tool_name").notNull(),
+    abilitySlug: text("ability_slug").notNull(),
+    targetObjectKind: text("target_object_kind", {
+      enum: ["new_post", "new_page", "post", "page"],
+    }).notNull(),
+    targetObjectId: integer("target_object_id"),
+    canonicalArgsJson: text("canonical_args_json").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    diffSummaryJson: text("diff_summary_json").notNull(),
+    baseConcurrencyToken: text("base_concurrency_token"),
+    baseRevisionId: integer("base_revision_id"),
+    credentialVersion: integer("credential_version").notNull(),
+    catalogVersion: integer("catalog_version").notNull(),
+    schemaFingerprint: text("schema_fingerprint").notNull(),
+    executionPolicy: text("execution_policy", {
+      enum: ["approval_required", "published_proposal_only"],
+    }).notNull(),
+    riskLevel: text("risk_level", { enum: ["medium", "high"] }).notNull(),
+    highImpactFlagsJson: text("high_impact_flags_json").notNull().default("[]"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    status: text("status", {
+      enum: [
+        "pending",
+        "approved",
+        "rejected",
+        "expired",
+        "cancelled",
+        "stale",
+        "consumed",
+        "proposal_only",
+      ],
+    })
+      .notNull()
+      .default("pending"),
+    executionState: text("execution_state", {
+      enum: [
+        "pending_approval",
+        "approved",
+        "dispatching",
+        "succeeded",
+        "failed",
+        "outcome_unknown",
+        "reconciling",
+        "cancelled_before_dispatch",
+        "proposal_only",
+      ],
+    })
+      .notNull()
+      .default("pending_approval"),
+    operationId: text("operation_id"),
+    remoteObjectId: integer("remote_object_id"),
+    remoteReceiptId: integer("remote_receipt_id"),
+    afterConcurrencyToken: text("after_concurrency_token"),
+    verificationStatus: text("verification_status", {
+      enum: ["pending", "verified", "mismatch", "unavailable"],
+    })
+      .notNull()
+      .default("pending"),
+    errorCode: text("error_code"),
+    decisionNote: text("decision_note"),
+    expiresAt: text("expires_at").notNull(),
+    decidedAt: text("decided_at"),
+    claimedAt: text("claimed_at"),
+    completedAt: text("completed_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check(
+      "sam_mcp_approvals_scope_check",
+      sql`((${table.projectId} IS NOT NULL AND ${table.ownerUserId} IS NULL) OR (${table.projectId} IS NULL AND ${table.ownerUserId} IS NOT NULL))`,
+    ),
+    unique("sam_mcp_approvals_idempotency_unique").on(
+      table.organizationId,
+      table.connectionId,
+      table.idempotencyKey,
+    ),
+    index("sam_mcp_approvals_connection_status_idx").on(
+      table.organizationId,
+      table.connectionId,
+      table.status,
+      table.createdAt,
+    ),
+    index("sam_mcp_approvals_project_status_idx").on(
+      table.organizationId,
+      table.projectId,
+      table.status,
+    ),
+    foreignKey({
+      name: "sam_mcp_approvals_connection_fk",
+      columns: [table.organizationId, table.connectionId],
+      foreignColumns: [samMcpConnections.organizationId, samMcpConnections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const samMcpApprovalEvents = sqliteTable(
+  "sam_mcp_approval_events",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").notNull(),
+    approvalId: text("approval_id")
+      .notNull()
+      .references(() => samMcpApprovals.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    actorUserId: text("actor_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    fromExecutionState: text("from_execution_state"),
+    toExecutionState: text("to_execution_state"),
+    errorCode: text("error_code"),
+    note: text("note"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("sam_mcp_approval_events_approval_idx").on(
+      table.organizationId,
+      table.approvalId,
+      table.createdAt,
+    ),
+    foreignKey({
+      name: "sam_mcp_approval_events_connection_fk",
       columns: [table.organizationId, table.connectionId],
       foreignColumns: [samMcpConnections.organizationId, samMcpConnections.id],
     }).onDelete("cascade"),

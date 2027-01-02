@@ -36,6 +36,21 @@ export const samWordPressSites = sqliteTable(
     readPrivateGranted: integer("read_private_granted", {
       mode: "boolean",
     }).notNull(),
+    writeCreateDraftGranted: integer("write_create_draft_granted", {
+      mode: "boolean",
+    })
+      .notNull()
+      .default(false),
+    writeEditDraftGranted: integer("write_edit_draft_granted", {
+      mode: "boolean",
+    })
+      .notNull()
+      .default(false),
+    writeEditDraftSeoGranted: integer("write_edit_draft_seo_granted", {
+      mode: "boolean",
+    })
+      .notNull()
+      .default(false),
     siteIdentityHash: text("site_identity_hash").notNull(),
     lastVerifiedAt: text("last_verified_at").notNull(),
     createdAt: text("created_at").notNull(),
@@ -67,6 +82,7 @@ export const samWordPressDetectedPlugins = sqliteTable(
       enum: [
         "supported",
         "supported_read",
+        "supported_draft_write",
         "detection_only",
         "ownership_detection_only",
         "inactive",

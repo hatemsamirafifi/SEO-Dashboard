@@ -191,6 +191,8 @@ export const {
   samMcpToolGrants,
   samMcpOperations,
   samMcpOperationEvents,
+  samMcpApprovals,
+  samMcpApprovalEvents,
   samWordPressSites,
   samWordPressDetectedPlugins,
   samWordPressContentTypes,

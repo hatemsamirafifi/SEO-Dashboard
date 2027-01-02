@@ -124,7 +124,14 @@ export const wpSiteIdentitySchema = z.object({
       readable: flag,
     }),
   ),
-  current_user_scopes: z.object({ read_public: flag, read_private: flag }),
+  current_user_scopes: z.object({
+    read_public: flag,
+    read_private: flag,
+    create_draft: flag.optional().default(false),
+    edit_draft: flag.optional().default(false),
+    edit_draft_seo: flag.optional().default(false),
+    edit_others_drafts: flag.optional().default(false),
+  }),
   available_abilities: texts,
 });
 export type WordPressSiteIdentity = z.infer<typeof wpSiteIdentitySchema>;

@@ -1,5 +1,14 @@
-import { getWordPressSiteUrlFromEndpoint } from "@/shared/samWordPressEndpoint";
-import { isWordPressReadAbility } from "../wordpress/samWordPressAbilities";
+import {
+  getWordPressSiteUrlFromEndpoint,
+  isWordPressWriteEndpoint,
+} from "@/shared/samWordPressEndpoint";
+import {
+  isWordPressMutatingAbility,
+  isWordPressReadAbility,
+  isWordPressWriteAbility,
+  matchesWordPressReadAbility,
+  OPENSEO_WP_WRITE_ABILITIES,
+} from "../wordpress/samWordPressAbilities";
 import type { ExternalMcpTool } from "./SamExternalMcpRepository";
 import { compileAndValidateToolInput } from "./samExternalMcpSchemaValidator";
 
@@ -55,13 +64,59 @@ export function isOpenSeoWordPressConnection(
   );
 }
 
+export function isOpenSeoWordPressWriteServerReadHelper(
+  tool: ExternalMcpTool,
+  connection: ReadConnection,
+): boolean {
+  if (!isOpenSeoWordPressWriteServerConnection(connection)) return false;
+  return (
+    tool.sideEffectHint !== "write" &&
+    [
+      OPENSEO_WP_WRITE_ABILITIES.getDraftState,
+      OPENSEO_WP_WRITE_ABILITIES.getMutationReceipt,
+      OPENSEO_WP_WRITE_ABILITIES.listMutationReceipts,
+    ].some((ability) => matchesWordPressReadAbility(tool, ability))
+  );
+}
+
 export function isExternalMcpConnectionReadTool(
   tool: ExternalMcpTool,
   connection: ReadConnection,
 ): boolean {
+  if (isOpenSeoWordPressWriteServerReadHelper(tool, connection)) return true;
   return (
     isExternalMcpReadTool(tool) &&
     (!isOpenSeoWordPressConnection(connection) || isWordPressReadAbility(tool))
+  );
+}
+
+export function isOpenSeoWordPressWriteServerConnection(
+  connection: ReadConnection,
+): boolean {
+  return (
+    isOpenSeoWordPressConnection(connection) &&
+    isWordPressWriteEndpoint(connection.endpointUrl)
+  );
+}
+
+export function isOpenSeoWordPressWriteEligibleTool(
+  tool: ExternalMcpTool,
+  connection: ReadConnection,
+): boolean {
+  return (
+    isOpenSeoWordPressWriteServerConnection(connection) &&
+    !isExternalMcpDispatchWrapper(tool.remoteName) &&
+    isWordPressWriteAbility(tool)
+  );
+}
+
+export function isOpenSeoWordPressMutatingTool(
+  tool: ExternalMcpTool,
+  connection: ReadConnection,
+): boolean {
+  return (
+    isOpenSeoWordPressWriteEligibleTool(tool, connection) &&
+    isWordPressMutatingAbility(tool)
   );
 }
 

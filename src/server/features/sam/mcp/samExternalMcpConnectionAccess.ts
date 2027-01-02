@@ -158,7 +158,8 @@ export function isUsableExternalMcpConnection(
     connection !== null &&
     connection.status === "active" &&
     connection.disabledAt === null &&
-    connection.executionMode === "analysis_only"
+    (connection.executionMode === "analysis_only" ||
+      connection.executionMode === "approval_required")
   );
 }
 
@@ -170,6 +171,19 @@ export function externalMcpGrantMatches(
     tool.retiredAt === null &&
     grant.toolId === tool.id &&
     grant.effect === "allow_read" &&
+    grant.revokedAt === null &&
+    grant.schemaFingerprint === tool.schemaFingerprint
+  );
+}
+
+export function externalMcpWriteGrantMatches(
+  tool: ExternalMcpTool,
+  grant: ExternalMcpGrantRow,
+): boolean {
+  return (
+    tool.retiredAt === null &&
+    grant.toolId === tool.id &&
+    grant.effect === "allow_write_with_approval" &&
     grant.revokedAt === null &&
     grant.schemaFingerprint === tool.schemaFingerprint
   );

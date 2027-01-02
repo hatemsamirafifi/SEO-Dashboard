@@ -450,6 +450,25 @@ export class SamExternalMcpRepository {
     );
   }
 
+  async setExecutionMode(
+    input: ScopedVersion & {
+      executionMode: "analysis_only" | "approval_required";
+      now: string;
+    },
+  ) {
+    if (
+      input.executionMode !== "analysis_only" &&
+      input.executionMode !== "approval_required"
+    ) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+    return this.changeConnection(
+      input,
+      { executionMode: input.executionMode },
+      { staleApprovals: input.executionMode === "analysis_only" },
+    );
+  }
+
   async setConnectionEnabled(
     input: ScopedVersion & {
       enabled: boolean;
@@ -457,11 +476,15 @@ export class SamExternalMcpRepository {
       health?: ExternalMcpConnectionHealth;
     },
   ) {
-    return this.changeConnection(input, {
-      status: input.enabled ? "active" : "disabled",
-      disabledAt: input.enabled ? null : input.now,
-      ...(input.health ? healthFields(input.health, input.now) : {}),
-    });
+    return this.changeConnection(
+      input,
+      {
+        status: input.enabled ? "active" : "disabled",
+        disabledAt: input.enabled ? null : input.now,
+        ...(input.health ? healthFields(input.health, input.now) : {}),
+      },
+      { staleApprovals: !input.enabled },
+    );
   }
 
   async updateConnectionHealth(
@@ -516,10 +539,12 @@ export class SamExternalMcpRepository {
     {
       revoke = false,
       invalidateCatalog = false,
+      staleApprovals = false,
       disconnectActor,
     }: {
       revoke?: boolean;
       invalidateCatalog?: boolean;
+      staleApprovals?: boolean;
       disconnectActor?: string;
     } = {},
   ) {
@@ -529,7 +554,9 @@ export class SamExternalMcpRepository {
       samMcpCredentials: credentials,
       samMcpOperationEvents: events,
       samMcpToolGrants: grants,
+      samMcpApprovals: approvals,
     } = await this.context();
+    const shouldStaleApprovals = revoke || invalidateCatalog || staleApprovals;
     const where = and(
       this.connectionWhere(table, input),
       ne(table.status, "disconnected"),
@@ -547,7 +574,7 @@ export class SamExternalMcpRepository {
         })
         .where(where)
         .returning();
-    if (!revoke && !invalidateCatalog) {
+    if (!shouldStaleApprovals) {
       const [row] = await update(db);
       return row ?? null;
     }
@@ -572,6 +599,25 @@ export class SamExternalMcpRepository {
         );
       if (invalidateCatalog)
         statements.push(revokeGrants(tx, grants, input, exists(current)));
+      if (shouldStaleApprovals)
+        statements.push(
+          tx
+            .update(approvals)
+            .set({
+              status: "stale",
+              errorCode: "APPROVAL_STALE",
+              decisionNote: "Connection configuration or permissions changed.",
+              updatedAt: input.now,
+            })
+            .where(
+              and(
+                eq(approvals.organizationId, input.scope.organizationId),
+                eq(approvals.connectionId, input.connectionId),
+                sql`${approvals.status} in ('pending', 'approved')`,
+                exists(current),
+              ),
+            ),
+        );
       if (disconnectActor)
         statements.push(
           tx.insert(events).select(sql`
@@ -592,6 +638,7 @@ export class SamExternalMcpRepository {
       samMcpConnections: table,
       samMcpCredentials: credentials,
       samMcpToolGrants: grants,
+      samMcpApprovals: approvals,
     } = await this.context();
     const where = and(
       this.connectionWhere(table, input),
@@ -627,6 +674,22 @@ export class SamExternalMcpRepository {
           .returning(),
         revokeGrants(tx, grants, input, exists(current)),
         tx
+          .update(approvals)
+          .set({
+            status: "stale",
+            errorCode: "APPROVAL_STALE",
+            decisionNote: "Connection credentials were rotated.",
+            updatedAt: input.now,
+          })
+          .where(
+            and(
+              eq(approvals.organizationId, org),
+              eq(approvals.connectionId, id),
+              sql`${approvals.status} in ('pending', 'approved')`,
+              exists(current),
+            ),
+          ),
+        tx
           .update(table)
           .set({
             configVersion: sql`${table.configVersion} + 1`,
@@ -655,8 +718,40 @@ export class SamExternalMcpRepository {
         input,
         records,
       );
+      const current = tx
+        .select({ id: tables.samMcpConnections.id })
+        .from(tables.samMcpConnections)
+        .where(
+          and(
+            this.connectionWhere(tables.samMcpConnections, input),
+            eq(
+              tables.samMcpConnections.catalogVersion,
+              input.expectedCatalogVersion,
+            ),
+          ),
+        );
+      // Mark pending/approved proposals stale when the remote catalog advances.
+      const stale = tx
+        .update(tables.samMcpApprovals)
+        .set({
+          status: "stale",
+          errorCode: "APPROVAL_STALE",
+          decisionNote: "The remote tool catalog changed.",
+          updatedAt: input.now,
+        })
+        .where(
+          and(
+            eq(
+              tables.samMcpApprovals.organizationId,
+              input.scope.organizationId,
+            ),
+            eq(tables.samMcpApprovals.connectionId, input.connectionId),
+            sql`${tables.samMcpApprovals.status} in ('pending', 'approved')`,
+            exists(current),
+          ),
+        );
       // The version advances after all writes so the guard uses the same snapshot.
-      return [...statements, advance];
+      return [...statements, stale, advance];
     }, this.injectedDb);
     const advanced = results.at(-1);
     return Array.isArray(advanced) && advanced.length === 1
@@ -694,6 +789,7 @@ export class SamExternalMcpRepository {
       samMcpConnections: table,
       samMcpTools: tools,
       samMcpToolGrants: grants,
+      samMcpApprovals: approvals,
     } = await this.context();
     const {
       id,
@@ -706,7 +802,7 @@ export class SamExternalMcpRepository {
     } = input.grant;
     const org = input.scope.organizationId;
     const connectionId = input.connectionId;
-    const [, , [row]] = await runBatch((tx) => {
+    const results = await runBatch((tx) => {
       const current = tx
         .select({ id: tools.id })
         .from(tools)
@@ -741,6 +837,27 @@ export class SamExternalMcpRepository {
               exists(current),
             ),
           ),
+        ...(effect !== "allow_write_with_approval"
+          ? [
+              tx
+                .update(approvals)
+                .set({
+                  status: "stale",
+                  errorCode: "APPROVAL_STALE",
+                  decisionNote: "Tool write grant was revoked or changed.",
+                  updatedAt: grantedAt,
+                })
+                .where(
+                  and(
+                    eq(approvals.organizationId, org),
+                    eq(approvals.connectionId, connectionId),
+                    eq(approvals.toolId, toolId),
+                    sql`${approvals.status} in ('pending', 'approved')`,
+                    exists(current),
+                  ),
+                ),
+            ]
+          : []),
         tx
           .insert(grants)
           .select(
@@ -752,6 +869,8 @@ export class SamExternalMcpRepository {
           .returning(),
       ];
     }, this.injectedDb);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the last batch statement is insert().returning()
+    const [row] = (results.at(-1) as (typeof grants.$inferSelect)[]) ?? [];
     return row ?? null;
   }
 
@@ -782,6 +901,7 @@ export class SamExternalMcpRepository {
         catalogVersion: number;
         grantId: string;
         schemaFingerprint: string;
+        grantEffect?: "allow_read" | "allow_write_with_approval";
       };
     },
   ) {
@@ -795,6 +915,7 @@ export class SamExternalMcpRepository {
     const target = scopeColumns(input.scope);
     const operation = input.operation;
     const guard = input.dispatchGuard;
+    const requiredGrantEffect = guard?.grantEffect ?? "allow_read";
     const authorized =
       guard &&
       db
@@ -818,7 +939,7 @@ export class SamExternalMcpRepository {
             isNull(tools.retiredAt),
             eq(tools.schemaFingerprint, guard.schemaFingerprint),
             eq(grants.id, guard.grantId),
-            eq(grants.effect, "allow_read"),
+            eq(grants.effect, requiredGrantEffect),
             isNull(grants.revokedAt),
           ),
         );
@@ -864,7 +985,7 @@ export class SamExternalMcpRepository {
   async finishOperation(
     input: ExternalMcpConnectionRef & {
       operationId: string;
-      status: "ok" | "error" | "blocked";
+      status: "ok" | "error" | "blocked" | "outcome_unknown" | "failed";
       errorCode?: string;
       durationMs: number;
       now: string;

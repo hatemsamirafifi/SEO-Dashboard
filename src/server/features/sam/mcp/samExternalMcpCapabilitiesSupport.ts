@@ -45,6 +45,13 @@ const safeErrorMessages: Record<ExternalMcpErrorCode, string> = {
   EGRESS_BLOCKED:
     "External MCP outbound access is blocked by the current egress policy.",
   EXECUTION_UNCERTAIN: "Execution outcome could not be confirmed.",
+  CONFLICT_STALE_REVISION:
+    "The draft changed since approval. Refresh and review again.",
+  APPROVAL_REQUIRED: "Explicit human approval is required before this write.",
+  APPROVAL_STALE:
+    "This approval is expired, already consumed, or no longer valid.",
+  IDEMPOTENCY_CONFLICT:
+    "This idempotency key conflicts with an earlier operation.",
 };
 
 export function toExternalMcpScope(

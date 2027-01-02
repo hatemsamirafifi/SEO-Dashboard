@@ -1,6 +1,8 @@
+/* eslint-disable max-lines -- keeps unified read, approved-write, and reconciliation entry points together */
 import type { SamCapabilityDescriptor } from "../capabilities/samCapabilityRegistry";
 import { getSamTraceBus } from "../samTraceBus";
 import { jsonSchema, tool as defineTool, type ToolSet } from "ai";
+import { SamExternalMcpApprovalRepository } from "./SamExternalMcpApprovalRepository";
 import {
   SamExternalMcpRepository,
   type ExternalMcpConnection,
@@ -45,6 +47,11 @@ import {
   computeSchemaFingerprint,
   validateRemoteJsonSchema,
 } from "./samExternalMcpSchemaValidator";
+import {
+  runApprovedWrite,
+  runWriteReconciliation,
+} from "./samExternalMcpWriteExecution";
+import { SamWordPressRepository } from "../wordpress/SamWordPressRepository";
 
 export type ExternalMcpEntryPoint =
   | "chat_project"
@@ -67,9 +74,23 @@ export type ExternalMcpInvocationResult = ExternalMcpFramedResult;
 
 export type ExternalMcpExecutionOptions = {
   repo?: SamExternalMcpRepository;
+  approvals?: SamExternalMcpApprovalRepository;
+  snapshots?: SamWordPressRepository;
   /** Unit-test overrides. Production uses the runtime policy and guarded SDK. */
   egressPolicy?: ExternalMcpEgressPolicy;
   transport?: ExternalMcpTransportAdapter;
+};
+
+export type ExternalMcpApprovedWriteIntent = ExternalMcpServiceConnectionRef & {
+  entryPoint: ExternalMcpEntryPoint;
+  approvalId: string;
+  sessionRef?: string;
+  signal?: AbortSignal;
+};
+
+export type ExternalMcpReconcileIntent = ExternalMcpServiceConnectionRef & {
+  approvalId: string;
+  signal?: AbortSignal;
 };
 
 export type ExternalMcpToolsetContext = {
@@ -96,11 +117,16 @@ const describeExternalReadTool = describeExternalMcpReadTool;
 
 export class SamExternalMcpExecutionService {
   private readonly repo: SamExternalMcpRepository;
+  private readonly approvals: SamExternalMcpApprovalRepository;
+  private readonly snapshots: SamWordPressRepository;
   private readonly testPolicy?: ExternalMcpEgressPolicy;
   private readonly transport: ExternalMcpTransportAdapter;
 
   constructor(options: ExternalMcpExecutionOptions = {}) {
     this.repo = options.repo ?? new SamExternalMcpRepository();
+    this.approvals =
+      options.approvals ?? new SamExternalMcpApprovalRepository();
+    this.snapshots = options.snapshots ?? new SamWordPressRepository();
     const testing = process.env.NODE_ENV === "test";
     this.testPolicy = testing ? options.egressPolicy : undefined;
     this.transport =
@@ -407,6 +433,38 @@ export class SamExternalMcpExecutionService {
       });
     }
     return { tools, descriptors, unavailable: false };
+  }
+
+  async invokeApprovedWrite(
+    intent: ExternalMcpApprovedWriteIntent,
+  ): Promise<ExternalMcpInvocationResult> {
+    return runApprovedWrite(
+      {
+        repo: this.repo,
+        approvals: this.approvals,
+        snapshots: this.snapshots,
+        transport: this.transport,
+        egressEnabled: () => this.egressEnabled(),
+        invokeRead: (readIntent) => this.invoke(readIntent),
+      },
+      intent,
+    );
+  }
+
+  async reconcileWriteOperation(
+    intent: ExternalMcpReconcileIntent,
+  ): Promise<ExternalMcpInvocationResult> {
+    return runWriteReconciliation(
+      {
+        repo: this.repo,
+        approvals: this.approvals,
+        snapshots: this.snapshots,
+        transport: this.transport,
+        egressEnabled: () => this.egressEnabled(),
+        invokeRead: (readIntent) => this.invoke(readIntent),
+      },
+      intent,
+    );
   }
 }
 

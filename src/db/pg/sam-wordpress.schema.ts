@@ -31,6 +31,15 @@ export const samWordPressSites = pgTable(
     activeThemeVersion: text("active_theme_version"),
     readPublicGranted: boolean("read_public_granted").notNull(),
     readPrivateGranted: boolean("read_private_granted").notNull(),
+    writeCreateDraftGranted: boolean("write_create_draft_granted")
+      .notNull()
+      .default(false),
+    writeEditDraftGranted: boolean("write_edit_draft_granted")
+      .notNull()
+      .default(false),
+    writeEditDraftSeoGranted: boolean("write_edit_draft_seo_granted")
+      .notNull()
+      .default(false),
     siteIdentityHash: text("site_identity_hash").notNull(),
     lastVerifiedAt: text("last_verified_at").notNull(),
     createdAt: text("created_at").notNull(),
@@ -62,6 +71,7 @@ export const samWordPressDetectedPlugins = pgTable(
       enum: [
         "supported",
         "supported_read",
+        "supported_draft_write",
         "detection_only",
         "ownership_detection_only",
         "inactive",

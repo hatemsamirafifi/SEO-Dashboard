@@ -52,16 +52,29 @@ export const wpIdentity: WordPressSiteIdentity = {
   eligible_post_types: [
     { post_type: "post", label: "مقالات", public: true, readable: true },
   ],
-  current_user_scopes: { read_public: true, read_private: false },
+  current_user_scopes: {
+    read_public: true,
+    read_private: false,
+    create_draft: false,
+    edit_draft: false,
+    edit_draft_seo: false,
+    edit_others_drafts: false,
+  },
   available_abilities: ["openseo/get-site-identity"],
 };
 
 export async function createWordPressTestDb() {
-  const env = await createExternalMcpTestDb();
-  const migration = readFileSync("drizzle/0086_sam_wordpress_read.sql", "utf8");
-  await env.client.executeMultiple(
-    migration.replaceAll("--> statement-breakpoint", ""),
-  );
+  const env = await createExternalMcpTestDb({ migrate: false });
+  for (const file of [
+    "drizzle/0085_sam_external_mcp.sql",
+    "drizzle/0086_sam_wordpress_read.sql",
+    "drizzle/0087_sam_wordpress_write_approvals.sql",
+  ]) {
+    const migration = readFileSync(file, "utf8");
+    await env.client.executeMultiple(
+      migration.replaceAll("--> statement-breakpoint", ""),
+    );
+  }
   const snapshots = new SamWordPressRepository(env.db);
 
   async function connect(

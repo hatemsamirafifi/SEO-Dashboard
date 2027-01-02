@@ -23,6 +23,7 @@ const statusLabels = {
 const supportLabels = {
   supported: "Supported",
   supported_read: "Supported for reads",
+  supported_draft_write: "Supported for draft writes",
   detection_only: "Detection only",
   ownership_detection_only: "Ownership detection only",
   inactive: "Inactive",

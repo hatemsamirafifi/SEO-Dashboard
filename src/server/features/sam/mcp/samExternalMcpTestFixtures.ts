@@ -38,7 +38,18 @@ export async function createExternalMcpTestDb(
     INSERT INTO member VALUES ('m-1', 'org-a', 'owner-a', 'owner'),
       ('m-2', 'org-b', 'owner-b', 'owner'), ('m-3', 'org-a', 'member-a', 'member');
   `);
-  if (options.migrate ?? true) await applyExternalMcpMigration(client);
+  if (options.migrate ?? true) {
+    await applyExternalMcpMigration(client);
+    for (const file of [
+      "drizzle/0086_sam_wordpress_read.sql",
+      "drizzle/0087_sam_wordpress_write_approvals.sql",
+    ]) {
+      const sql = readFileSync(file, "utf8");
+      await client.executeMultiple(
+        sql.replaceAll("--> statement-breakpoint", ""),
+      );
+    }
+  }
   const db = drizzle(client);
   return { client, db, repo: new SamExternalMcpRepository(db) };
 }

@@ -12,7 +12,10 @@ import {
 import type { ExternalMcpServiceConnectionRef } from "../mcp/SamExternalMcpService";
 import { ExternalMcpClientError } from "../mcp/samExternalMcpClient";
 import { externalMcpGrantMatches } from "../mcp/samExternalMcpConnectionAccess";
-import { isExternalMcpReadTool } from "../mcp/samExternalMcpReadPolicy";
+import {
+  isExternalMcpReadTool,
+  isOpenSeoWordPressWriteServerReadHelper,
+} from "../mcp/samExternalMcpReadPolicy";
 import {
   computeWordPressSiteIdentityHash,
   SamWordPressRepository,
@@ -23,6 +26,7 @@ import {
   OPENSEO_WP_READ_ABILITIES as abilities,
   OPENSEO_WP_SUPPORTED_CONTRACT_MAJOR,
   type WordPressReadAbility,
+  type WordPressWriteAbility,
   wpGetContentInputSchema,
   wpGetContentSchema,
   wpGetMediaInputSchema,
@@ -42,6 +46,7 @@ import {
   wpListTaxonomiesInputSchema,
   wpListTaxonomiesSchema,
 } from "./samWordPressContracts";
+import { wpWriteAbilityContracts } from "./samWordPressWriteContracts";
 
 type Ref = ExternalMcpServiceConnectionRef;
 type Contract = {
@@ -252,6 +257,11 @@ export class SamWordPressAdapterService {
           activeThemeVersion: data.active_theme.version,
           readPublicGranted: data.current_user_scopes.read_public,
           readPrivateGranted: data.current_user_scopes.read_private,
+          writeCreateDraftGranted:
+            data.current_user_scopes.create_draft ?? false,
+          writeEditDraftGranted: data.current_user_scopes.edit_draft ?? false,
+          writeEditDraftSeoGranted:
+            data.current_user_scopes.edit_draft_seo ?? false,
           siteIdentityHash: await computeWordPressSiteIdentityHash(identity),
           lastVerifiedAt: now,
           updatedAt: now,
@@ -414,5 +424,93 @@ export class SamWordPressAdapterService {
         args,
       )
     ).result;
+  }
+
+  async getDraftState(
+    ref: Ref,
+    args: z.input<typeof wpWriteAbilityContracts.getDraftState.input>,
+  ) {
+    return (
+      await this.readHelper(
+        ref,
+        wpWriteAbilityContracts.getDraftState.ability,
+        wpWriteAbilityContracts.getDraftState,
+        args,
+      )
+    ).result;
+  }
+
+  async getMutationReceipt(
+    ref: Ref,
+    args: z.input<typeof wpWriteAbilityContracts.getMutationReceipt.input>,
+  ) {
+    return (
+      await this.readHelper(
+        ref,
+        wpWriteAbilityContracts.getMutationReceipt.ability,
+        wpWriteAbilityContracts.getMutationReceipt,
+        args,
+      )
+    ).result;
+  }
+
+  async listMutationReceipts(
+    ref: Ref,
+    args: z.input<typeof wpWriteAbilityContracts.listMutationReceipts.input>,
+  ) {
+    return (
+      await this.readHelper(
+        ref,
+        wpWriteAbilityContracts.listMutationReceipts.ability,
+        wpWriteAbilityContracts.listMutationReceipts,
+        args,
+      )
+    ).result;
+  }
+
+  private async readHelper<T extends { contract_version: string }>(
+    ref: Ref,
+    ability: WordPressWriteAbility,
+    contract: { input: z.ZodType; output: z.ZodType<T> },
+    args: unknown,
+  ) {
+    const connection = await this.getConnection(ref);
+    const input = contract.input.safeParse(args);
+    if (!input.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const [catalog, grants] = await Promise.all([
+      this.registry.listCatalog(ref),
+      this.registry.listActiveToolGrants(ref),
+    ]);
+    const matching = catalog.filter((tool) =>
+      matchesWordPressReadAbility(tool, ability),
+    );
+    const selected =
+      matching.length === 1 &&
+      isOpenSeoWordPressWriteServerReadHelper(matching[0], connection)
+        ? matching[0]
+        : undefined;
+    if (
+      !selected ||
+      !grants.some((grant) => externalMcpGrantMatches(selected, grant))
+    ) {
+      throw new WordPressAdapterError(
+        "PERMISSION_DENIED",
+        "Refresh the catalog and grant this OpenSEO inspection ability in Tools before using it.",
+      );
+    }
+    const result = await this.execution.invoke({
+      ...ref,
+      entryPoint: "direct_api",
+      expectedConfigVersion: connection.configVersion,
+      toolId: selected.id,
+      args: input.data,
+    });
+    if (!result.ok) throw new ExternalMcpClientError(result.errorCode);
+    const parsed = contract.output.safeParse(
+      normalizeExternalMcpWordPressPayload(result.data),
+    );
+    if (!parsed.success) throw new ExternalMcpClientError("PROTOCOL_ERROR");
+    checkContractVersion(parsed.data.contract_version);
+    return { connection, result: { ...result, data: parsed.data } };
   }
 }
