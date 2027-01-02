@@ -98,6 +98,27 @@ final class Builder_Inspector {
 		);
 	}
 
+	public static function assert_safe_for_draft_mutation( object $post, string $mutation_kind ): bool|\WP_Error {
+		$inspection = self::inspect_post( $post );
+		if ( ! empty( $inspection['is_elementor_managed'] ) ) {
+			return new \WP_Error(
+				'openseo_elementor_protected',
+				__( 'Elementor-managed content is protected from automated mutations in Phase 3.', 'openseo-wordpress-companion' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		if ( in_array( $mutation_kind, array( 'content', 'links' ), true ) && empty( $inspection['safe_for_generic_content_edit'] ) ) {
+			return new \WP_Error(
+				'openseo_builder_protected',
+				__( 'This draft contains custom blocks, shortcodes, or unsupported structures and cannot be edited automatically.', 'openseo-wordpress-companion' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		return true;
+	}
+
 	private static function count_elements( array $elements, int $depth, int &$budget, int &$widgets, array &$types ): bool {
 		if ( $depth > self::MAX_DEPTH ) {
 			return false;

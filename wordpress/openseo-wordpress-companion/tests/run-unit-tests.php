@@ -487,10 +487,15 @@ test(
 		expect_same( $read_names, Ability_Registry::get_ability_names() );
 		do_action( 'wp_abilities_api_categories_init' );
 		do_action( 'wp_abilities_api_init' );
-		expect_same( array( 'openseo-read' ), array_keys( $GLOBALS['categories'] ) );
-		expect_same( $read_names, array_keys( $GLOBALS['abilities'] ) );
+		expect_same( array( 'openseo-read', 'openseo-write' ), array_keys( $GLOBALS['categories'] ) );
+		expect_same( $read_names, Ability_Registry::get_ability_names() );
+		expect_same(
+			array_merge( $read_names, Ability_Registry::get_write_ability_names() ),
+			array_keys( $GLOBALS['abilities'] )
+		);
 
-		foreach ( $GLOBALS['abilities'] as $ability ) {
+		foreach ( $read_names as $read_slug ) {
+			$ability = $GLOBALS['abilities'][ $read_slug ];
 			expect_same( 'openseo-read', $ability['category'] );
 			expect_same( array( 'readonly' => true, 'destructive' => false, 'idempotent' => true ), $ability['meta']['annotations'] );
 			expect_same( array( 'public' => true, 'type' => 'tool' ), $ability['meta']['mcp'] );
@@ -498,6 +503,19 @@ test(
 			expect_same( 'object', $ability['input_schema']['type'] );
 			expect_same( 'object', $ability['output_schema']['type'] );
 			expect_same( true, isset( $ability['output_schema']['properties']['contract_version'] ) );
+			expect_same( false, $ability['input_schema']['additionalProperties'] );
+			expect_denied( 403, $ability['permission_callback']( array() ) );
+			expect_denied( 403, $ability['execute_callback']( array() ) );
+		}
+		foreach ( Ability_Registry::get_write_ability_names() as $write_slug ) {
+			$ability = $GLOBALS['abilities'][ $write_slug ];
+			expect_same( 'openseo-write', $ability['category'] );
+			expect_same( false, $ability['meta']['annotations']['destructive'] );
+			expect_same( true, $ability['meta']['annotations']['idempotent'] );
+			expect_same( array( 'public' => true, 'type' => 'tool' ), $ability['meta']['mcp'] );
+			expect_same( false, $ability['meta']['show_in_rest'] );
+			expect_same( 'object', $ability['input_schema']['type'] );
+			expect_same( 'object', $ability['output_schema']['type'] );
 			expect_same( false, $ability['input_schema']['additionalProperties'] );
 			expect_denied( 403, $ability['permission_callback']( array() ) );
 			expect_denied( 403, $ability['execute_callback']( array() ) );
@@ -541,7 +559,7 @@ test(
 					'mcp',
 					'OpenSEO Read',
 					'Read-only WordPress abilities for OpenSEO.',
-					'1.0.0',
+					'1.1.0',
 					array( HttpTransport::class ),
 					null,
 					null,
@@ -549,6 +567,21 @@ test(
 					array(),
 					array(),
 					array( Permissions::class, 'can_access_mcp_server' ),
+				),
+				array(
+					'openseo-write-v1',
+					'openseo-mcp/v1',
+					'write',
+					'OpenSEO Draft Write',
+					'Approval-controlled draft-only WordPress abilities for OpenSEO.',
+					'1.1.0',
+					array( HttpTransport::class ),
+					null,
+					null,
+					Ability_Registry::get_write_server_ability_names(),
+					array(),
+					array(),
+					array( Permissions::class, 'can_access_write_mcp_server' ),
 				),
 			),
 			$adapter->calls
@@ -681,9 +714,22 @@ function wp_timezone_string(): string {
 	return 'Africa/Cairo';
 }
 
-function get_option( string $key ): string {
+function get_option( string $key ): mixed {
+	if ( 'openseo_wp_companion_db_version' === $key ) {
+		return $GLOBALS['options'][ $key ] ?? '1.1.0';
+	}
 	expect_same( 'blogname', $key );
 	return 'موقع الاختبار';
+}
+
+function update_option( string $key, mixed $value, bool $autoload = false ): bool {
+	$GLOBALS['options'][ $key ] = $value;
+	return true;
+}
+
+function delete_option( string $key ): bool {
+	unset( $GLOBALS['options'][ $key ] );
+	return true;
 }
 
 function wp_get_theme(): object {
@@ -778,7 +824,7 @@ function run_ability( string $name, ?array $input = null ): array|WP_Error {
 	expect_same( true, $ability['permission_callback']( $input ) );
 	$result = $ability['execute_callback']( $input );
 	if ( is_array( $result ) ) {
-		expect_same( '1.0.0', $result['contract_version'] );
+		expect_same( '1.1.0', $result['contract_version'] );
 		expect_schema( $ability['output_schema'], $result );
 	}
 	return $result;
@@ -870,7 +916,17 @@ test( 'Site identity includes subdirectory, multisite, scopes, eligible types, a
 		expect_same( 1, $result['blog_id'] );
 		expect_same( '0.7.4', $result['mcp_adapter_version'] );
 		expect_same( array( 'post', 'page', 'seo_guide' ), array_column( $result['eligible_post_types'], 'post_type' ) );
-		expect_same( array( 'read_public' => true, 'read_private' => false ), $result['current_user_scopes'] );
+		expect_same(
+			array(
+				'read_public'        => true,
+				'read_private'       => false,
+				'create_draft'       => false,
+				'edit_draft'         => false,
+				'edit_draft_seo'     => false,
+				'edit_others_drafts' => false,
+			),
+			$result['current_user_scopes']
+		);
 		expect_same( $read_names, $result['available_abilities'] );
 		$GLOBALS['user_caps'][ $private ] = true;
 		expect_same( true, run_ability( 'get-site-identity' )['current_user_scopes']['read_private'] );
@@ -1212,10 +1268,23 @@ test( 'Runtime metadata reads use fixed allowlists and M2 contains no write, sho
 	);
 	expect_same( array(), array_values( array_diff( $GLOBALS['read_meta_keys'], $keys ) ) );
 	$includes = dirname( __DIR__ ) . '/includes';
-	$files = array_merge( glob( $includes . '/class-*.php' ), glob( $includes . '/seo/class-*.php' ) );
-	foreach ( $files as $file ) {
+	$read_only_files = array(
+		$includes . '/class-ability-registry.php',
+		$includes . '/class-builder-inspector.php',
+		$includes . '/class-link-inspector.php',
+		$includes . '/class-mcp-server.php',
+		$includes . '/class-permissions.php',
+		$includes . '/class-read-abilities.php',
+		$includes . '/class-stored-content.php',
+	);
+	foreach ( $read_only_files as $file ) {
 		$source = file_get_contents( $file );
 		expect_same( 0, preg_match( '/\b(?:do_shortcode|render_block|update_post_meta|add_post_meta|delete_post_meta|wp_insert_post|wp_update_post|wp_delete_post|wp_remote_get|wp_remote_request|filesize)\s*\(/', $source ) );
+	}
+	$all_files = array_merge( glob( $includes . '/class-*.php' ), glob( $includes . '/seo/class-*.php' ) );
+	foreach ( $all_files as $file ) {
+		$source = file_get_contents( $file );
+		expect_same( 0, preg_match( '/\b(?:do_shortcode|render_block|wp_delete_post|wp_trash_post|wp_publish_post|wp_remote_get|wp_remote_post|wp_remote_request|curl_init|eval|filesize)\s*\(/', $source ) );
 	}
 } );
 
