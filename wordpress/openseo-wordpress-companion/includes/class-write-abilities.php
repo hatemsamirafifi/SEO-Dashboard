@@ -436,7 +436,7 @@ final class Write_Abilities {
 
 		return Concurrency::with_atomic_post_transaction(
 			$post_id,
-			static function ( callable $defer_post_commit ) use ( $post_id, $key, $token, $input, $payload_hash ): array|\WP_Error {
+			static function () use ( $post_id, $key, $token, $input, $payload_hash ): array|\WP_Error {
 				$post = get_post( $post_id );
 				if ( ! $post ) {
 					return self::error( 'openseo_not_found', 'Draft was not found.', 404 );
@@ -543,13 +543,6 @@ final class Write_Abilities {
 				);
 				Receipt_Store::complete_success( $key, $post_id, (string) $after['concurrency_token'], $response );
 				$response['receipt'] = Receipt_Store::get_by_key_for_actor( $key, get_current_user_id() );
-				$defer_post_commit(
-					static function () use ( $post_id ): void {
-						if ( function_exists( 'do_action' ) ) {
-							do_action( 'save_post', $post_id, get_post( $post_id ), true );
-						}
-					}
-				);
 				return $response;
 			}
 		);
@@ -669,7 +662,7 @@ final class Write_Abilities {
 
 		return Concurrency::with_atomic_post_transaction(
 			$post_id,
-			static function ( callable $defer_post_commit ) use ( $post_id, $key, $token, $ops, $payload_hash ): array|\WP_Error {
+			static function () use ( $post_id, $key, $token, $ops, $payload_hash ): array|\WP_Error {
 				$post = get_post( $post_id );
 				if ( ! $post ) {
 					return self::error( 'openseo_not_found', 'Draft was not found.', 404 );
@@ -790,13 +783,6 @@ final class Write_Abilities {
 				);
 				Receipt_Store::complete_success( $key, $post_id, (string) $after['concurrency_token'], $response );
 				$response['receipt'] = Receipt_Store::get_by_key_for_actor( $key, get_current_user_id() );
-				$defer_post_commit(
-					static function () use ( $post_id ): void {
-						if ( function_exists( 'do_action' ) ) {
-							do_action( 'save_post', $post_id, get_post( $post_id ), true );
-						}
-					}
-				);
 				return $response;
 			}
 		);

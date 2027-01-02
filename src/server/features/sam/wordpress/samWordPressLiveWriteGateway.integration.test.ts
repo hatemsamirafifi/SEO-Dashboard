@@ -171,7 +171,7 @@ describe.skipIf(!hasCreds)(
           arguments: {},
         }),
       );
-      expect(identity.companion_version).toBe("1.1.0");
+      expect(identity.companion_version).toMatch(/^1\.1\.[01]$/);
       expect(identity.current_user_scopes).toMatchObject({
         read_public: true,
         create_draft: true,
@@ -498,7 +498,7 @@ describe.skipIf(!hasCreds)(
         JSON.stringify(
           {
             verifiedAt: new Date().toISOString(),
-            companionVersion: "1.1.0",
+            companionVersion: "1.1.1",
             gatewayForwardCount: forwardLogs.length,
             gatewayLogEvents: gatewayLogs.length,
             originsSeen,

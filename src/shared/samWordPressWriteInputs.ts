@@ -58,9 +58,6 @@ export const wpSeoPatchFieldsSchema = z
     robots: wpSeoRobotsOpSchema.optional(),
     og_title: wpSeoTextOpSchema.optional(),
     og_description: wpSeoTextOpSchema.optional(),
-    og_image: wpSeoTextOpSchema.optional(),
-    twitter_title: wpSeoTextOpSchema.optional(),
-    twitter_description: wpSeoTextOpSchema.optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, {
     message: "Provide at least one SEO field change.",

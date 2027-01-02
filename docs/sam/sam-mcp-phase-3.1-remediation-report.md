@@ -4,7 +4,7 @@
 **Worktree:** `/home/hatem/projects/SEO-Dashboard-phase3.1-worktree`
 **Base Phase 3 Candidate:** `48ebeca6` (`feat/sam-mcp-phase-3`)
 **Companion Plugin Version:** `1.1.1` (contract version `1.1.0`, DB version `1.1.1`)
-**Reproducible ZIP SHA-256:** `2fb333f8f958434a8171386275d2425b99aff0bf1e365496d3616855f9223396` (`dist/wordpress/openseo-wordpress-companion-1.1.1.zip`, 18 files, double-build verified)
+**Reproducible ZIP SHA-256:** `ac8018079cb85359a96a2741e3e99fd44a471558007903830f6a43a4f797c3d2` (`dist/wordpress/openseo-wordpress-companion-1.1.1.zip`, 18 files, double-build verified)
 
 ---
 
@@ -92,15 +92,16 @@ All 10 allowlisted fields were tested live via `Seo_Adapter_Manager::patch_post(
 | `robots` | `_yoast_wpseo_meta-robots-{noindex,nofollow}` | PASS / PASS / PASS (`unsupported`) | `rank_math_robots` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable (high-impact) |
 | `og_title` | `_yoast_wpseo_opengraph-title` | PASS / PASS / PASS (`unsupported`) | `rank_math_facebook_title` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable |
 | `og_description` | `_yoast_wpseo_opengraph-description` | PASS / PASS / PASS (`unsupported`) | `rank_math_facebook_description` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable |
-| `og_image` | `_yoast_wpseo_opengraph-image` | PASS / PASS / PASS (`unsupported`) | `rank_math_facebook_image` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable (URL stored; companion `image-id` not mutated) |
-| `twitter_title` | `_yoast_wpseo_twitter-title` | PASS / PASS / PASS (`unsupported`) | `rank_math_twitter_title` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable (see note below) |
-| `twitter_description` | `_yoast_wpseo_twitter-description` | PASS / PASS / PASS (`unsupported`) | `rank_math_twitter_description` | PASS / PASS / PASS (`unsupported`) | Matches | Verified writable (see note below) |
+| `og_image` | `_yoast_wpseo_opengraph-image` | PASS / PASS / PASS (`unsupported`) | `rank_math_facebook_image` | PASS / PASS / PASS (`unsupported`) | Matches | **Disabled for writes** (unmanaged `image-id` companion key) |
+| `twitter_title` | `_yoast_wpseo_twitter-title` | PASS / PASS / PASS (`unsupported`) | `rank_math_twitter_title` | PASS / PASS / PASS (`unsupported`) | Matches | **Disabled for writes** (unmanaged Rank Math `twitter_use_facebook` flag) |
+| `twitter_description` | `_yoast_wpseo_twitter-description` | PASS / PASS / PASS (`unsupported`) | `rank_math_twitter_description` | PASS / PASS / PASS (`unsupported`) | Matches | **Disabled for writes** (unmanaged Rank Math `twitter_use_facebook` flag) |
 | `structured_data_summary` | Read-only | N/A | Read-only | N/A | Read-only | Disabled for writes |
 
-**Observed plugin-specific nuances (recorded honestly):**
+**Observed plugin-specific nuances & strict allowlist policy:**
 - **Yoast `28.0`:** Draft saves do not create a `wp_yoast_indexable` row (`NOT_BUILT_ON_DRAFT_SAVE`). All 11 raw postmeta rows persist and read back identically via `Yoast_Adapter::inspect_post()`. Rendered `<head>` verification remains a pre-production gate on published staging content.
-- **Rank Math `1.0.285`:** `Post::get_meta('twitter_use_facebook', $post_id)` returned `""` (empty) and `titles.pt_post_slack_enhanced_sharing` was `true`. Every single field (including `twitter_title`, `twitter_description`, `facebook_image`) read back identically via both `RankMath_Adapter::inspect_post()` and `\RankMath\Post::get_meta()`. Note: `og_image` stores the URL directly; media attachment ID companion keys (`_yoast_wpseo_opengraph-image-id`, `rank_math_facebook_image_id`) are not mutated.
-- **Zero fields failed live set/readback/clear/readback verification**, so no existing contract removals were required; `structured_data_summary` stays strictly read-only.
+- **Rank Math `1.0.285`:** `Post::get_meta('twitter_use_facebook', $post_id)` returned `""` (empty) and `titles.pt_post_slack_enhanced_sharing` was `true`.
+- **Strict Phase 3.1-A.1 write allowlist (7 writable / 3 disabled):** Because `og_image` relies on unmanaged attachment ID companion keys (`_yoast_wpseo_opengraph-image-id` / `rank_math_facebook_image_id`) and `twitter_title`/`twitter_description` interact with Rank Math's unmanaged `rank_math_twitter_use_facebook` flag, all three were **removed from `Seo_Adapter_Manager::WRITABLE_FIELDS` and `wpSeoPatchFieldsSchema`**. Only the **7 self-contained, live-verified fields** remain writable (`seo_title`, `meta_description`, `focus_keyword`, `canonical_url`, `robots`, `og_title`, `og_description`). Read-only inspection continues to report all 11 fields.
+- **Duplicate `save_post` cleanup:** Removed redundant post-commit `do_action('save_post', ...)` calls from `update_draft_content` and `apply_draft_internal_links` (`wp_update_post` already fires `save_post`); post-commit deferral remains on `patch_draft_seo_metadata` only.
 
 ---
 
@@ -119,8 +120,8 @@ All 10 allowlisted fields were tested live via `Seo_Adapter_Manager::patch_post(
 ## 5. Verification Gate Summary (Phase 3.1-A Exact Candidate)
 
 - **PHP syntax lint:** `17/17` clean (`PHP_LINT_OK=17`)
-- **PHP unit tests (`wordpress:cli-php8.3`):** `68/68` read + `9/9` write = **`77/77` passed, `0` failed**
-- **Companion Plugin `1.1.1` reproducible ZIP double-build:** `18` files, SHA-256 `2fb333f8f958434a8171386275d2425b99aff0bf1e365496d3616855f9223396` (`DOUBLE_BUILD_MATCH=YES`)
+- **PHP unit tests (`wordpress:cli-php8.3`):** `68/68` read + `10/10` write = **`78/78` passed, `0` failed**
+- **Companion Plugin `1.1.1` reproducible ZIP double-build:** `18` files, SHA-256 `ac8018079cb85359a96a2741e2e99fd44a471558007903830f6a43a4f797c3d2` (`MATCH=YES`)
 - **Disposable WP containers:** Stopped cleanly (`Stopped`, zero destructive flags, probe posts/users/receipts deleted)
 - **Targeted Vitest (SAM/MCP/parity/egress):** `96 passed | 3 skipped (99)` files; **`1404 passed | 4 skipped (1408)` tests; `0` failed** (`25.03s`)
 - **Full repo lint (`pnpm lint`):** **`0` errors, `167` pre-existing warnings, `0` new warnings**

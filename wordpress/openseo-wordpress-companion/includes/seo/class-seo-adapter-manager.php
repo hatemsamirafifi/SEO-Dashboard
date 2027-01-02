@@ -14,7 +14,7 @@ final class Seo_Adapter_Manager {
 
 	public const WRITABLE_FIELDS = array(
 		'seo_title', 'meta_description', 'focus_keyword', 'canonical_url', 'robots',
-		'og_title', 'og_description', 'og_image', 'twitter_title', 'twitter_description',
+		'og_title', 'og_description',
 	);
 
 	public const HIGH_IMPACT_FIELDS = array( 'canonical_url', 'robots' );

@@ -554,6 +554,26 @@ namespace OpenSEO\WordPressCompanion {
 		delete_post_meta( 800, '_edit_lock' );
 	} );
 
+	run_test( 'Optional SEO fields with unmanaged companion keys are disabled for writes', static function () use ( $writer_caps ): void {
+		$GLOBALS['user_caps'] = $writer_caps;
+		$GLOBALS['posts'][801] = new \WP_Post( 801, 'post', 'draft', post_title: 'SEO Allowlist Draft', post_author: 7 );
+		$tok = Concurrency::compute_token( $GLOBALS['posts'][801] );
+
+		foreach ( array( 'og_image', 'twitter_title', 'twitter_description' ) as $disabled_field ) {
+			$res = call_write( 'patch-draft-seo-metadata', array(
+				'idempotency_key'            => 'key-disabled-seo-' . str_replace( '_', '-', $disabled_field ),
+				'post_id'                    => 801,
+				'expected_concurrency_token' => $tok,
+				'seo_plugin'                 => 'wordpress-seo',
+				'patch'                      => array(
+					$disabled_field => array( 'action' => 'set', 'value' => 'https://example.test/img.jpg' ),
+				),
+			) );
+			expect_same( true, $res instanceof \WP_Error, $disabled_field );
+			expect_same( 'openseo_unsupported_seo_field', $res->code, $disabled_field );
+		}
+	} );
+
 	echo "$passed passed, $failed failed\n";
 	exit( $failed > 0 ? 1 : 0 );
 }
