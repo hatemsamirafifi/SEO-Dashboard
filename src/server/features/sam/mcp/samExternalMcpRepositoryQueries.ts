@@ -176,23 +176,20 @@ export function catalogStatements(
       .set({ catalogVersion: connections.catalogVersion })
       .where(scoped),
   ];
-  // Six rows use 90 binds, leaving room for the version guard under D1's
-  // 100-parameter limit. The guard makes a stale snapshot a no-op.
-  for (let offset = 0; offset < records.length; offset += 6) {
-    const rows = records.slice(offset, offset + 6).map(
-      (record) => sql`
-      select ${record.organizationId}, ${record.connectionId}, ${record.id}, ${record.remoteName},
-        ${record.modelAlias}, ${record.abilitySlug}, ${record.identityDiscriminator}, ${record.description},
-        ${record.inputSchemaJson}, ${record.outputSchemaJson}, ${record.schemaFingerprint},
-        cast(${catalogVersion} as integer), ${record.sideEffectHint}, ${record.lastSeenAt}, ${record.retiredAt}
-    `,
-    );
+  // Emit one guarded SELECT per row (no UNION ALL) because Cloudflare D1
+  // rejects compound SELECTs exceeding its strict term limit, and each row
+  // stays well below D1's 100-parameter limit. The guard makes stale snapshots no-ops.
+  for (const record of records) {
     statements.push(
       tx
         .insert(tools)
         .select(
           sql`
-      select * from (${sql.join(rows, sql` union all `)}) as discovered where ${exists(current)}
+      select ${record.organizationId}, ${record.connectionId}, ${record.id}, ${record.remoteName},
+        ${record.modelAlias}, ${record.abilitySlug}, ${record.identityDiscriminator}, ${record.description},
+        ${record.inputSchemaJson}, ${record.outputSchemaJson}, ${record.schemaFingerprint},
+        cast(${catalogVersion} as integer), ${record.sideEffectHint}, ${record.lastSeenAt}, ${record.retiredAt}
+      where ${exists(current)}
     `,
         )
         .onConflictDoUpdate({

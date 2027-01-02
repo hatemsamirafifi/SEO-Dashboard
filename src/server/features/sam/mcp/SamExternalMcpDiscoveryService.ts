@@ -19,6 +19,7 @@ import {
   toExternalMcpTransportConfig,
 } from "./samExternalMcpConnectionAccess";
 import {
+  readRuntimeExternalMcpEgressEnv,
   resolveExternalMcpEgressPolicy,
   withExternalMcpAbort,
 } from "./samExternalMcpEgress";
@@ -139,7 +140,10 @@ export class SamExternalMcpDiscoveryService {
   async refreshCatalog(
     input: ExternalMcpServiceConnectionRef & { signal?: AbortSignal },
   ): Promise<ExternalMcpDiscoveryResult> {
-    if (!resolveExternalMcpEgressPolicy().enabled)
+    if (
+      !resolveExternalMcpEgressPolicy(await readRuntimeExternalMcpEgressEnv())
+        .enabled
+    )
       throw new ExternalMcpClientError("EGRESS_BLOCKED");
     await this.repo.assertAuthorizedScope(input.scope, input.actorUserId);
     const connection = await this.repo.getConnectionForScope(

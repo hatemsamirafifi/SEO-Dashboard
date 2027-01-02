@@ -26,6 +26,7 @@ import type { SamCapabilityDescriptor } from "../capabilities/samCapabilityRegis
 import {
   createExternalMcpFetch,
   ExternalMcpEgressError,
+  readRuntimeExternalMcpEgressEnv,
   resolveExternalMcpRuntimePolicy,
   type ExternalMcpEgressEnv,
   type ExternalMcpFetchOptions,
@@ -373,13 +374,14 @@ async function runSdkOperation<T>(
   if (!config.enabled) throw new ExternalMcpClientError("PERMISSION_DENIED");
   if (config.transport !== "streamable_http")
     throw new ExternalMcpClientError("PROTOCOL_ERROR");
-  const policy = resolveExternalMcpRuntimePolicy(options.env);
+  const runtimeEnv = options.env ?? (await readRuntimeExternalMcpEgressEnv());
+  const policy = resolveExternalMcpRuntimePolicy(runtimeEnv);
   const localTest = options.allowInsecureHttpForTests === true;
   let resolvedGatewayFetch = options.gatewayFetch;
   let usingConfiguredGateway = false;
   if (!localTest && policy.enabled && policy.mode === "pinned_gateway") {
     if (!resolvedGatewayFetch) {
-      const gatewayConfig = resolveExternalMcpGatewayConfig(options.env);
+      const gatewayConfig = resolveExternalMcpGatewayConfig(runtimeEnv);
       if (!gatewayConfig) throw new ExternalMcpClientError("EGRESS_BLOCKED");
       resolvedGatewayFetch = createPinnedGatewayFetch({
         ...gatewayConfig,

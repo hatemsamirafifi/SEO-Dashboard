@@ -29,6 +29,7 @@ import {
   type ExternalMcpGrantRow,
 } from "./samExternalMcpConnectionAccess";
 import {
+  readRuntimeExternalMcpEgressEnv,
   resolveExternalMcpEgressPolicy,
   withExternalMcpAbort,
   type ExternalMcpEgressPolicy,
@@ -106,8 +107,11 @@ export class SamExternalMcpExecutionService {
       (testing ? options.transport : undefined) ?? defaultExternalMcpTransport;
   }
 
-  private egressEnabled() {
-    return (this.testPolicy ?? resolveExternalMcpEgressPolicy()).enabled;
+  private async egressEnabled() {
+    return (
+      this.testPolicy ??
+      resolveExternalMcpEgressPolicy(await readRuntimeExternalMcpEgressEnv())
+    ).enabled;
   }
 
   async invoke(
@@ -156,7 +160,7 @@ export class SamExternalMcpExecutionService {
       dispatch: () => number;
     },
   ): Promise<ExternalMcpInvocationResult> {
-    if (!this.egressEnabled())
+    if (!(await this.egressEnabled()))
       throw new ExternalMcpClientError("EGRESS_BLOCKED");
     requireNotAborted(intent.signal);
     await this.repo.assertAuthorizedScope(intent.scope, intent.actorUserId);
@@ -349,7 +353,7 @@ export class SamExternalMcpExecutionService {
   ): Promise<AuthorizedExternalMcpToolset> {
     const tools: ToolSet = {};
     const descriptors: SamCapabilityDescriptor[] = [];
-    if (!this.egressEnabled())
+    if (!(await this.egressEnabled()))
       return { tools, descriptors, unavailable: false };
     await this.repo.assertAuthorizedScope(input.scope, input.actorUserId);
     const connections = await this.repo.listActiveConnectionsForScope(

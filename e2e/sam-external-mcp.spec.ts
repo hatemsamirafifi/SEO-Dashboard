@@ -22,7 +22,7 @@ test.describe("SAM External MCP scoped connection UI (Phase 1.1)", () => {
     await expect(
       panel.getByText("External MCP Connections (Project-scoped)"),
     ).toBeVisible();
-    await expect(panel.getByText("Phase 1 read-only")).toBeVisible();
+    await expect(panel.getByText("Read-only", { exact: true })).toBeVisible();
     await expect(
       panel.getByText(/Outbound external MCP execution is currently/),
     ).toBeVisible();

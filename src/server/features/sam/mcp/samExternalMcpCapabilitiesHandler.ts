@@ -5,6 +5,10 @@ import type {
   ExternalMcpScopeInput,
 } from "@/shared/samExternalMcp";
 import { ExternalMcpClientError } from "./samExternalMcpClient";
+import {
+  readRuntimeExternalMcpEgressEnv,
+  resolveExternalMcpEgressPolicy,
+} from "./samExternalMcpEgress";
 import { isExternalMcpConnectionReadTool } from "./samExternalMcpReadPolicy";
 import {
   createExternalMcpHandlerDeps,
@@ -31,10 +35,13 @@ export async function getExternalMcpStatusAndConnections(
   scopeInput: ExternalMcpScopeInput,
   deps?: ExternalMcpCapabilitiesDeps,
 ) {
-  const { repo, egressPolicy } = createExternalMcpHandlerDeps(deps);
+  const { repo } = createExternalMcpHandlerDeps(deps);
   const scope = toExternalMcpScope(actor, scopeInput);
   try {
     await repo.assertAuthorizedScope(scope, actor.userId);
+    const policy = deps?.egressPolicy
+      ? deps.egressPolicy()
+      : resolveExternalMcpEgressPolicy(await readRuntimeExternalMcpEgressEnv());
     const rows =
       scopeInput.kind === "project"
         ? await repo.listConnectionsForProject(
@@ -54,7 +61,7 @@ export async function getExternalMcpStatusAndConnections(
     }
     return {
       ok: true as const,
-      egressPolicy: egressPolicy(),
+      egressPolicy: policy,
       canManageQuarantine,
       connections: rows.map(toExternalMcpPublicConnection),
     };

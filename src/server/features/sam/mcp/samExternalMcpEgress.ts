@@ -4,6 +4,7 @@ import {
   type StartUrlValidationOptions,
 } from "@/server/lib/audit/url-policy";
 import { AppError } from "@/server/lib/errors";
+import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 
 export type ExternalMcpEgressMode =
   | "disabled"
@@ -67,6 +68,35 @@ export function detectExternalMcpDeploymentRuntime(
   }
   if (typeof process !== "undefined") return "self_hosted_docker";
   return "unknown";
+}
+
+export async function readRuntimeExternalMcpEgressEnv(): Promise<ExternalMcpEgressEnv> {
+  const [
+    SAM_EXTERNAL_MCP_ENABLED,
+    SAM_EXTERNAL_MCP_EGRESS_MODE,
+    AUTH_MODE,
+    NODE_ENV,
+    SAM_MCP_GATEWAY_URL,
+    SAM_MCP_GATEWAY_TOKEN,
+    SAM_MCP_GATEWAY_CALLER,
+  ] = await Promise.all([
+    getOptionalEnvValue("SAM_EXTERNAL_MCP_ENABLED"),
+    getOptionalEnvValue("SAM_EXTERNAL_MCP_EGRESS_MODE"),
+    getOptionalEnvValue("AUTH_MODE"),
+    getOptionalEnvValue("NODE_ENV"),
+    getOptionalEnvValue("SAM_MCP_GATEWAY_URL"),
+    getOptionalEnvValue("SAM_MCP_GATEWAY_TOKEN"),
+    getOptionalEnvValue("SAM_MCP_GATEWAY_CALLER"),
+  ]);
+  return {
+    SAM_EXTERNAL_MCP_ENABLED,
+    SAM_EXTERNAL_MCP_EGRESS_MODE,
+    AUTH_MODE,
+    NODE_ENV,
+    SAM_MCP_GATEWAY_URL,
+    SAM_MCP_GATEWAY_TOKEN,
+    SAM_MCP_GATEWAY_CALLER,
+  };
 }
 
 export function resolveExternalMcpEgressPolicy(
