@@ -135,7 +135,8 @@ Analyze public headings safely.
     const catalog = buildSkillCatalogPrompt(skills);
     expect(catalog).toContain("human-first-seo-writer");
     expect(catalog).toContain("wordpress-seo-read-audit");
-    expect(catalog.length).toBeLessThan(800); // Compact catalog, NOT full instructions!
+    expect(catalog).toContain("wordpress-draft-workflow");
+    expect(catalog.length).toBeLessThan(1200); // Compact catalog for 3 built-ins, NOT full instructions!
 
     const matchedAr = matchRelevantSkills({
       request: "استخدم human-first-seo-writer عشان تكتب مقال سيو كامل للموقع",
@@ -177,6 +178,7 @@ Analyze public headings safely.
     expect(builtins.map(({ slug }) => slug)).toEqual([
       "human-first-seo-writer",
       "wordpress-seo-read-audit",
+      "wordpress-draft-workflow",
     ]);
     for (const { slug } of builtins) {
       expect(
