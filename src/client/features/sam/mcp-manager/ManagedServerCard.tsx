@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- keeps server action mutations and delete confirmation alert together */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   KeyRound,
