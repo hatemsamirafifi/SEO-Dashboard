@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  connectNavGroup,
+  getConnectNavGroup,
   getProjectNavGroups,
 } from "@/client/navigation/items";
 import { ProjectSwitcher } from "@/client/features/projects/ProjectSwitcher";
@@ -27,6 +27,7 @@ import { globalTraceStore } from "@/client/features/tracing/globalTraceStore";
 
 interface SidebarProps {
   projectId: string | null;
+  routeProjectId?: string | null;
   onNavigate?: () => void;
   onClose?: () => void;
 }
@@ -78,31 +79,48 @@ function SidebarNavLink({
   );
 }
 
-export function Sidebar({ projectId, onNavigate, onClose }: SidebarProps) {
-  const navGroups = [
-    ...(projectId ? getProjectNavGroups(projectId) : []),
-    connectNavGroup,
-  ];
+export function Sidebar({
+  projectId,
+  routeProjectId = null,
+  onNavigate,
+  onClose,
+}: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const onSamRoute =
-    location.pathname.endsWith("/sam") || location.pathname.endsWith("/sam/");
+  const search = location.search as { scope?: string; projectId?: string };
+  const onStandaloneSamRoute =
+    location.pathname === "/sam" || location.pathname === "/sam/";
+  const onStandaloneMcpRoute =
+    location.pathname === "/sam/mcp" || location.pathname === "/sam/mcp/";
+  const activeMcpScopeProjectId =
+    routeProjectId ??
+    (onStandaloneMcpRoute && search.scope === "project" && search.projectId
+      ? search.projectId
+      : null);
+  const navGroups = [
+    ...(projectId ? getProjectNavGroups(projectId) : []),
+    getConnectNavGroup(activeMcpScopeProjectId),
+  ];
+  const onProjectSamRoute =
+    Boolean(routeProjectId) &&
+    (location.pathname === `/p/${routeProjectId}/sam` ||
+      location.pathname === `/p/${routeProjectId}/sam/`);
 
   // PostHog-style sidebar tabs: Browse shows the regular nav, Chat shows the
-  // SAM chat history. The tab is view state (switching to Browse leaves the
-  // conversation open in the content panel), but the route wins: landing on
-  // /sam selects Chat, navigating anywhere else flips back to Browse.
+  // project SAM chat history. Only auto-select Chat on a project /sam route —
+  // standalone /sam must NEVER hijack the sidebar into a remembered project's
+  // chat panel or project-scoped MCP Manager link.
   const [view, setView] = useState<"browse" | "chat">(
-    onSamRoute ? "chat" : "browse",
+    onProjectSamRoute ? "chat" : "browse",
   );
   useEffect(() => {
-    setView(onSamRoute ? "chat" : "browse");
-  }, [onSamRoute]);
+    setView(onProjectSamRoute ? "chat" : "browse");
+  }, [onProjectSamRoute]);
 
   const openChat = () => {
     setView("chat");
     if (!projectId) return;
-    if (!onSamRoute) {
+    if (!onProjectSamRoute) {
       void navigate({
         to: "/p/$projectId/sam",
         params: { projectId },
@@ -116,10 +134,13 @@ export function Sidebar({ projectId, onNavigate, onClose }: SidebarProps) {
   // conversation filling the content panel next to a Browse nav.
   const openBrowse = () => {
     setView("browse");
-    if (!projectId || !onSamRoute) return;
+    if (!projectId || !onProjectSamRoute) return;
     void navigate({ to: "/p/$projectId", params: { projectId } });
     onNavigate?.();
   };
+
+  const showProjectChatPanel =
+    view === "chat" && projectId && !onStandaloneSamRoute;
 
   return (
     <div className="flex h-full w-60 flex-col bg-base-200">
@@ -171,7 +192,7 @@ export function Sidebar({ projectId, onNavigate, onClose }: SidebarProps) {
         </div>
       ) : null}
 
-      {view === "chat" && projectId ? (
+      {showProjectChatPanel ? (
         <SamSidebarPanel projectId={projectId} onNavigate={onNavigate} />
       ) : (
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">

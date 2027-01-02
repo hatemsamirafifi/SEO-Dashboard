@@ -102,7 +102,10 @@ export function AuthenticatedAppLayout({
   return (
     <div className="flex h-[100dvh] bg-base-200">
       <div className="hidden shrink-0 md:block">
-        <Sidebar projectId={sidebarProjectId} />
+        <Sidebar
+          projectId={sidebarProjectId}
+          routeProjectId={projectId ?? null}
+        />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -129,6 +132,7 @@ export function AuthenticatedAppLayout({
       <MobileSidebarDrawer
         open={drawerOpen}
         projectId={sidebarProjectId}
+        routeProjectId={projectId ?? null}
         onClose={() => setDrawerOpen(false)}
       />
 

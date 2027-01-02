@@ -159,8 +159,12 @@ export function SamSkillsTab({
         <div>
           <h2 className="text-lg font-semibold">SAM Skills & Capabilities</h2>
           <p className="text-xs text-base-content/70">
-            Create, import/export (`SKILL.md`), review permissions, and execute
-            reusable SEO workflows. Skills cannot override security or budgets.
+            Create, import/export (
+            <code className="rounded bg-base-200 px-1 py-0.5 font-mono text-[11px]">
+              SKILL.md
+            </code>
+            ), review permissions, and execute reusable SEO workflows. Skills
+            cannot override security or budgets.
           </p>
         </div>
         <button
@@ -184,12 +188,14 @@ export function SamSkillsTab({
           <h3 className="text-sm font-semibold">Create custom skill</h3>
           <div className="grid gap-2 md:grid-cols-2">
             <input
+              aria-label="Skill slug"
               className="input input-sm"
               placeholder="slug (e.g. local-seo-brief)"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
             />
             <input
+              aria-label="Skill display name"
               className="input input-sm"
               placeholder="Display name"
               value={name}
@@ -197,18 +203,21 @@ export function SamSkillsTab({
             />
           </div>
           <input
+            aria-label="Skill short description"
             className="input input-sm w-full"
             placeholder="Short description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
           <input
+            aria-label="Skill allowed tools"
             className="input input-sm w-full"
             placeholder="Allowed tools (comma-separated)"
             value={allowedTools}
             onChange={(e) => setAllowedTools(e.target.value)}
           />
           <textarea
+            aria-label="Skill workflow instructions"
             className="textarea textarea-sm h-28 w-full"
             placeholder="Markdown workflow instructions..."
             value={instructions}
@@ -279,6 +288,7 @@ export function SamSkillsTab({
           <h3 className="text-sm font-semibold">Import SKILL.md</h3>
         </div>
         <textarea
+          aria-label="Import SKILL.md markdown"
           className="textarea textarea-sm h-24 w-full font-mono text-xs"
           placeholder="Paste SKILL.md with YAML frontmatter and Markdown instructions..."
           value={importText}

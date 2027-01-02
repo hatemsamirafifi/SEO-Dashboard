@@ -30,10 +30,12 @@ function SeoApiSetupBanner() {
 function MobileSidebarDrawer({
   open,
   projectId,
+  routeProjectId = null,
   onClose,
 }: {
   open: boolean;
   projectId: string | null;
+  routeProjectId?: string | null;
   onClose: () => void;
 }) {
   if (!open) return null;
@@ -47,7 +49,12 @@ function MobileSidebarDrawer({
         onClick={onClose}
       />
       <div className="absolute left-0 top-0 h-full shadow-xl">
-        <Sidebar projectId={projectId} onNavigate={onClose} onClose={onClose} />
+        <Sidebar
+          projectId={projectId}
+          routeProjectId={routeProjectId}
+          onNavigate={onClose}
+          onClose={onClose}
+        />
       </div>
     </div>
   );

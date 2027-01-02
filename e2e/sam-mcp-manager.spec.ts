@@ -204,7 +204,7 @@ test.describe("Universal MCP Management Center E2E (Phase 3.1-B)", () => {
       fullPage: true,
     });
 
-    // 11. Restore desktop viewport, check standalone /sam/mcp isolation, then clean up created servers.
+    // 11. Restore desktop viewport, verify standalone/project navigation scope consistency & zero literal SKILL.md backticks.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/sam/mcp?scope=standalone&section=servers");
     await expect(
@@ -212,11 +212,57 @@ test.describe("Universal MCP Management Center E2E (Phase 3.1-B)", () => {
     ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(wpName)).toHaveCount(0);
 
-    // Verify Skills tab links to MCP Manager
+    // Scope Switcher on /sam/mcp navigates canonically to /p/$projectId/sam/mcp
+    await page.getByLabel("Scope").selectOption(projectId);
+    await page.waitForURL(new RegExp(`/p/${projectId}/sam/mcp`), {
+      timeout: 15_000,
+    });
+    await expect(page.getByText(wpName).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    // Switching back to Standalone navigates canonically to /sam/mcp
+    await page.getByLabel("Scope").selectOption("__standalone");
+    await page.waitForURL(/\/sam\/mcp(\?|$)/, { timeout: 15_000 });
+    expect(page.url()).not.toContain(`/p/${projectId}/`);
+
+    // Verify standalone /sam sidebar + header + Skills links all target standalone scope, and zero literal `SKILL.md` backticks
     await page.goto("/sam?tab=skills");
     await expect(
       page.getByRole("link", { name: /Open MCP Manager/i }),
     ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole("link", { name: /Open MCP Manager/i }),
+    ).toHaveAttribute("href", /\/sam\/mcp\?scope=standalone/);
+    const skillsBody = await page.locator("body").innerText();
+    expect(skillsBody).not.toContain("`SKILL.md`");
+    const desktopSidebar = page.locator("aside, nav").first();
+    if (
+      (await desktopSidebar
+        .getByRole("link", { name: "MCP Manager" })
+        .count()) > 0
+    ) {
+      await expect(
+        desktopSidebar.getByRole("link", { name: "MCP Manager" }).first(),
+      ).toHaveAttribute("href", /\/sam\/mcp\?scope=standalone/);
+    }
+    await expect(
+      page.locator("header a", { hasText: "MCP Manager" }).first(),
+    ).toHaveAttribute("href", /\/sam\/mcp\?scope=standalone/);
+
+    // Verify project /p/${projectId}/sam keeps sidebar & tab bar MCP Manager links project-scoped
+    await page.goto(`/p/${projectId}/sam`);
+    await expect(
+      page.getByRole("link", { name: "MCP Manager" }).first(),
+    ).toHaveAttribute("href", new RegExp(`/p/${projectId}/sam/mcp`));
+    const projectMcpLinks = page.getByRole("link", { name: "MCP Manager" });
+    const count = await projectMcpLinks.count();
+    expect(count).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < count; i += 1) {
+      await expect(projectMcpLinks.nth(i)).toHaveAttribute(
+        "href",
+        new RegExp(`/p/${projectId}/sam/mcp`),
+      );
+    }
 
     // Clean up all 3 created project servers via typed-name Delete confirmation.
     await page.goto(`/p/${projectId}/sam/mcp?section=servers`);

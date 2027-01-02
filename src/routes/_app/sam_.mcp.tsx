@@ -46,12 +46,13 @@ function StandaloneMcpManagerRoute() {
       onScopeChange={(nextScope) => {
         if (nextScope.kind === "project") {
           void navigate({
-            to: "/sam/mcp",
+            to: "/p/$projectId/sam/mcp",
+            params: { projectId: nextScope.projectId },
             search: {
-              section: search.section,
-              scope: "project",
-              projectId: nextScope.projectId,
-              connectionId: undefined,
+              section:
+                search.section && search.section !== "overview"
+                  ? search.section
+                  : undefined,
             },
             replace: true,
           });
@@ -59,10 +60,10 @@ function StandaloneMcpManagerRoute() {
           void navigate({
             to: "/sam/mcp",
             search: {
-              section: search.section,
-              scope: "standalone",
-              projectId: undefined,
-              connectionId: undefined,
+              section:
+                search.section && search.section !== "overview"
+                  ? search.section
+                  : undefined,
             },
             replace: true,
           });
