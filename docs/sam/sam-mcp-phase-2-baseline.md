@@ -10,16 +10,16 @@
 
 ## 1. Verified Git Checkpoint & Worktree Isolation
 
-| Ref | Full SHA | Status |
-|---|---|---|
-| Phase 0 baseline (`feat/sam-mcp-phase-0`) | `95aeb14381f9e73b9a62f07c43863b978f9528be` | Verified ancestor, untouched worktree |
-| Phase 1 checkpoint | `bf58427e485cc9bb0f8ae0243402baab2d849617` | Verified ancestor |
-| Phase 1.1 `P1.1-T01` | `9ce659e10679d326eff46e60b0c22474292ee309` | Verified ancestor |
-| Phase 1.1 `P1.1-T02..T03` | `697901de6dc8b36c875dff3996e977c13dba9e4b` | Verified ancestor |
-| Phase 1.1 E2E + delegated auth + typing | `d4b6d61d2a915234b2c8e547951239219f9a9f84` | Verified ancestor |
-| Phase 1.1 policy test narrowing | `3299ac46654fc058b3d9c2f2b8fb0ef21b7de5ac` | Verified ancestor |
-| Phase 1.1 final HEAD (`feat/sam-mcp-phase-1`) | `39381b3c50f53cacf075a4ba6df3e92f6c27cfc1` | Verified ancestor, preserved |
-| Phase 2 worktree (`feat/sam-mcp-phase-2`) | `39381b3c50f53cacf075a4ba6df3e92f6c27cfc1` | Isolated new worktree |
+| Ref                                           | Full SHA                                   | Status                                |
+| --------------------------------------------- | ------------------------------------------ | ------------------------------------- |
+| Phase 0 baseline (`feat/sam-mcp-phase-0`)     | `95aeb14381f9e73b9a62f07c43863b978f9528be` | Verified ancestor, untouched worktree |
+| Phase 1 checkpoint                            | `bf58427e485cc9bb0f8ae0243402baab2d849617` | Verified ancestor                     |
+| Phase 1.1 `P1.1-T01`                          | `9ce659e10679d326eff46e60b0c22474292ee309` | Verified ancestor                     |
+| Phase 1.1 `P1.1-T02..T03`                     | `697901de6dc8b36c875dff3996e977c13dba9e4b` | Verified ancestor                     |
+| Phase 1.1 E2E + delegated auth + typing       | `d4b6d61d2a915234b2c8e547951239219f9a9f84` | Verified ancestor                     |
+| Phase 1.1 policy test narrowing               | `3299ac46654fc058b3d9c2f2b8fb0ef21b7de5ac` | Verified ancestor                     |
+| Phase 1.1 final HEAD (`feat/sam-mcp-phase-1`) | `39381b3c50f53cacf075a4ba6df3e92f6c27cfc1` | Verified ancestor, preserved          |
+| Phase 2 worktree (`feat/sam-mcp-phase-2`)     | `39381b3c50f53cacf075a4ba6df3e92f6c27cfc1` | Isolated new worktree                 |
 
 - Canonical repository `/home/hatem/projects/SEO-Dashboard`: untouched (`f08297c8`).
 - Secondary repository `/media/hatem/Driver E/SEO-Dashboard`: untouched (`30ce79bb`).
@@ -30,16 +30,16 @@
 
 ## 2. Mandatory Pre-Implementation Verification Results (on `39381b3c`)
 
-| Check | Evidence | Result |
-|---|---|---|
-| **Default egress policy** | `resolveExternalMcpEgressPolicy({})` | `{ enabled: false, mode: "disabled" }` — **PASS** |
-| **Egress & 20-vector gateway suite** | `pnpm vitest run src/server/features/sam/mcp/samExternalMcpEgress.test.ts src/server/features/sam/mcp/samExternalMcpGateway.integration.test.ts` | `2/2` files, `16/16` tests (`2.93s`) — **PASS** |
+| Check                                                      | Evidence                                                                                                                                                                                                                                                          | Result                                                                                                                                                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Default egress policy**                                  | `resolveExternalMcpEgressPolicy({})`                                                                                                                                                                                                                              | `{ enabled: false, mode: "disabled" }` — **PASS**                                                                                                                                                                     |
+| **Egress & 20-vector gateway suite**                       | `pnpm vitest run src/server/features/sam/mcp/samExternalMcpEgress.test.ts src/server/features/sam/mcp/samExternalMcpGateway.integration.test.ts`                                                                                                                  | `2/2` files, `16/16` tests (`2.93s`) — **PASS**                                                                                                                                                                       |
 | **Live WordPress Sites A & B through real pinned gateway** | `createGatewayServer` (test-only loopback opt-in; production hardcodes `allowInsecureHttpForTests: false`) + `createPinnedGatewayFetch` + `@modelcontextprotocol/sdk` `StreamableHTTPClientTransport` against `http://127.0.0.1:18081` & `http://127.0.0.1:18082` | `gatewayForwardCount: 18`, `originsSeen: ["http://127.0.0.1:18081", "http://127.0.0.1:18082"]`; `webmastery-site-toolkit-for-mcp/list-posts` returned `isError: false` with distinct content on both sites — **PASS** |
-| **Unauthorized ability denial via gateway** | Site A `sam_seo_reader` calling `webmastery-site-toolkit-for-mcp/list-posts` through gateway | `isError: true` (server-side denied) — **PASS** |
-| **Unexpected Elementor tool denial** | `isExternalMcpReadTool` on `elementor-enable-elementor-abilities` | `false` (denied) — **PASS** |
-| **Cross-origin mismatch rejection** | Site B target URL with `expectedOrigin` set to Site A origin | HTTP `400`, `x-sam-mcp-gateway-error: INVALID_ENDPOINT` — **PASS** |
-| **Zero direct-network fallback on gateway outage** | Stopped `createGatewayServer`, invoked `createPinnedGatewayFetch` | Failed closed with `EGRESS_BLOCKED` — **PASS** |
-| **Exact `39381b3c` build (`vite build && tsc --noEmit`)** | `NODE_OPTIONS="--max-old-space-size=4096" pnpm build` | **PASS** — exit `0` (`vite build` `2m 51s`, `tsc --noEmit` `0` errors) |
+| **Unauthorized ability denial via gateway**                | Site A `sam_seo_reader` calling `webmastery-site-toolkit-for-mcp/list-posts` through gateway                                                                                                                                                                      | `isError: true` (server-side denied) — **PASS**                                                                                                                                                                       |
+| **Unexpected Elementor tool denial**                       | `isExternalMcpReadTool` on `elementor-enable-elementor-abilities`                                                                                                                                                                                                 | `false` (denied) — **PASS**                                                                                                                                                                                           |
+| **Cross-origin mismatch rejection**                        | Site B target URL with `expectedOrigin` set to Site A origin                                                                                                                                                                                                      | HTTP `400`, `x-sam-mcp-gateway-error: INVALID_ENDPOINT` — **PASS**                                                                                                                                                    |
+| **Zero direct-network fallback on gateway outage**         | Stopped `createGatewayServer`, invoked `createPinnedGatewayFetch`                                                                                                                                                                                                 | Failed closed with `EGRESS_BLOCKED` — **PASS**                                                                                                                                                                        |
+| **Exact `39381b3c` build (`vite build && tsc --noEmit`)**  | `NODE_OPTIONS="--max-old-space-size=4096" pnpm build`                                                                                                                                                                                                             | **PASS** — exit `0` (`vite build` `2m 51s`, `tsc --noEmit` `0` errors)                                                                                                                                                |
 
 ### Existing Phase 1.1 Playwright Evidence & Limitations
 
