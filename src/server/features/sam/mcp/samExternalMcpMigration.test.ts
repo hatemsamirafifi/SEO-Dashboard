@@ -35,16 +35,26 @@ describe("SAM external MCP SQLite migration", () => {
     ] as const) {
       const raw = readFileSync(`${folder}/meta/_journal.json`, "utf8");
       const { entries } = JSON.parse(raw) as {
-        entries: { tag: string; when: number }[];
+        entries: {
+          idx: number;
+          version: string;
+          tag: string;
+          when: number;
+          breakpoints: boolean;
+        }[];
       };
-      expect(entries.at(-2)?.tag).toBe(previous);
-      expect(entries.at(-1)).toMatchObject({
+      const entryIndex = entries.findIndex((entry) => entry.tag === tag);
+      expect(entryIndex).toBeGreaterThan(0);
+      expect(entries[entryIndex - 1]?.tag).toBe(previous);
+      expect(entries[entryIndex]).toMatchObject({
         idx,
         version,
         tag,
         breakpoints: true,
       });
-      expect(entries.at(-1)?.when).toBeGreaterThan(entries.at(-2)?.when ?? 0);
+      expect(entries[entryIndex]?.when).toBeGreaterThan(
+        entries[entryIndex - 1]?.when ?? 0,
+      );
     }
   });
 
