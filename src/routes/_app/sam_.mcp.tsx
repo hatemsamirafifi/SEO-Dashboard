@@ -34,10 +34,12 @@ function StandaloneMcpManagerRoute() {
       onSectionChange={(next) =>
         void navigate({
           to: "/sam/mcp",
-          search: (prev) => ({
-            ...prev,
+          search: {
+            scope: search.scope,
+            projectId: search.projectId,
+            connectionId: search.connectionId,
             section: next === "overview" ? undefined : next,
-          }),
+          },
           replace: true,
         })
       }
@@ -45,23 +47,23 @@ function StandaloneMcpManagerRoute() {
         if (nextScope.kind === "project") {
           void navigate({
             to: "/sam/mcp",
-            search: (prev) => ({
-              ...prev,
+            search: {
+              section: search.section,
               scope: "project",
               projectId: nextScope.projectId,
               connectionId: undefined,
-            }),
+            },
             replace: true,
           });
         } else {
           void navigate({
             to: "/sam/mcp",
-            search: (prev) => ({
-              ...prev,
+            search: {
+              section: search.section,
               scope: "standalone",
               projectId: undefined,
               connectionId: undefined,
-            }),
+            },
             replace: true,
           });
         }
@@ -69,7 +71,12 @@ function StandaloneMcpManagerRoute() {
       onSelectConnection={(connectionId) =>
         void navigate({
           to: "/sam/mcp",
-          search: (prev) => ({ ...prev, connectionId }),
+          search: {
+            section: search.section,
+            scope: search.scope,
+            projectId: search.projectId,
+            connectionId,
+          },
           replace: true,
         })
       }

@@ -1,4 +1,5 @@
 import { ShieldCheck, ShieldOff } from "lucide-react";
+import { useState } from "react";
 import type { ExternalMcpScopeInput } from "@/shared/samExternalMcp";
 import { UNSUPPORTED_MCP_TRANSPORTS } from "@/shared/samExternalMcpImportExport";
 import { SamExternalMcpLegacySection } from "../skills/SamExternalMcpLegacySection";
@@ -14,6 +15,7 @@ export function McpSecuritySection({
   egressMode: string;
   canManageQuarantine: boolean;
 }) {
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const checks = [
     {
       label: "Production external MCP default",
@@ -93,8 +95,18 @@ export function McpSecuritySection({
         </div>
       </section>
 
+      {statusMessage ? (
+        <div role="status" className="alert alert-info py-2 text-xs">
+          <span>{statusMessage}</span>
+        </div>
+      ) : null}
+
       {canManageQuarantine ? (
-        <SamExternalMcpLegacySection scope={scope} />
+        <SamExternalMcpLegacySection
+          scope={scope}
+          egressEnabled={egressEnabled}
+          onStatusMessage={setStatusMessage}
+        />
       ) : null}
     </div>
   );
