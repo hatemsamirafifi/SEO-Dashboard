@@ -1,6 +1,6 @@
 <?php
 /**
- * Dedicated OpenSEO read server integration.
+ * Dedicated OpenSEO read and draft-write MCP server integration.
  *
  * @package OpenSEO\WordPressCompanion
  */
@@ -31,25 +31,44 @@ final class Mcp_Server {
 	}
 
 	public static function register_server( McpAdapter $adapter ): void {
-		$tools = Ability_Registry::get_ability_names();
-		if ( empty( $tools ) ) {
-			return;
+		$read_tools = Ability_Registry::get_ability_names();
+		if ( ! empty( $read_tools ) ) {
+			// Keep openseo-read-v1 strictly read-only for backward compatibility with 1.0.0.
+			$adapter->create_server(
+				OPENSEO_WP_COMPANION_SERVER_ID,
+				OPENSEO_WP_COMPANION_NAMESPACE,
+				OPENSEO_WP_COMPANION_ROUTE,
+				__( 'OpenSEO Read', 'openseo-wordpress-companion' ),
+				__( 'Read-only WordPress abilities for OpenSEO.', 'openseo-wordpress-companion' ),
+				OPENSEO_WP_COMPANION_CONTRACT_VERSION,
+				array( HttpTransport::class ),
+				null,
+				null,
+				$read_tools,
+				array(),
+				array(),
+				array( Permissions::class, 'can_access_mcp_server' )
+			);
 		}
 
-		$adapter->create_server(
-			OPENSEO_WP_COMPANION_SERVER_ID,
-			OPENSEO_WP_COMPANION_NAMESPACE,
-			OPENSEO_WP_COMPANION_ROUTE,
-			__( 'OpenSEO Read', 'openseo-wordpress-companion' ),
-			__( 'Read-only WordPress abilities for OpenSEO.', 'openseo-wordpress-companion' ),
-			OPENSEO_WP_COMPANION_CONTRACT_VERSION,
-			array( HttpTransport::class ),
-			null,
-			null,
-			$tools,
-			array(),
-			array(),
-			array( Permissions::class, 'can_access_mcp_server' )
-		);
+		$write_tools = Ability_Registry::get_write_server_ability_names();
+		if ( defined( 'OPENSEO_WP_COMPANION_WRITE_SERVER_ID' ) && ! empty( Ability_Registry::get_write_ability_names() ) ) {
+			// Separate endpoint requiring explicit OpenSEO draft-write capabilities.
+			$adapter->create_server(
+				OPENSEO_WP_COMPANION_WRITE_SERVER_ID,
+				OPENSEO_WP_COMPANION_NAMESPACE,
+				OPENSEO_WP_COMPANION_WRITE_ROUTE,
+				__( 'OpenSEO Draft Write', 'openseo-wordpress-companion' ),
+				__( 'Approval-controlled draft-only WordPress abilities for OpenSEO.', 'openseo-wordpress-companion' ),
+				OPENSEO_WP_COMPANION_CONTRACT_VERSION,
+				array( HttpTransport::class ),
+				null,
+				null,
+				$write_tools,
+				array(),
+				array(),
+				array( Permissions::class, 'can_access_write_mcp_server' )
+			);
+		}
 	}
 }

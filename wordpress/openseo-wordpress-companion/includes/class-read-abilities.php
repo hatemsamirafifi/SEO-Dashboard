@@ -106,7 +106,7 @@ final class Read_Abilities {
 			'active_theme'            => array( 'stylesheet' => $theme->get_stylesheet(), 'name' => $theme->get( 'Name' ), 'version' => $theme->get( 'Version' ) ),
 			'detected_plugins'        => Seo_Adapter_Manager::detect_plugins(),
 			'eligible_post_types'     => $types,
-			'current_user_scopes'     => array( 'read_public' => true, 'read_private' => Permissions::can_read_private() ),
+			'current_user_scopes'     => Permissions::current_user_scopes(),
 			'available_abilities'     => Ability_Registry::get_ability_names(),
 		);
 	}
@@ -526,7 +526,17 @@ final class Read_Abilities {
 					'active_theme' => self::object_schema( array( 'stylesheet' => $text, 'name' => $text, 'version' => $text ) ),
 					'detected_plugins' => self::list_of( self::object_schema( array( 'plugin_slug' => $text, 'plugin_kind' => $text, 'display_name' => $text, 'version' => $ntext, 'active' => $flag, 'support_status' => $text ) ) ),
 					'eligible_post_types' => self::list_of( self::object_schema( array( 'post_type' => $text, 'label' => $text, 'public' => $flag, 'readable' => $flag ) ) ),
-					'current_user_scopes' => self::object_schema( array( 'read_public' => $flag, 'read_private' => $flag ) ),
+					'current_user_scopes' => self::object_schema(
+						array(
+							'read_public'        => $flag,
+							'read_private'       => $flag,
+							'create_draft'       => $flag,
+							'edit_draft'         => $flag,
+							'edit_draft_seo'     => $flag,
+							'edit_others_drafts' => $flag,
+						),
+						array( 'read_public', 'read_private' )
+					),
 					'available_abilities' => $texts,
 				);
 				break;

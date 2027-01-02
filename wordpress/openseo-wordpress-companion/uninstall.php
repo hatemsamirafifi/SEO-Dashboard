@@ -1,6 +1,6 @@
 <?php
 /**
- * Remove the OpenSEO reader role and related role capabilities.
+ * Remove OpenSEO roles, capabilities, options, and mutation receipt table.
  *
  * @package OpenSEO\WordPressCompanion
  */
@@ -17,9 +17,16 @@ if ( PHP_VERSION_ID < 80000 ) {
 }
 
 require_once __DIR__ . '/includes/class-permissions.php';
+require_once __DIR__ . '/includes/class-receipt-store.php';
+
+$cleanup = static function (): void {
+	Permissions::remove_role_and_caps();
+	Receipt_Store::drop_table();
+	delete_option( 'openseo_wp_companion_db_version' );
+};
 
 if ( is_multisite() ) {
-	Permissions::for_each_network_site( array( Permissions::class, 'remove_role_and_caps' ) );
+	Permissions::for_each_network_site( $cleanup );
 } else {
-	Permissions::remove_role_and_caps();
+	$cleanup();
 }
