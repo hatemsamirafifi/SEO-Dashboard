@@ -6,7 +6,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { user, organization } from "./better-auth-schema";
+import { organization, user } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
 // See src/db/pg/app.schema.ts for why timestamps are ISO-8601 UTC text.
@@ -90,3 +90,6 @@ export const samProjectMemory = pgTable(
   },
   (table) => [primaryKey({ columns: [table.projectId, table.label] })],
 );
+
+export * from "./sam-mcp.schema";
+export * from "./sam-wordpress.schema";

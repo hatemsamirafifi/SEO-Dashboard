@@ -124,6 +124,32 @@ export default defineConfig(({ mode }) => {
           ? {
               persistState: { path: e2ePersistDir },
               remoteBindings: false,
+              config: (userConfig) => ({
+                vars: {
+                  ...userConfig.vars,
+                  ...(process.env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY
+                    ? {
+                        SAM_MCP_CREDENTIALS_ENCRYPTION_KEY:
+                          process.env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY,
+                      }
+                    : {}),
+                  ...(process.env.OPENSEO_E2E_WP_FIXTURE === "1"
+                    ? {
+                        SAM_EXTERNAL_MCP_ENABLED:
+                          process.env.SAM_EXTERNAL_MCP_ENABLED ?? "false",
+                        SAM_EXTERNAL_MCP_EGRESS_MODE:
+                          process.env.SAM_EXTERNAL_MCP_EGRESS_MODE ??
+                          "disabled",
+                        SAM_MCP_GATEWAY_URL:
+                          process.env.SAM_MCP_GATEWAY_URL ?? "",
+                        SAM_MCP_GATEWAY_TOKEN:
+                          process.env.SAM_MCP_GATEWAY_TOKEN ?? "",
+                        SAM_MCP_GATEWAY_CALLER:
+                          process.env.SAM_MCP_GATEWAY_CALLER ?? "",
+                      }
+                    : {}),
+                },
+              }),
             }
           : {}),
       }),

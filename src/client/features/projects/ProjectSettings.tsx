@@ -8,6 +8,7 @@ import { AnalyticsConnectionCard } from "@/client/features/ga4/AnalyticsConnecti
 import { GoogleAdsConnectionCard } from "@/client/features/google-ads/GoogleAdsConnectionCard";
 import { ProjectMarketFields } from "@/client/features/projects/ProjectMarketFields";
 import { ProjectAiSettingsSection } from "@/client/features/ai/ProjectAiSettingsSection";
+import { SamExternalMcpSummaryCard } from "@/client/features/sam/mcp-manager/SamExternalMcpSummaryCard";
 import { GlobalDebugTraceSettingsSection } from "@/client/features/tracing/GlobalDebugTraceSettingsSection";
 import { SerpProvidersSettingsSection } from "@/client/features/settings/SerpProvidersSettingsSection";
 import { MaintainerSpikeTrigger } from "@/client/features/competitor-gap/MaintainerSpikeTrigger";
@@ -105,6 +106,13 @@ export function ProjectSettings({ projectId }: { projectId: string }) {
       <section id="ai-agent" className="space-y-3 scroll-mt-6">
         <h2 className="text-sm font-medium text-base-content/50">AI agent</h2>
         <ProjectAiSettingsSection projectId={projectId} />
+      </section>
+
+      <section id="external-mcp" className="space-y-3 scroll-mt-6">
+        <h2 className="text-sm font-medium text-base-content/50">
+          External MCP Connections
+        </h2>
+        <SamExternalMcpSummaryCard scope={{ kind: "project", projectId }} />
       </section>
 
       <section id="serp-providers" className="space-y-3 scroll-mt-6">

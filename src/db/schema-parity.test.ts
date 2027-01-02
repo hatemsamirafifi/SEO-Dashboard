@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
 import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core";
 import { getTableConfig as getPgTableConfig } from "drizzle-orm/pg-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as d1Schema from "./d1/schema";
+import * as pgSchema from "./pg/schema";
+import * as runtimeSchema from "./schema";
 import * as sqliteApp from "./app.schema";
 import * as sqliteSam from "./sam.schema";
 import * as sqliteAuth from "./better-auth-schema";
@@ -47,6 +50,8 @@ import * as pgTelemetry from "./pg/telemetry.schema";
 import * as pgSerp from "./pg/serp.schema";
 import * as pgMangools from "./pg/mangools.schema";
 import * as pgKgr from "./pg/kgr.schema";
+
+vi.mock("./provider", () => ({ getDatabaseProvider: () => "d1" }));
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
@@ -206,6 +211,57 @@ const pgAppTables = tablesFrom(
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);
+
+describe("SAM external MCP schema", () => {
+  const tableNames = {
+    samMcpConnections: "sam_mcp_connections",
+    samMcpLegacyQuarantine: "sam_mcp_legacy_quarantine",
+    samMcpCredentials: "sam_mcp_credentials",
+    samMcpTools: "sam_mcp_tools",
+    samMcpToolGrants: "sam_mcp_tool_grants",
+    samMcpOperations: "sam_mcp_operations",
+    samMcpOperationEvents: "sam_mcp_operation_events",
+  } as const;
+
+  it("registers all seven named tables in the schema barrels", () => {
+    for (const [key, name] of Object.entries(tableNames)) {
+      expect(tablesFrom(runtimeSchema).get(name)).toBe(
+        Reflect.get(d1Schema, key),
+      );
+      expect(tablesFrom(d1Schema).get(name)).toBe(sqliteAppTables.get(name));
+      expect(tablesFrom(pgSchema).get(name)).toBe(pgAppTables.get(name));
+      expect(sqliteAppTables.has(name)).toBe(true);
+      expect(pgAppTables.has(name)).toBe(true);
+    }
+  });
+
+  it("keeps the scope check, lookup indexes, and active uniqueness constraints", () => {
+    for (const [schema, dialect] of [
+      [sqliteSam, "sqlite"],
+      [pgSam, "pg"],
+    ] as const) {
+      expect(
+        getConfig(schema.samMcpConnections, dialect).checks.map(
+          (check) => check.name,
+        ),
+      ).toContain("sam_mcp_connections_scope_check");
+      expect(
+        getConfig(schema.samMcpConnections, dialect).indexes.map((idx) =>
+          idx.config.columns.map(columnName),
+        ),
+      ).toEqual([
+        ["organization_id", "project_id", "status"],
+        ["organization_id", "owner_user_id", "status"],
+      ]);
+      expect(uniqueColumnTuples(schema.samMcpCredentials, dialect)).toEqual([
+        "connection_id,organization_id|partial",
+      ]);
+      expect(uniqueColumnTuples(schema.samMcpToolGrants, dialect)).toEqual([
+        "connection_id,organization_id,tool_id|partial",
+      ]);
+    }
+  });
+});
 
 describe("schema parity: application tables", () => {
   it("define the same set of tables on both backends", () => {

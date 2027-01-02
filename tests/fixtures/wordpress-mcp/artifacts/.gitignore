@@ -1,0 +1,9 @@
+*.zip
+runtime-credentials.json
+phase0-wp-evidence.json
+phase2-runtime-credentials.json
+phase2-live-evidence.json
+phase3-runtime-credentials.json
+phase3-live-evidence.json
+phase0-fixture.png
+*.env

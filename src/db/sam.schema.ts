@@ -1,6 +1,11 @@
-import { sqliteTable, text, index, primaryKey } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import { uniqueIndex } from "drizzle-orm/sqlite-core";
 import { organization, user } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
@@ -99,3 +104,6 @@ export const samProjectMemory = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.projectId, table.label] })],
 );
+
+export * from "./sam-mcp.schema";
+export * from "./sam-wordpress.schema";

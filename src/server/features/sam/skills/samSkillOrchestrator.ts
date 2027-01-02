@@ -7,6 +7,8 @@
 // execution with provenance tracking.
 
 import type { SamSkillDefinition } from "@/shared/samSkills";
+import type { SamCapabilityDescriptor } from "../capabilities/samCapabilityRegistry";
+import { getWordPressReadAbility } from "../wordpress/samWordPressAbilities";
 
 export function buildSkillCatalogPrompt(
   skills: readonly SamSkillDefinition[],
@@ -57,6 +59,7 @@ export function matchRelevantSkills(input: {
 export function buildActiveSkillExecutionContext(input: {
   activeSkills: readonly SamSkillDefinition[];
   authorizedToolNames: readonly string[];
+  externalToolDescriptors?: readonly SamCapabilityDescriptor[];
   providedInputs?: Record<string, unknown>;
 }): {
   promptSection: string;
@@ -78,6 +81,24 @@ export function buildActiveSkillExecutionContext(input: {
   }
 
   const authorizedSet = new Set(input.authorizedToolNames);
+  const wordpressAliases = new Map<string, string[]>();
+  for (const cap of input.externalToolDescriptors ?? []) {
+    if (cap.source !== "external_mcp") continue;
+    const remoteName = cap.externalTarget?.remoteName;
+    const ability = getWordPressReadAbility(remoteName);
+    if (
+      cap.sideEffect !== "read" ||
+      cap.availability !== "available" ||
+      (remoteName && /^openseo[-/]/iu.test(remoteName) && !ability)
+    ) {
+      authorizedSet.delete(cap.name);
+      continue;
+    }
+    if (!ability || !authorizedSet.has(cap.name)) continue;
+    const aliases = wordpressAliases.get(ability.toolName) ?? [];
+    aliases.push(cap.name);
+    wordpressAliases.set(ability.toolName, aliases);
+  }
   const allowedUnion = new Set<string>();
   const missingRequiredInputs: Array<{
     skillSlug: string;
@@ -90,7 +111,17 @@ export function buildActiveSkillExecutionContext(input: {
   for (const [index, skill] of input.activeSkills.entries()) {
     activeSkillRefs.push({ slug: skill.slug, version: skill.version });
     for (const toolName of skill.allowedTools) {
-      if (authorizedSet.has(toolName)) allowedUnion.add(toolName);
+      const ability = getWordPressReadAbility(toolName);
+      const candidates = ability
+        ? [
+            ability.toolName,
+            ability.slug,
+            ...(wordpressAliases.get(ability.toolName) ?? []),
+          ]
+        : [toolName];
+      for (const candidate of candidates) {
+        if (authorizedSet.has(candidate)) allowedUnion.add(candidate);
+      }
     }
 
     if (input.providedInputs) {
@@ -133,8 +164,7 @@ export function buildActiveSkillExecutionContext(input: {
 
   return {
     promptSection: sections.join("\n\n---\n\n"),
-    allowedToolsIntersection:
-      allowedUnion.size > 0 ? [...allowedUnion] : undefined,
+    allowedToolsIntersection: [...allowedUnion],
     missingRequiredInputs,
     activeSkillRefs,
   };

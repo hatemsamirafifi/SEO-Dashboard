@@ -318,12 +318,13 @@ describe("OpportunityService.listOpportunities recency + reopened (spec 021)", (
         lastDetectedAt: nowIso,
       }),
     );
+    const oldIso = new Date(Date.now() - 30 * 86_400_000).toISOString();
     await seed(
       occurrence({
         id: "occ-old",
         logicalKey: "k:old",
-        firstDetectedAt: "2026-01-01T00:00:00.000Z",
-        lastDetectedAt: "2026-01-01T00:00:00.000Z",
+        firstDetectedAt: oldIso,
+        lastDetectedAt: oldIso,
       }),
     );
 

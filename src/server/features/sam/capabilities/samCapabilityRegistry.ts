@@ -57,6 +57,7 @@ export type SamCapabilityDescriptor = {
     | "external_untrusted";
   timeoutMs: number;
   maxRetries: number;
+  externalTarget?: { remoteName: string; connectionName: string };
 };
 
 const WEB_RESEARCH_TOOL_NAMES = new Set([
@@ -227,15 +228,19 @@ export function filterCapabilitiesByResearchMode(
     allowedSkillTools?: readonly string[];
   },
 ): SamCapabilityDescriptor[] {
+  if (options?.allowedSkillTools?.length === 0) return [];
   const skillSet =
-    options?.allowedSkillTools && options.allowedSkillTools.length > 0
-      ? new Set(options.allowedSkillTools)
-      : null;
+    options?.allowedSkillTools === undefined
+      ? null
+      : new Set(options.allowedSkillTools);
 
   return descriptors.filter((cap) => {
     if (cap.availability !== "available") return false;
     if (cap.name === "whoami") return false;
-    if (cap.source === "external_mcp" && options?.allowExternalMcp === false) {
+    if (
+      cap.source === "external_mcp" &&
+      (mode === "external_website" || options?.allowExternalMcp === false)
+    ) {
       return false;
     }
     if (mode === "external_website" && cap.projectDependency) {

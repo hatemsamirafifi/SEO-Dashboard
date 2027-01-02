@@ -10,7 +10,15 @@
 //     narrow read scope, and
 //   - never allowing cached-only prompts to expose live credit-spending tools.
 
+import type { SamResearchMode } from "@/shared/samExecutionProfile";
+import {
+  describeBuiltInCapability,
+  filterCapabilitiesByResearchMode,
+  type SamCapabilityDescriptor,
+} from "./capabilities/samCapabilityRegistry";
 import type { SamGenerationStage, SamTask } from "./samGenerationPolicy";
+import { getWordPressReadAbility } from "./wordpress/samWordPressAbilities";
+import { selectWordPressReadIntent } from "./wordpress/samWordPressReadIntent";
 
 const ALWAYS_EXCLUDED_TOOLS = new Set(["whoami"]);
 
@@ -134,7 +142,7 @@ function looksLikePureExplanation(text: string): boolean {
   if (!conceptual) return false;
   // Specific domain or explicit "for my site/saved/project" overrides pure concept mode.
   const asksForSiteOrData =
-    /[a-z0-9-]+\.(?:com|ae|org|net|io|eg|sa)\b|\b(?:my\s+(?:site|project|keywords?|rankings?|traffic|data)|for\s+(?:this|our|the)\s+(?:project|site|domain)|saved|cached|current\s+(?:rankings?|traffic))\b|لموقع|لمشروع|المحفوظة|المخزنة|المتاحة|عندك|لكلمة\s+/iu.test(
+    /[a-z0-9-]+\.(?:com|ae|org|net|io|eg|sa)\b|\b(?:my\s+(?:site|project|keywords?|rankings?|traffic|data|wordpress|wp)|for\s+(?:this|our|the)\s+(?:project|site|domain)|saved|cached|current\s+(?:rankings?|traffic))\b|لموقع|لمشروع|المحفوظة|المخزنة|المتاحة|عندك|لكلمة\s+/iu.test(
       text,
     );
   return !asksForSiteOrData;
@@ -159,16 +167,82 @@ export function samRequestsOnlyStoredEvidence(text: string): boolean {
   );
 }
 
-/**
- * Select the subset of registered MCP tool names to expose on the current
- * generation step, or `undefined` to allow all non-excluded tools when
- * no narrower intent applies safely.
- */
-import type { SamResearchMode } from "@/shared/samExecutionProfile";
-import {
-  describeBuiltInCapability,
-  filterCapabilitiesByResearchMode,
-} from "./capabilities/samCapabilityRegistry";
+export function selectRequestedSamExternalCapabilities(input: {
+  request: string;
+  descriptors: readonly SamCapabilityDescriptor[];
+  researchMode?: SamResearchMode;
+  allowedSkillTools?: readonly string[];
+}): SamCapabilityDescriptor[] {
+  const text = input.request.normalize("NFKC").trim().toLowerCase();
+  if (
+    input.researchMode === "external_website" ||
+    input.allowedSkillTools?.length === 0 ||
+    samRequestsOnlyStoredEvidence(text) ||
+    explicitlyRequestsCachedOnly(text) ||
+    looksLikePureExplanation(text) ||
+    /\b(?:without(?: using)?|avoid(?: using)?|do not use|don['’]t use|no)\s+(?:(?:any|the|my|our|connected|external)\s+)*(?:wordpress|wp)\b|(?:بدون|دون|تجنب|لا تستخدم)\s+(?:(?:استخدام|ربط|أدوات|اتصال)\s+)*(?:وورد\s?بريس|mcp\b)/iu.test(
+      text,
+    ) ||
+    /\b(?:without|avoid|do not use|don['’]t use|no)\b[^.!?\n]{0,48}\b(?:external|connected)\s+MCP\b/i.test(
+      text,
+    )
+  )
+    return [];
+
+  const words = new Set(
+    (text.match(/[\p{L}\p{N}_.:/-]+/gu) ?? []).map((word) =>
+      word.replace(/[.:/]+$/u, ""),
+    ),
+  );
+  const useConnected =
+    /\b(?:use|via|call|consult|with|from|run)\s+(?:the\s+|my\s+|our\s+)?(?:connected|external)\s+MCP\b/i.test(
+      text,
+    );
+  const wordpressTools = selectWordPressReadIntent(text);
+  return input.descriptors.filter((cap) => {
+    if (
+      cap.source !== "external_mcp" ||
+      cap.sideEffect !== "read" ||
+      cap.availability !== "available"
+    )
+      return false;
+    const remoteName = cap.externalTarget?.remoteName.toLowerCase();
+    const connectionName = cap.externalTarget?.connectionName.toLowerCase();
+    const ability = getWordPressReadAbility(cap.externalTarget?.remoteName);
+    if (remoteName && /^openseo[-/]/u.test(remoteName) && !ability)
+      return false;
+    const allowed = input.allowedSkillTools;
+    const allowedBySkill =
+      allowed?.includes(cap.name) ||
+      (ability &&
+        (allowed?.includes(ability.toolName) ||
+          allowed?.includes(ability.slug)));
+    if (allowed !== undefined && !allowedBySkill) return false;
+    const exactRequest =
+      words.has(cap.name.toLowerCase()) ||
+      (remoteName !== undefined &&
+        /[_.:/-]/.test(remoteName) &&
+        words.has(remoteName));
+    const namedConnection =
+      connectionName !== undefined &&
+      ["use", "via", "from", "consult"].some((verb) =>
+        text.includes(`${verb} ${connectionName} mcp`),
+      );
+    if (ability) {
+      if (
+        exactRequest ||
+        words.has(ability.toolName) ||
+        words.has(ability.slug)
+      )
+        return true;
+      if (wordpressTools.size > 0) return wordpressTools.has(ability.toolName);
+      return useConnected || namedConnection;
+    }
+    return (
+      Boolean(allowedBySkill) || useConnected || exactRequest || namedConnection
+    );
+  });
+}
 
 export function selectSamActiveTools(input: {
   request: string;
@@ -178,6 +252,7 @@ export function selectSamActiveTools(input: {
   researchMode?: SamResearchMode;
   allowExternalMcp?: boolean;
   allowedSkillTools?: readonly string[];
+  externalDescriptors?: readonly SamCapabilityDescriptor[];
 }): string[] | undefined {
   if (input.stage === "synthesize" || input.stage === "recover") {
     return [];
@@ -186,25 +261,44 @@ export function selectSamActiveTools(input: {
   // SAM-3 research-mode and skill-permission scoping: when running external
   // website research, NEVER leak active-project tools; when a skill declares
   // allowedTools, intersect strictly with authorized tools.
-  let pool: readonly string[] = input.allToolNames;
-  if (
-    input.researchMode === "external_website" ||
-    input.allowExternalMcp === false ||
-    (input.allowedSkillTools && input.allowedSkillTools.length > 0)
-  ) {
-    const descriptors = pool.map((name) =>
-      describeBuiltInCapability(name, "", false),
-    );
-    pool = filterCapabilitiesByResearchMode(
-      descriptors,
-      input.researchMode ?? "connected_project",
-      {
-        allowExternalMcp: input.allowExternalMcp,
-        allowedSkillTools: input.allowedSkillTools,
-      },
-    ).map((cap) => cap.name);
-  }
+  const descriptors = new Map(
+    input.externalDescriptors?.map((cap) => [cap.name, cap]),
+  );
+  const filtered = filterCapabilitiesByResearchMode(
+    input.allToolNames
+      .filter((name) => !name.startsWith("ext_") || descriptors.has(name))
+      .map(
+        (name) =>
+          descriptors.get(name) ?? describeBuiltInCapability(name, "", false),
+      ),
+    input.researchMode ?? "connected_project",
+    {
+      allowExternalMcp: input.allowExternalMcp,
+    },
+  );
+  const externalNames = selectRequestedSamExternalCapabilities({
+    request: input.request,
+    descriptors: filtered,
+    allowedSkillTools: input.allowedSkillTools,
+  }).map((cap) => cap.name);
+  const pool = filtered
+    .filter(
+      (cap) =>
+        cap.source !== "external_mcp" &&
+        (input.allowedSkillTools === undefined ||
+          input.allowedSkillTools.includes(cap.name)),
+    )
+    .map((cap) => cap.name);
+  return [...selectSamBuiltInTools({ ...input, pool }), ...externalNames];
+}
 
+function selectSamBuiltInTools(input: {
+  request: string;
+  pool: readonly string[];
+  researchMode?: SamResearchMode;
+  task: SamTask;
+}): string[] {
+  const { pool } = input;
   const allSet = new Set(pool);
   const text = input.request.normalize("NFKC").trim();
   const localEvidenceOnly = samRequestsOnlyStoredEvidence(text);

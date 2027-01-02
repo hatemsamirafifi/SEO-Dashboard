@@ -19,114 +19,112 @@ const BLOCKED_HOST_SUFFIXES = [
 const DOH_ENDPOINT = "https://cloudflare-dns.com/dns-query";
 
 function normalizeHost(hostname: string): string {
-  let host = hostname.toLowerCase().trim();
-  if (host.startsWith("[") && host.endsWith("]")) {
-    host = host.slice(1, -1);
-  }
-  if (host.includes("%")) {
-    host = host.split("%", 1)[0];
-  }
-  if (host.endsWith(".")) {
-    host = host.slice(0, -1);
-  }
-  return host;
+  return hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, "$1")
+    .replace(/\.+$/, "");
 }
 
-function isPrivateIpv4(host: string): boolean {
-  const parts = normalizeHost(host)
-    .split(".")
-    .map((x) => Number(x));
-  if (
-    parts.length !== 4 ||
-    parts.some((x) => !Number.isInteger(x) || x < 0 || x > 255)
-  ) {
-    return false;
+function parseIpv4(address: string): number[] | null {
+  if (!/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(address)) {
+    return null;
   }
-
-  const [a, b] = parts;
-  if (a === 10) return true;
-  if (a === 127) return true;
-  if (a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  if (a === 198 && (b === 18 || b === 19)) return true;
-  if (a >= 224) return true;
-  return false;
+  const octets = address.split(".").map(Number);
+  return octets.every((octet) => octet <= 255) ? octets : null;
 }
 
-function parseMappedIpv4FromIpv6(host: string): string | null {
-  const normalized = normalizeHost(host);
-  if (!normalized.startsWith("::ffff:")) return null;
+function isBlockedIpv4([a, b]: number[]): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  );
+}
 
-  const mapped = normalized.slice("::ffff:".length);
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(mapped)) {
-    return mapped;
-  }
+function parseIpv6(address: string): number[] | null {
+  // DNS/socket address strings may carry a zone identifier. URL literals with
+  // zone identifiers are rejected by the WHATWG URL parser.
+  const [host, zone, extra] = address.split("%");
+  if (extra !== undefined || zone === "" || !host.includes(":")) return null;
+  const lastColon = host.lastIndexOf(":");
+  const tail = host.slice(lastColon + 1);
+  const embedded = tail.includes(".") ? parseIpv4(tail) : null;
+  if (tail.includes(".") && !embedded) return null;
 
-  const segments = mapped.split(":").filter(Boolean);
-  if (segments.length !== 2) return null;
-
-  const high = Number.parseInt(segments[0], 16);
-  const low = Number.parseInt(segments[1], 16);
+  const value = embedded ? `${host.slice(0, lastColon + 1)}0:0` : host;
+  const halves = value.split("::");
+  const groups = halves.map((half) => (half ? half.split(":") : []));
+  const count = groups.flat().length;
   if (
-    !Number.isFinite(high) ||
-    !Number.isFinite(low) ||
-    high < 0 ||
-    high > 0xffff ||
-    low < 0 ||
-    low > 0xffff
+    halves.length > 2 ||
+    (halves.length === 1 ? count !== 8 : count >= 8) ||
+    groups.flat().some((group) => !/^[0-9a-f]{1,4}$/.test(group))
   ) {
     return null;
   }
 
-  const a = (high >> 8) & 0xff;
-  const b = high & 0xff;
-  const c = (low >> 8) & 0xff;
-  const d = low & 0xff;
-  return `${a}.${b}.${c}.${d}`;
+  const [left, right = []] = groups;
+  const parsed = [
+    ...left.map((group) => Number.parseInt(group, 16)),
+    ...Array.from({ length: 8 - count }, () => 0),
+    ...right.map((group) => Number.parseInt(group, 16)),
+  ];
+  if (embedded) {
+    parsed[6] = (embedded[0] << 8) | embedded[1];
+    parsed[7] = (embedded[2] << 8) | embedded[3];
+  }
+  return parsed;
 }
 
-function isPrivateIpv6(host: string): boolean {
-  const value = normalizeHost(host);
-  if (value === "::1" || value === "::") return true;
-  if (value.startsWith("fc") || value.startsWith("fd")) return true;
-  if (
-    value.startsWith("fe8") ||
-    value.startsWith("fe9") ||
-    value.startsWith("fea") ||
-    value.startsWith("feb")
-  ) {
-    return true;
+function isBlockedIpv6(groups: number[]): boolean {
+  const [first, second, , , , sixth, high, low] = groups;
+  const mapped =
+    groups.slice(0, 5).every((group) => group === 0) && sixth === 0xffff;
+  const nat64 =
+    first === 0x64 &&
+    second === 0xff9b &&
+    groups.slice(2, 6).every((group) => group === 0);
+  if (mapped || nat64) {
+    return isBlockedIpv4([high >> 8, high & 0xff, low >> 8, low & 0xff]);
   }
-
-  const mappedIpv4 = parseMappedIpv4FromIpv6(value);
-  if (mappedIpv4 && isPrivateIpv4(mappedIpv4)) {
-    return true;
-  }
-
-  return false;
+  return (
+    groups.slice(0, 6).every((group) => group === 0) ||
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
+    (first & 0xff00) === 0xff00
+  );
 }
 
 function isIpLiteral(host: string): boolean {
-  const normalized = normalizeHost(host);
-  return /^\d+\.\d+\.\d+\.\d+$/.test(normalized) || normalized.includes(":");
+  return host.includes(":") || /^\d+(?:\.\d+){3}$/.test(host);
+}
+
+function isBlockedAddress(address: string): boolean {
+  const host = normalizeHost(address);
+  const ipv4 = parseIpv4(host);
+  if (ipv4) return isBlockedIpv4(ipv4);
+  const ipv6 = parseIpv6(host);
+  return !ipv6 || isBlockedIpv6(ipv6);
 }
 
 function isBlockedHost(hostname: string): boolean {
   const host = normalizeHost(hostname);
-  if (!host) return true;
-  if (BLOCKED_HOSTS.has(host)) return true;
-  if (BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
-    return true;
-  }
-
-  if (isIpLiteral(host)) {
-    return isPrivateIpv4(host) || isPrivateIpv6(host);
-  }
-
-  return false;
+  return (
+    !host ||
+    BLOCKED_HOSTS.has(host) ||
+    BLOCKED_HOST_SUFFIXES.some(
+      (suffix) => host === suffix.slice(1) || host.endsWith(suffix),
+    ) ||
+    (isIpLiteral(host) && isBlockedAddress(host))
+  );
 }
 
 type DnsJsonAnswer = {
@@ -148,93 +146,123 @@ async function resolveAddressRecords(
     {
       headers: { Accept: "application/dns-json" },
       signal: AbortSignal.timeout(2_500),
+      redirect: "manual",
     },
   );
 
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error("DNS lookup failed.");
 
   const body: DnsJsonResponse = await response.json();
-  if (body.Status !== 0 || !Array.isArray(body.Answer)) return [];
+  if (body.Status !== 0) throw new Error("DNS lookup failed.");
+  if (body.Answer === undefined) return [];
 
   const expectedType = type === "A" ? 1 : 28;
-  return body.Answer.filter(
-    (answer): answer is Required<Pick<DnsJsonAnswer, "data" | "type">> =>
-      answer.type === expectedType && typeof answer.data === "string",
-  ).map((answer) => normalizeHost(answer.data));
+  return body.Answer.filter((answer) => answer.type === expectedType).map(
+    (answer) => {
+      if (typeof answer.data !== "string")
+        throw new Error("Invalid DNS answer.");
+      return answer.data;
+    },
+  );
 }
+
+export type StartUrlValidationOptions = {
+  requireHttps?: boolean;
+  failClosedOnDnsError?: boolean;
+  dnsLookup?: (hostname: string, type: "A" | "AAAA") => Promise<string[]>;
+};
 
 async function hostnameResolvesToBlockedAddress(
   hostname: string,
+  options: StartUrlValidationOptions,
 ): Promise<boolean> {
   const host = normalizeHost(hostname);
-  if (!host || isIpLiteral(host)) return false;
+  if (isIpLiteral(host)) return false;
+  const lookup = options.dnsLookup ?? resolveAddressRecords;
+  const results = await Promise.allSettled(
+    (["A", "AAAA"] as const).map(async (type) => lookup(host, type)),
+  );
+  const addresses = results.flatMap((result) =>
+    result.status === "fulfilled" ? result.value : [],
+  );
+  return (
+    addresses.some(isBlockedAddress) ||
+    (options.failClosedOnDnsError === true &&
+      (addresses.length === 0 ||
+        results.some((result) => result.status === "rejected")))
+  );
+}
 
-  try {
-    const [v4, v6] = await Promise.all([
-      resolveAddressRecords(host, "A"),
-      resolveAddressRecords(host, "AAAA"),
-    ]);
-
-    const addresses = [...v4, ...v6];
-    if (addresses.length === 0) return false;
-
-    return addresses.some(
-      (address) => isPrivateIpv4(address) || isPrivateIpv6(address),
-    );
-  } catch {
-    return false;
+function parseHttpUrl(raw: string): URL {
+  // Inspect the original authority before URL canonicalizes abbreviated,
+  // hexadecimal, octal, or percent-encoded IPv4 hosts.
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(raw)?.[1];
+  if (
+    !authority ||
+    authority.includes("@") ||
+    authority.includes("%") ||
+    /[\\\s]/.test(authority) ||
+    /[\t\r\n]/.test(raw)
+  ) {
+    throw new AppError("VALIDATION_ERROR");
   }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new AppError("VALIDATION_ERROR");
+  }
+  if (parseIpv4(url.hostname) && authority.split(":")[0] !== url.hostname) {
+    throw new AppError("VALIDATION_ERROR");
+  }
+  return url;
 }
 
 /**
- * Synchronous SSRF check for URLs discovered mid-crawl (links, redirect
- * targets, sitemap entries). Blocks non-http(s) schemes, private/loopback IP
- * literals, and internal hostnames. DNS resolution is only performed for the
- * start URL (see normalizeAndValidateStartUrl); per-link DoH lookups would be
- * prohibitively slow.
+ * Applies synchronous URL checks mid-crawl. DNS resolution is performed for
+ * the start URL only, since per-link DoH lookups would slow the crawl.
  */
 export function isCrawlableUrl(url: string): boolean {
-  let parsed: URL;
   try {
-    parsed = new URL(url);
+    return !isBlockedHost(parseHttpUrl(url).hostname);
   } catch {
     return false;
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return false;
-  }
-  return !isBlockedHost(parsed.hostname);
 }
 
 export async function normalizeAndValidateStartUrl(
   input: string,
+  options: StartUrlValidationOptions = {},
 ): Promise<string> {
   let raw = input.trim();
-  if (!raw) throw new AppError("VALIDATION_ERROR");
-
-  if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+  if (!/^https?:\/\//i.test(raw)) {
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)) {
+      throw new AppError("VALIDATION_ERROR");
+    }
     raw = `https://${raw}`;
   }
 
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
+  const parsed = parseHttpUrl(raw);
+  if (options.requireHttps && parsed.protocol !== "https:") {
     throw new AppError("VALIDATION_ERROR");
   }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new AppError("VALIDATION_ERROR");
-  }
-
-  if (isBlockedHost(parsed.hostname)) {
+  if (
+    isBlockedHost(parsed.hostname) ||
+    (await hostnameResolvesToBlockedAddress(parsed.hostname, options))
+  ) {
     throw new AppError("CRAWL_TARGET_BLOCKED");
   }
-
-  if (await hostnameResolvesToBlockedAddress(parsed.hostname)) {
-    throw new AppError("CRAWL_TARGET_BLOCKED");
-  }
-
   parsed.hash = "";
   return parsed.toString();
+}
+
+export function validateExternalMcpEndpointUrl(
+  input: string,
+  options?: Pick<StartUrlValidationOptions, "dnsLookup">,
+): Promise<string> {
+  return normalizeAndValidateStartUrl(input, {
+    ...options,
+    requireHttps: true,
+    failClosedOnDnsError: true,
+  });
 }

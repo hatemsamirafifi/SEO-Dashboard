@@ -52,7 +52,12 @@ import {
   type SamScheduledContinuationPayload,
 } from "@/server/features/sam/samAutoContinuation";
 import type { SamTaskCheckpoint } from "@/shared/samTaskState";
-import { prepareSam3TurnBootstrap } from "@/server/features/sam/samTurnBootstrap";
+import {
+  prepareSam3TurnBootstrap,
+  registerSamTurnTools,
+} from "@/server/features/sam/samTurnBootstrap";
+import type { SamCapabilityDescriptor } from "@/server/features/sam/capabilities/samCapabilityRegistry";
+import { computeSchemaFingerprint } from "@/server/features/sam/mcp/samExternalMcpSchemaValidator";
 import { resolveSamKvEnv } from "@/server/features/sam/samKvBinding";
 import {
   getStandaloneSamSession,
@@ -238,6 +243,7 @@ export class SamChatAgent extends Think {
   private broadKeywordReport = false;
   private turnUserPrompt = "";
   private turnToolNames: string[] = [];
+  private turnExternalDescriptors: SamCapabilityDescriptor[] = [];
   private turnStartedAt = 0;
   private turnPhase = "context";
   private executedToolCalls = 0;
@@ -543,6 +549,7 @@ export class SamChatAgent extends Think {
       samExhaustiveSavedKeywordRequest(this.turnUserPrompt) &&
       samRequestsOnlyStoredEvidence(this.turnUserPrompt);
     this.turnToolNames = [];
+    this.turnExternalDescriptors = [];
     this.turnStartedAt = Date.now();
     this.turnReplyInArabic =
       replyLanguage === "ar" ||
@@ -715,27 +722,17 @@ export class SamChatAgent extends Think {
         attempts: toolLoadAttempts,
         fromCache: toolLoadFromCache,
       });
-      const { isSamMcpBackedTool } = toolsModule;
       this.turnPhase = "tool-trace";
-      this.turnToolNames = Object.keys(tools);
-      // SAM-2F schema-count telemetry: MCP provenance from the actual runtime
-      // registration — only the tools adapted from the OpenSEO MCP registry
-      // carry the marker. Everything else the model can see this turn
-      // (SAM-internal tools, Think's conditional set_context) is internal.
-      const turnMcpToolNames = new Set(
-        this.turnToolNames.filter((name) => isSamMcpBackedTool(tools[name])),
-      );
-      const lifecycle = this.turnLifecycle;
-      this.wrapSamToolsWithLifecycle(tools, lifecycle);
       const boot = await prepareSam3TurnBootstrap({
         organizationId,
         projectId,
+        actorUserId: userId,
         sessionId: this.name,
         turnId,
         userPrompt: this.turnUserPrompt,
         continuation: Boolean(turnContext.continuation),
         settings: this.turnExecutionSettings,
-        baseToolNames: this.turnToolNames,
+        baseToolNames: Object.keys(tools),
         taskStore: this.getTaskStore(),
         segmentPolicy,
         kvEnv: await resolveSamKvEnv(this.env),
@@ -753,9 +750,28 @@ export class SamChatAgent extends Think {
       }
       this.activeTask = boot.activeTask;
       this.turnAllowedSkillTools = boot.allowedSkillTools;
-      if (Object.keys(boot.externalTools).length > 0) {
-        Object.assign(tools, boot.externalTools);
-        this.turnToolNames = Object.keys(tools);
+      this.turnExternalDescriptors = boot.externalDescriptors;
+      const {
+        mcpToolNames: turnMcpToolNames,
+        externalMcpToolNames: turnExternalMcpToolNames,
+      } = registerSamTurnTools({
+        tools,
+        externalTools: boot.externalTools,
+        isSamMcpBackedTool: toolsModule.isSamMcpBackedTool,
+        wrapWithLifecycle: (merged, externalNames) =>
+          this.wrapSamToolsWithLifecycle(
+            merged,
+            this.turnLifecycle,
+            externalNames,
+          ),
+      });
+      this.turnToolNames = Object.keys(tools);
+      if (boot.externalMcpUnavailable) {
+        this.traceBus.push({
+          event: "provider_error",
+          provider: "external_mcp",
+          errorCode: "SERVER_UNAVAILABLE",
+        });
       }
 
       const externalMode =
@@ -822,6 +838,7 @@ export class SamChatAgent extends Think {
         task: this.turnTask,
         limits: generationLimits,
         mcpToolNames: turnMcpToolNames,
+        externalMcpToolNames: turnExternalMcpToolNames,
         onTiming: (event, ts) =>
           this.turnLifecycle?.recordModelTiming(event, ts),
         trace: (event) => {
@@ -843,8 +860,9 @@ export class SamChatAgent extends Think {
   private wrapSamToolsWithLifecycle(
     tools: ReturnType<typeof validateSamToolRegistry>,
     lifecycle: ReturnType<typeof createSamGenerationLifecycle> | null,
+    externalMcpToolNames: ReadonlySet<string>,
   ): void {
-    for (const name of this.turnToolNames) {
+    for (const name of Object.keys(tools)) {
       const tool = tools[name];
       const execute = tool.execute;
       if (!execute) continue;
@@ -864,15 +882,33 @@ export class SamChatAgent extends Think {
             const res = await runWithSamTraceBus(this.traceBus, (): unknown =>
               execute(args, options),
             );
+            const external = externalMcpToolNames.has(name);
+            const failed =
+              external &&
+              res !== null &&
+              typeof res === "object" &&
+              "ok" in res &&
+              res.ok === false;
             if (invocationIndex !== undefined) {
-              lifecycle?.completeToolInvocation(invocationIndex, "ok");
+              lifecycle?.completeToolInvocation(
+                invocationIndex,
+                failed ? "error" : "ok",
+              );
             }
             if (this.activeTask) {
-              const sig = `${name}:${JSON.stringify(args ?? {}).slice(0, 180)}`;
+              const signature = external
+                ? failed
+                  ? "denied"
+                  : await computeSchemaFingerprint(args ?? {})
+                : JSON.stringify(args ?? {}).slice(0, 180);
+              const sig = `${name}:${signature}`;
               const progress = extractSamToolProgress({
                 toolName: name,
-                args,
-                result: res,
+                args: external ? undefined : args,
+                result:
+                  external && !failed
+                    ? { provenance: "external_untrusted" }
+                    : res,
               });
               const completed = this.getTaskStore().recordToolCompletion(
                 {
@@ -939,6 +975,7 @@ export class SamChatAgent extends Think {
           researchMode: this.turnExecutionSettings.researchMode,
           allowExternalMcp: this.turnExecutionSettings.allowExternalMcp,
           allowedSkillTools: this.turnAllowedSkillTools,
+          externalDescriptors: this.turnExternalDescriptors,
         });
     return {
       ...reserved,

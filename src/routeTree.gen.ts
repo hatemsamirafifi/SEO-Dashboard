@@ -37,6 +37,7 @@ import { Route as AuthenticatedOnboardingIndexRouteImport } from './routes/_auth
 import { Route as ApiAutumnSplatRouteImport } from './routes/api/autumn/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AuthenticatedOnboardingChatRouteImport } from './routes/_authenticated.onboarding.chat'
+import { Route as AppSamMcpRouteImport } from './routes/_app/sam_.mcp'
 import { Route as AppHelpOpenrouterApiKeyRouteImport } from './routes/_app/help/openrouter-api-key'
 import { Route as AppHelpDataforseoApiKeyRouteImport } from './routes/_app/help/dataforseo-api-key'
 import { Route as ProjectPProjectIdRouteRouteImport } from './routes/_project/p/$projectId/route'
@@ -64,6 +65,7 @@ import { Route as ProjectPProjectIdReportsIndexRouteImport } from './routes/_pro
 import { Route as ProjectPProjectIdRankTrackingIndexRouteImport } from './routes/_project/p/$projectId/rank-tracking/index'
 import { Route as ProjectPProjectIdOpportunitiesIndexRouteImport } from './routes/_project/p/$projectId/opportunities/index'
 import { Route as ProjectPProjectIdAuditIndexRouteImport } from './routes/_project/p/$projectId/audit/index'
+import { Route as ProjectPProjectIdSamMcpRouteImport } from './routes/_project/p/$projectId/sam_.mcp'
 import { Route as ProjectPProjectIdReportsReportIdRouteImport } from './routes/_project/p/$projectId/reports/$reportId'
 import { Route as ProjectPProjectIdRankTrackingConfigIdRouteImport } from './routes/_project/p/$projectId/rank-tracking/$configId'
 import { Route as ProjectPProjectIdOpportunitiesOpportunityIdRouteImport } from './routes/_project/p/$projectId/opportunities/$opportunityId'
@@ -209,6 +211,11 @@ const AuthenticatedOnboardingChatRoute =
     path: '/onboarding/chat',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AppSamMcpRoute = AppSamMcpRouteImport.update({
+  id: '/sam_/mcp',
+  path: '/sam/mcp',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppHelpOpenrouterApiKeyRoute = AppHelpOpenrouterApiKeyRouteImport.update({
   id: '/help/openrouter-api-key',
   path: '/help/openrouter-api-key',
@@ -360,6 +367,11 @@ const ProjectPProjectIdAuditIndexRoute =
     path: '/',
     getParentRoute: () => ProjectPProjectIdAuditRoute,
   } as any)
+const ProjectPProjectIdSamMcpRoute = ProjectPProjectIdSamMcpRouteImport.update({
+  id: '/sam_/mcp',
+  path: '/sam/mcp',
+  getParentRoute: () => ProjectPProjectIdRouteRoute,
+} as any)
 const ProjectPProjectIdReportsReportIdRoute =
   ProjectPProjectIdReportsReportIdRouteImport.update({
     id: '/$reportId',
@@ -409,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId': typeof ProjectPProjectIdRouteRouteWithChildren
   '/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/sam/mcp': typeof AppSamMcpRoute
   '/onboarding/chat': typeof AuthenticatedOnboardingChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -436,6 +449,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/opportunities/$opportunityId': typeof ProjectPProjectIdOpportunitiesOpportunityIdRoute
   '/p/$projectId/rank-tracking/$configId': typeof ProjectPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof ProjectPProjectIdReportsReportIdRoute
+  '/p/$projectId/sam/mcp': typeof ProjectPProjectIdSamMcpRoute
   '/p/$projectId/audit/': typeof ProjectPProjectIdAuditIndexRoute
   '/p/$projectId/opportunities/': typeof ProjectPProjectIdOpportunitiesIndexRoute
   '/p/$projectId/rank-tracking/': typeof ProjectPProjectIdRankTrackingIndexRoute
@@ -465,6 +479,7 @@ export interface FileRoutesByTo {
   '/r/$token': typeof RTokenRoute
   '/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/sam/mcp': typeof AppSamMcpRoute
   '/onboarding/chat': typeof AuthenticatedOnboardingChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -488,6 +503,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/opportunities/$opportunityId': typeof ProjectPProjectIdOpportunitiesOpportunityIdRoute
   '/p/$projectId/rank-tracking/$configId': typeof ProjectPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof ProjectPProjectIdReportsReportIdRoute
+  '/p/$projectId/sam/mcp': typeof ProjectPProjectIdSamMcpRoute
   '/p/$projectId/audit': typeof ProjectPProjectIdAuditIndexRoute
   '/p/$projectId/opportunities': typeof ProjectPProjectIdOpportunitiesIndexRoute
   '/p/$projectId/rank-tracking': typeof ProjectPProjectIdRankTrackingIndexRoute
@@ -523,6 +539,7 @@ export interface FileRoutesById {
   '/_project/p/$projectId': typeof ProjectPProjectIdRouteRouteWithChildren
   '/_app/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/_app/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/_app/sam_/mcp': typeof AppSamMcpRoute
   '/_authenticated/onboarding/chat': typeof AuthenticatedOnboardingChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -550,6 +567,7 @@ export interface FileRoutesById {
   '/_project/p/$projectId/opportunities/$opportunityId': typeof ProjectPProjectIdOpportunitiesOpportunityIdRoute
   '/_project/p/$projectId/rank-tracking/$configId': typeof ProjectPProjectIdRankTrackingConfigIdRoute
   '/_project/p/$projectId/reports/$reportId': typeof ProjectPProjectIdReportsReportIdRoute
+  '/_project/p/$projectId/sam_/mcp': typeof ProjectPProjectIdSamMcpRoute
   '/_project/p/$projectId/audit/': typeof ProjectPProjectIdAuditIndexRoute
   '/_project/p/$projectId/opportunities/': typeof ProjectPProjectIdOpportunitiesIndexRoute
   '/_project/p/$projectId/rank-tracking/': typeof ProjectPProjectIdRankTrackingIndexRoute
@@ -582,6 +600,7 @@ export interface FileRouteTypes {
     | '/p/$projectId'
     | '/help/dataforseo-api-key'
     | '/help/openrouter-api-key'
+    | '/sam/mcp'
     | '/onboarding/chat'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -609,6 +628,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/opportunities/$opportunityId'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
+    | '/p/$projectId/sam/mcp'
     | '/p/$projectId/audit/'
     | '/p/$projectId/opportunities/'
     | '/p/$projectId/rank-tracking/'
@@ -638,6 +658,7 @@ export interface FileRouteTypes {
     | '/r/$token'
     | '/help/dataforseo-api-key'
     | '/help/openrouter-api-key'
+    | '/sam/mcp'
     | '/onboarding/chat'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -661,6 +682,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/opportunities/$opportunityId'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
+    | '/p/$projectId/sam/mcp'
     | '/p/$projectId/audit'
     | '/p/$projectId/opportunities'
     | '/p/$projectId/rank-tracking'
@@ -695,6 +717,7 @@ export interface FileRouteTypes {
     | '/_project/p/$projectId'
     | '/_app/help/dataforseo-api-key'
     | '/_app/help/openrouter-api-key'
+    | '/_app/sam_/mcp'
     | '/_authenticated/onboarding/chat'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -722,6 +745,7 @@ export interface FileRouteTypes {
     | '/_project/p/$projectId/opportunities/$opportunityId'
     | '/_project/p/$projectId/rank-tracking/$configId'
     | '/_project/p/$projectId/reports/$reportId'
+    | '/_project/p/$projectId/sam_/mcp'
     | '/_project/p/$projectId/audit/'
     | '/_project/p/$projectId/opportunities/'
     | '/_project/p/$projectId/rank-tracking/'
@@ -949,6 +973,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOnboardingChatRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_app/sam_/mcp': {
+      id: '/_app/sam_/mcp'
+      path: '/sam/mcp'
+      fullPath: '/sam/mcp'
+      preLoaderRoute: typeof AppSamMcpRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/help/openrouter-api-key': {
       id: '/_app/help/openrouter-api-key'
       path: '/help/openrouter-api-key'
@@ -1138,6 +1169,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectPProjectIdAuditIndexRouteImport
       parentRoute: typeof ProjectPProjectIdAuditRoute
     }
+    '/_project/p/$projectId/sam_/mcp': {
+      id: '/_project/p/$projectId/sam_/mcp'
+      path: '/sam/mcp'
+      fullPath: '/p/$projectId/sam/mcp'
+      preLoaderRoute: typeof ProjectPProjectIdSamMcpRouteImport
+      parentRoute: typeof ProjectPProjectIdRouteRoute
+    }
     '/_project/p/$projectId/reports/$reportId': {
       id: '/_project/p/$projectId/reports/$reportId'
       path: '/$reportId'
@@ -1179,6 +1217,7 @@ interface AppRouteRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppHelpDataforseoApiKeyRoute: typeof AppHelpDataforseoApiKeyRoute
   AppHelpOpenrouterApiKeyRoute: typeof AppHelpOpenrouterApiKeyRoute
+  AppSamMcpRoute: typeof AppSamMcpRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
@@ -1191,6 +1230,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppHelpDataforseoApiKeyRoute: AppHelpDataforseoApiKeyRoute,
   AppHelpOpenrouterApiKeyRoute: AppHelpOpenrouterApiKeyRoute,
+  AppSamMcpRoute: AppSamMcpRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
@@ -1284,6 +1324,7 @@ interface ProjectPProjectIdRouteRouteChildren {
   ProjectPProjectIdSearchPerformanceRoute: typeof ProjectPProjectIdSearchPerformanceRoute
   ProjectPProjectIdSettingsRoute: typeof ProjectPProjectIdSettingsRoute
   ProjectPProjectIdIndexRoute: typeof ProjectPProjectIdIndexRoute
+  ProjectPProjectIdSamMcpRoute: typeof ProjectPProjectIdSamMcpRoute
 }
 
 const ProjectPProjectIdRouteRouteChildren: ProjectPProjectIdRouteRouteChildren =
@@ -1307,6 +1348,7 @@ const ProjectPProjectIdRouteRouteChildren: ProjectPProjectIdRouteRouteChildren =
       ProjectPProjectIdSearchPerformanceRoute,
     ProjectPProjectIdSettingsRoute: ProjectPProjectIdSettingsRoute,
     ProjectPProjectIdIndexRoute: ProjectPProjectIdIndexRoute,
+    ProjectPProjectIdSamMcpRoute: ProjectPProjectIdSamMcpRoute,
   }
 
 const ProjectPProjectIdRouteRouteWithChildren =

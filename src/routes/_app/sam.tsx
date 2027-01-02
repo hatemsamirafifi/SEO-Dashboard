@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Globe, Loader2, Plus, Wrench } from "lucide-react";
 import { z } from "zod";
@@ -149,11 +149,11 @@ function StandaloneSamRoute() {
           </p>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {(
               [
                 { key: "chat", label: "Chat" },
-                { key: "skills", label: "Skills & MCP" },
+                { key: "skills", label: "Skills" },
               ] as const
             ).map((item) => (
               <button
@@ -165,6 +165,13 @@ function StandaloneSamRoute() {
                 {item.label}
               </button>
             ))}
+            <Link
+              to="/sam/mcp"
+              search={{ scope: "standalone" }}
+              className="btn btn-xs btn-ghost"
+            >
+              MCP Manager
+            </Link>
           </div>
           <SamExecutionSettingsBar
             settings={execution.settings}

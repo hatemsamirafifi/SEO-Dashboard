@@ -13,6 +13,7 @@
  * 5. Stops the child and deletes only the disposable directory on exit.
  */
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,6 +23,7 @@ import {
   assertIsolatedE2ePersistPath,
   createDisposableE2ePersistDir,
 } from "./e2e-isolation-guard.mjs";
+import { startE2eWordPressFixture } from "./e2e-wp-fixture.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -48,11 +50,15 @@ const SCRUBBED_ENV_KEYS = [
   "GOOGLE_CLIENT_SECRET",
   "OPENROUTER_API_KEY",
   "OLLAMA_API_KEY",
+  "SAM_MCP_CREDENTIALS_ENCRYPTION_KEY",
+  "AI_CREDENTIALS_ENCRYPTION_KEY",
+  "BETTER_AUTH_SECRET",
 ];
 
 let persistDir = null;
 let persistDirCreatedByRunner = false;
 let child = null;
+let wpFixture = null;
 let cleanedUp = false;
 let shuttingDown = false;
 
@@ -86,9 +92,13 @@ function shouldDeletePersistDir() {
   }
 }
 
-function cleanupPersistDir() {
+async function cleanupPersistDir() {
   if (cleanedUp) return;
   cleanedUp = true;
+  if (wpFixture) {
+    await wpFixture.close().catch(() => {});
+    wpFixture = null;
+  }
 
   if (!persistDir) return;
 
@@ -149,6 +159,15 @@ function buildChildEnv() {
   env.GOOGLE_ADS_ENABLED = "false";
   env.DATAFORSEO_ENABLED = "false";
   env.AUTH_MODE = "local_noauth";
+  // Ephemeral per-run encryption key for disposable E2E credential storage only.
+  env.SAM_MCP_CREDENTIALS_ENCRYPTION_KEY = crypto
+    .randomBytes(32)
+    .toString("hex");
+  env.SAM_EXTERNAL_MCP_ENABLED = "false";
+  env.SAM_EXTERNAL_MCP_EGRESS_MODE = "disabled";
+  env.SAM_MCP_GATEWAY_URL = "";
+  env.SAM_MCP_GATEWAY_TOKEN = "";
+  env.SAM_MCP_GATEWAY_CALLER = "";
   env.VITE_E2E_DOMAIN_FIXTURES = "1";
   env.VITE_E2E_KEYWORD_FIXTURES = "1";
   env.VITE_E2E_AUDIT_FIXTURES = "1";
@@ -379,6 +398,11 @@ async function main() {
 
   preparePersistDir();
   const env = buildChildEnv();
+  if (process.env.OPENSEO_E2E_WP_FIXTURE === "1") {
+    wpFixture = await startE2eWordPressFixture();
+    Object.assign(env, wpFixture.envOverrides);
+    log("Started isolated E2E WordPress Companion + pinned gateway fixture.");
+  }
   await applyMigrations(env);
   if (shuttingDown) return;
   startServer(env);
