@@ -16,6 +16,8 @@ import { SamExternalMcpService } from "./SamExternalMcpService";
 import { createExternalMcpTestDb } from "./samExternalMcpTestFixtures";
 
 const ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
+const testDnsLookup = (_host: string, type: "A" | "AAAA") =>
+  Promise.resolve(type === "A" ? ["93.184.216.34"] : []);
 let activeFixture:
   | Awaited<ReturnType<typeof createExternalMcpTestDb>>
   | undefined;
@@ -31,12 +33,10 @@ async function setup() {
   activeFixture = await createExternalMcpTestDb();
   const repo = new SamExternalMcpRepository(activeFixture.db);
   const approvals = new SamExternalMcpApprovalRepository(activeFixture.db);
-  const dnsLookup = (_host: string, type: "A" | "AAAA") =>
-    Promise.resolve(type === "A" ? ["93.184.216.34"] : []);
   const service = new SamExternalMcpService({
     repo,
     probe: async () => ({ status: "ok", toolCount: 1, durationMs: 10 }),
-    probeOptions: { dnsLookup },
+    probeOptions: { dnsLookup: testDnsLookup },
   });
   const actorA = {
     organizationId: "org-a",
@@ -56,7 +56,7 @@ async function setup() {
         toolCount: 1,
         durationMs: 10,
       }),
-      probeOptions: { dnsLookup },
+      probeOptions: { dnsLookup: testDnsLookup },
     },
     approvals,
   };

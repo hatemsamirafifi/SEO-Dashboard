@@ -316,46 +316,17 @@ export function ManagedServerCard({
       </div>
 
       {confirmDelete ? (
-        <div
-          role="alert"
-          className="space-y-2 rounded border border-error/40 bg-error/10 p-2.5"
-        >
-          <p>
-            Permanently delete <strong>{connection.name}</strong> and its scoped
-            credentials, tools, grants, approvals, and activity? Type the exact
-            name to confirm:
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              aria-label={`Confirm delete ${connection.name}`}
-              className="input input-xs input-bordered"
-              placeholder={connection.name}
-              value={confirmName}
-              onChange={(e) => setConfirmName(e.target.value)}
-            />
-            <button
-              type="button"
-              className="btn btn-error btn-xs"
-              disabled={
-                confirmName.trim() !== connection.name.trim() ||
-                deleteMutation.isPending
-              }
-              onClick={() => deleteMutation.mutate()}
-            >
-              Confirm delete
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              onClick={() => {
-                setConfirmDelete(false);
-                setConfirmName("");
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <DeleteConfirmAlert
+          name={connection.name}
+          confirmName={confirmName}
+          isPending={deleteMutation.isPending}
+          onConfirmNameChange={setConfirmName}
+          onConfirm={() => deleteMutation.mutate()}
+          onCancel={() => {
+            setConfirmDelete(false);
+            setConfirmName("");
+          }}
+        />
       ) : null}
 
       {expanded === "wordpress" && connection.kind === "wordpress" ? (
@@ -389,5 +360,57 @@ export function ManagedServerCard({
         />
       ) : null}
     </article>
+  );
+}
+
+function DeleteConfirmAlert({
+  name,
+  confirmName,
+  isPending,
+  onConfirmNameChange,
+  onConfirm,
+  onCancel,
+}: {
+  name: string;
+  confirmName: string;
+  isPending: boolean;
+  onConfirmNameChange: (value: string) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="space-y-2 rounded border border-error/40 bg-error/10 p-2.5"
+    >
+      <p>
+        Permanently delete <strong>{name}</strong> and its scoped credentials,
+        tools, grants, approvals, and activity? Type the exact name to confirm:
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label={`Confirm delete ${name}`}
+          className="input input-xs input-bordered"
+          placeholder={name}
+          value={confirmName}
+          onChange={(e) => onConfirmNameChange(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn btn-error btn-xs"
+          disabled={confirmName.trim() !== name.trim() || isPending}
+          onClick={onConfirm}
+        >
+          Confirm delete
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
