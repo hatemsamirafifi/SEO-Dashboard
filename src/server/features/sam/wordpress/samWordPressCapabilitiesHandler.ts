@@ -1,9 +1,15 @@
 import {
+  wordPressApproveProposalSchema,
   wordPressConnectionRefSchema,
+  wordPressProposalRefSchema,
   wordPressReadInspectInputSchema,
   type WordPressConnectionRef,
   type WordPressReadInspectInput,
 } from "@/shared/samExternalMcp";
+import {
+  wpProposeMutationInputSchema,
+  type WordPressProposeMutationInput,
+} from "@/shared/samWordPressWriteInputs";
 import {
   toExternalMcpActionError,
   toExternalMcpScope,
@@ -14,8 +20,12 @@ import {
   SamWordPressAdapterService,
   WordPressAdapterError,
 } from "./SamWordPressAdapterService";
+import { SamWordPressMutationService } from "./SamWordPressMutationService";
 
-type WordPressHandlerDeps = { adapter?: SamWordPressAdapterService };
+type WordPressHandlerDeps = {
+  adapter?: SamWordPressAdapterService;
+  mutations?: SamWordPressMutationService;
+};
 
 function toRef(actor: ExternalMcpActorContext, input: WordPressConnectionRef) {
   return {
@@ -91,6 +101,181 @@ export async function inspectWordPressReadPreview(
       case "inspect_builder":
         return await adapter.inspectBuilder(ref, preview.args);
     }
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function listWordPressProposals(
+  actor: ExternalMcpActorContext,
+  input: WordPressConnectionRef,
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressConnectionRefSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const proposals = await mutations.listProposals(toRef(actor, parsed.data));
+    return { ok: true as const, proposals };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function proposeWordPressMutation(
+  actor: ExternalMcpActorContext,
+  input: WordPressConnectionRef & { proposal: WordPressProposeMutationInput },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const refParsed = wordPressConnectionRefSchema.safeParse({
+      scope: input.scope,
+      connectionId: input.connectionId,
+    });
+    const propParsed = wpProposeMutationInputSchema.safeParse(input.proposal);
+    if (!refParsed.success || !propParsed.success) {
+      throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    }
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const approval = await mutations.proposeMutation(
+      toRef(actor, refParsed.data),
+      propParsed.data,
+      { entryPoint: "direct_api" },
+    );
+    return { ok: true as const, approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function approveWordPressProposal(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: WordPressConnectionRef["scope"];
+    connectionId: string;
+    approvalId: string;
+    expectedPayloadHash: string;
+    decisionNote?: string;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressApproveProposalSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const approval = await mutations.approveProposal(
+      toRef(actor, parsed.data),
+      parsed.data.approvalId,
+      parsed.data.expectedPayloadHash,
+      parsed.data.decisionNote,
+    );
+    return { ok: true as const, approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function rejectWordPressProposal(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: WordPressConnectionRef["scope"];
+    connectionId: string;
+    approvalId: string;
+    decisionNote?: string;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressProposalRefSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const approval = await mutations.rejectProposal(
+      toRef(actor, parsed.data),
+      parsed.data.approvalId,
+      parsed.data.decisionNote,
+    );
+    return { ok: true as const, approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function cancelWordPressProposal(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: WordPressConnectionRef["scope"];
+    connectionId: string;
+    approvalId: string;
+    decisionNote?: string;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressProposalRefSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const approval = await mutations.cancelProposal(
+      toRef(actor, parsed.data),
+      parsed.data.approvalId,
+      parsed.data.decisionNote,
+    );
+    return { ok: true as const, approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function executeWordPressProposal(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: WordPressConnectionRef["scope"];
+    connectionId: string;
+    approvalId: string;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressProposalRefSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const outcome = await mutations.executeApprovedProposal(
+      toRef(actor, parsed.data),
+      parsed.data.approvalId,
+    );
+    if (!outcome.result.ok) {
+      return toActionError(
+        new ExternalMcpClientError(outcome.result.errorCode),
+      );
+    }
+    return { ok: true as const, approval: outcome.approval };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function reconcileWordPressProposal(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: WordPressConnectionRef["scope"];
+    connectionId: string;
+    approvalId: string;
+  },
+  deps?: WordPressHandlerDeps,
+) {
+  try {
+    const parsed = wordPressProposalRefSchema.safeParse(input);
+    if (!parsed.success) throw new ExternalMcpClientError("INVALID_TOOL_INPUT");
+    const mutations = deps?.mutations ?? new SamWordPressMutationService();
+    const outcome = await mutations.reconcileProposal(
+      toRef(actor, parsed.data),
+      parsed.data.approvalId,
+    );
+    if (!outcome.result.ok) {
+      return toActionError(
+        new ExternalMcpClientError(outcome.result.errorCode),
+      );
+    }
+    return { ok: true as const, approval: outcome.approval };
   } catch (error) {
     return toActionError(error);
   }

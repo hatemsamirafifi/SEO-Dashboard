@@ -142,7 +142,7 @@ export function SamExternalMcpToolsDrawer({
   const grantMutation = useMutation({
     mutationFn: (input: {
       tool: ExternalMcpPublicTool;
-      effect: "allow_read" | "deny";
+      effect: "allow_read" | "allow_write_with_approval" | "deny";
     }) =>
       setExternalMcpToolGrantFn({
         data: {
@@ -171,8 +171,10 @@ export function SamExternalMcpToolsDrawer({
       <div className="flex items-center gap-1.5 text-base-content/70">
         <ShieldAlert className="size-3.5" />
         <span>
-          Default-deny review. Only verified read-only tools can be granted in
-          Phase 1; write, admin, and wrapper tools stay blocked.
+          Default-deny review. Read tools require explicit grants; allowlisted
+          WordPress draft-write tools on <code>/openseo-mcp/v1/write</code>{" "}
+          require both Approval Mode and per-action human approval. Publishing,
+          scheduling, admin, and wrapper tools stay blocked.
         </span>
       </div>
       {toolsQuery.isLoading ? (
@@ -186,6 +188,10 @@ export function SamExternalMcpToolsDrawer({
           {tools.map((tool) => {
             const grantedRead =
               tool.grantEffect === "allow_read" && tool.grantMatchesSchema;
+            const grantedWrite =
+              tool.grantEffect === "allow_write_with_approval" &&
+              tool.grantMatchesSchema;
+            const granted = grantedRead || grantedWrite;
             return (
               <div
                 key={tool.id}
@@ -200,9 +206,13 @@ export function SamExternalMcpToolsDrawer({
                       {tool.sideEffectHint}
                     </span>
                     <span
-                      className={`badge badge-xs ${grantedRead ? "badge-success" : "badge-warning"}`}
+                      className={`badge badge-xs ${granted ? "badge-success" : "badge-warning"}`}
                     >
-                      {grantedRead ? "allow_read" : "ungranted"}
+                      {grantedRead
+                        ? "allow_read"
+                        : grantedWrite
+                          ? "allow_write_with_approval"
+                          : "ungranted"}
                     </span>
                   </div>
                   <p className="text-base-content/70">{tool.description}</p>
@@ -224,7 +234,7 @@ export function SamExternalMcpToolsDrawer({
                     title={
                       tool.isReadEligible
                         ? "Grant read-only access for this schema version"
-                        : "Blocked by Phase 1 read-only policy"
+                        : "Blocked by read-only policy"
                     }
                     onClick={() =>
                       grantMutation.mutate({ tool, effect: "allow_read" })
@@ -232,7 +242,27 @@ export function SamExternalMcpToolsDrawer({
                   >
                     Allow read
                   </button>
-                  {grantedRead ? (
+                  {tool.isWriteEligible ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-warning btn-xs"
+                      disabled={
+                        isDisconnected ||
+                        grantedWrite ||
+                        grantMutation.isPending
+                      }
+                      title="Grant draft-write capability requiring per-action human approval"
+                      onClick={() =>
+                        grantMutation.mutate({
+                          tool,
+                          effect: "allow_write_with_approval",
+                        })
+                      }
+                    >
+                      Allow with approval
+                    </button>
+                  ) : null}
+                  {granted ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs text-error"

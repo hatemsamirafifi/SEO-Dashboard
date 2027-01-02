@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getWordPressSiteCapabilitiesFn,
+  setExternalMcpExecutionModeFn,
   verifyWordPressSiteIdentityFn,
 } from "@/serverFunctions/samCapabilities";
+import { isWordPressWriteEndpoint } from "@/shared/samWordPressEndpoint";
+import { SamWordPressApprovalQueue } from "./SamWordPressApprovalQueue";
 import {
   externalMcpScopeQueryKey,
   type ExternalMcpPublicConnection,
@@ -55,6 +58,16 @@ export function SamWordPressDetailsDrawer({
     mutationFn: () => verifyWordPressSiteIdentityFn({ data: ref }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
+  const modeMutation = useMutation({
+    mutationFn: (executionMode: "analysis_only" | "approval_required") =>
+      setExternalMcpExecutionModeFn({ data: { ...ref, executionMode } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: externalMcpScopeQueryKey(scope),
+      });
+    },
+  });
+  const isWriteServer = isWordPressWriteEndpoint(connection.endpointUrl);
   const data = capabilities.data?.ok ? capabilities.data : null;
   const canVerify =
     canRead &&
@@ -145,6 +158,53 @@ export function SamWordPressDetailsDrawer({
                   : [],
               )}
             />
+          ) : null}
+          {isWriteServer ? (
+            <div className="space-y-2 border-t border-base-300 pt-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="font-medium" htmlFor={`${id}-mode`}>
+                  Execution mode
+                </label>
+                <select
+                  id={`${id}-mode`}
+                  className="select select-xs select-bordered"
+                  value={connection.executionMode}
+                  disabled={modeMutation.isPending}
+                  onChange={(event) => {
+                    const next =
+                      event.target.value === "approval_required"
+                        ? "approval_required"
+                        : "analysis_only";
+                    modeMutation.mutate(next);
+                  }}
+                >
+                  <option value="analysis_only">
+                    Analysis only (no writes)
+                  </option>
+                  <option value="approval_required">
+                    Approval Mode (draft-only writes)
+                  </option>
+                  <option value="autonomous" disabled>
+                    Autonomous mode (disabled)
+                  </option>
+                </select>
+                <span className="text-base-content/60">
+                  Publishing &amp; scheduling stay disabled in Phase 3.
+                </span>
+              </div>
+              {modeMutation.data?.ok === false ? (
+                <p role="alert" className="text-error">
+                  {modeMutation.data.error}
+                </p>
+              ) : null}
+              <SamWordPressApprovalQueue
+                scope={scope}
+                connection={connection}
+                canExecute={
+                  canRead && connection.executionMode === "approval_required"
+                }
+              />
+            </div>
           ) : null}
         </>
       ) : null}

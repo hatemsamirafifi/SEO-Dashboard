@@ -20,6 +20,7 @@ import {
   buildAuthorizedExternalMcpToolset,
   type SamExternalMcpExecutionService,
 } from "./mcp/SamExternalMcpExecutionService";
+import { buildWordPressProposalToolset } from "./wordpress/samWordPressProposalTools";
 import { withExternalMcpAbort } from "./mcp/samExternalMcpEgress";
 import { selectRequestedSamExternalCapabilities } from "./samToolSelection";
 import type { createSamProgressGuard } from "./samProgressGuard";
@@ -198,13 +199,26 @@ async function resolveTurnExternalMcp(
       ),
       AbortSignal.timeout(1_000),
     );
+    const proposalBuilt = await withExternalMcpAbort(
+      buildWordPressProposalToolset({
+        scope,
+        actorUserId: input.actorUserId,
+        entryPoint: input.projectId ? "chat_project" : "chat_standalone",
+      }),
+      AbortSignal.timeout(1_000),
+    ).catch(() => ({ tools: {}, descriptors: [] }));
+    const combinedDescriptors = [
+      ...built.descriptors,
+      ...proposalBuilt.descriptors,
+    ];
+    const combinedTools = { ...built.tools, ...proposalBuilt.tools };
     const externalDescriptors = selectRequestedSamExternalCapabilities({
       request: input.userPrompt,
-      descriptors: built.descriptors,
+      descriptors: combinedDescriptors,
       allowedSkillTools,
     }).filter((cap) => !input.baseToolNames.includes(cap.name));
     const externalTools = Object.fromEntries(
-      externalDescriptors.map((cap) => [cap.name, built.tools[cap.name]]),
+      externalDescriptors.map((cap) => [cap.name, combinedTools[cap.name]]),
     );
     return {
       externalTools,

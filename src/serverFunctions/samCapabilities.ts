@@ -9,10 +9,14 @@ import {
   rotateExternalMcpCredentialSchema,
   saveScopedExternalMcpConnectionSchema,
   setExternalMcpConnectionEnabledSchema,
+  setExternalMcpExecutionModeSchema,
   setExternalMcpToolGrantSchema,
+  wordPressApproveProposalSchema,
   wordPressConnectionRefSchema,
+  wordPressProposalRefSchema,
   wordPressReadInspectInputSchema,
 } from "@/shared/samExternalMcp";
+import { wpProposeMutationInputSchema } from "@/shared/samWordPressWriteInputs";
 import {
   disconnectScopedExternalMcpConnection,
   discardScopedExternalMcpLegacyQuarantine,
@@ -26,13 +30,21 @@ import {
   rotateScopedExternalMcpCredential,
   saveScopedExternalMcpConnection,
   setScopedExternalMcpConnectionEnabled,
+  setScopedExternalMcpExecutionMode,
   setScopedExternalMcpToolGrant,
   testScopedExternalMcpConnection,
 } from "@/server/features/sam/mcp/samExternalMcpCapabilitiesHandler";
 
 import {
+  approveWordPressProposal,
+  cancelWordPressProposal,
+  executeWordPressProposal,
   getWordPressSiteCapabilities,
   inspectWordPressReadPreview,
+  listWordPressProposals,
+  proposeWordPressMutation,
+  reconcileWordPressProposal,
+  rejectWordPressProposal,
   verifyWordPressSiteIdentity,
 } from "@/server/features/sam/wordpress/samWordPressCapabilitiesHandler";
 
@@ -164,4 +176,58 @@ export const inspectWordPressReadPreviewFn = createServerFn({ method: "POST" })
   .validator(wordPressReadInspectInputSchema)
   .handler(async ({ data, context }) =>
     inspectWordPressReadPreview(context, data),
+  );
+
+export const setExternalMcpExecutionModeFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(setExternalMcpExecutionModeSchema)
+  .handler(async ({ data, context }) =>
+    setScopedExternalMcpExecutionMode(context, data),
+  );
+
+export const listWordPressProposalsFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressConnectionRefSchema)
+  .handler(async ({ data, context }) => listWordPressProposals(context, data));
+
+export const proposeWordPressMutationFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(
+    wordPressConnectionRefSchema.extend({
+      proposal: wpProposeMutationInputSchema,
+    }),
+  )
+  .handler(async ({ data, context }) =>
+    proposeWordPressMutation(context, data),
+  );
+
+export const approveWordPressProposalFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressApproveProposalSchema)
+  .handler(async ({ data, context }) =>
+    approveWordPressProposal(context, data),
+  );
+
+export const rejectWordPressProposalFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressProposalRefSchema)
+  .handler(async ({ data, context }) => rejectWordPressProposal(context, data));
+
+export const cancelWordPressProposalFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressProposalRefSchema)
+  .handler(async ({ data, context }) => cancelWordPressProposal(context, data));
+
+export const executeWordPressProposalFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressProposalRefSchema)
+  .handler(async ({ data, context }) =>
+    executeWordPressProposal(context, data),
+  );
+
+export const reconcileWordPressProposalFn = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(wordPressProposalRefSchema)
+  .handler(async ({ data, context }) =>
+    reconcileWordPressProposal(context, data),
   );

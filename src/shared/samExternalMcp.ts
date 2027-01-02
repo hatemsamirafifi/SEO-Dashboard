@@ -203,9 +203,28 @@ export const setExternalMcpToolGrantSchema = z.strictObject({
   scope: externalMcpScopeInputSchema,
   connectionId: z.string().trim().min(1).max(120),
   toolId: z.string().trim().min(1).max(160),
-  effect: z.enum(["allow_read", "deny"]),
+  effect: z.enum(["allow_read", "allow_write_with_approval", "deny"]),
   schemaFingerprint: z.string().trim().min(16).max(128),
 });
+
+export const setExternalMcpExecutionModeSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  executionMode: z.enum(["analysis_only", "approval_required"]),
+});
+
+export const wordPressProposalRefSchema = z.strictObject({
+  scope: externalMcpScopeInputSchema,
+  connectionId: z.string().trim().min(1).max(120),
+  approvalId: z.string().trim().min(1).max(120),
+  decisionNote: z.string().trim().max(500).optional(),
+});
+
+export const wordPressApproveProposalSchema = wordPressProposalRefSchema.extend(
+  {
+    expectedPayloadHash: z.string().regex(/^[a-f0-9]{64}$/),
+  },
+);
 
 export const listExternalMcpActivitySchema = z.strictObject({
   scope: externalMcpScopeInputSchema,

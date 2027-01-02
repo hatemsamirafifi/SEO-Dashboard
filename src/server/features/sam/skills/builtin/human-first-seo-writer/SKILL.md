@@ -334,6 +334,6 @@ Return these exact 13 clearly numbered sections in the reply language:
 12. Editorial quality report
 13. Data limitations (missing WordPress/GSC/GA4/paid SEO providers, unmeasured metrics, and manual publishing notice)
 
-WordPress integration is strictly read-only. Do not create drafts, update content or metadata, edit Elementor, schedule posts, or auto-publish.
+Optional WordPress handoff (Approval Mode only): when an authorized `/openseo-mcp/v1/write` WordPress connection is active in `approval_required` mode, you may submit the finished article as a **proposal** via `wp_propose_draft_post` or `wp_propose_draft_page` for explicit human review. You can never approve, execute, schedule, delete, modify published posts, edit Elementor layouts, or auto-publish.
 
 **Do NOT automatically publish** the article to any website or CMS.

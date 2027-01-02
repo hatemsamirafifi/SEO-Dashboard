@@ -9,7 +9,10 @@ import {
   readRuntimeExternalMcpEgressEnv,
   resolveExternalMcpEgressPolicy,
 } from "./samExternalMcpEgress";
-import { isExternalMcpConnectionReadTool } from "./samExternalMcpReadPolicy";
+import {
+  isExternalMcpConnectionReadTool,
+  isOpenSeoWordPressMutatingTool,
+} from "./samExternalMcpReadPolicy";
 import {
   createExternalMcpHandlerDeps,
   toExternalMcpActionError,
@@ -191,10 +194,14 @@ export async function listScopedExternalMcpTools(
             ? tool.sideEffectHint
             : "unknown",
         isReadEligible: isExternalMcpConnectionReadTool(tool, connection),
+        isWriteEligible: isOpenSeoWordPressMutatingTool(tool, connection),
         schemaFingerprint: tool.schemaFingerprint,
         catalogVersion: tool.catalogVersion,
         grantEffect:
-          grant && (grant.effect === "allow_read" || grant.effect === "deny")
+          grant &&
+          (grant.effect === "allow_read" ||
+            grant.effect === "allow_write_with_approval" ||
+            grant.effect === "deny")
             ? grant.effect
             : null,
         grantMatchesSchema:
@@ -219,7 +226,7 @@ export async function setScopedExternalMcpToolGrant(
     scope: ExternalMcpScopeInput;
     connectionId: string;
     toolId: string;
-    effect: "allow_read" | "deny";
+    effect: "allow_read" | "allow_write_with_approval" | "deny";
     schemaFingerprint: string;
   },
   deps?: ExternalMcpCapabilitiesDeps,
@@ -247,13 +254,24 @@ export async function setScopedExternalMcpToolGrant(
     ) {
       throw new ExternalMcpClientError("PERMISSION_DENIED");
     }
+    if (
+      input.effect === "allow_write_with_approval" &&
+      !isOpenSeoWordPressMutatingTool(tool, connection)
+    ) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
     const row = await repo.setToolGrant({
       ...ref,
       grant: {
         id: crypto.randomUUID(),
         toolId: tool.id,
         effect: input.effect,
-        riskClass: input.effect === "allow_read" ? "read" : "unknown",
+        riskClass:
+          input.effect === "allow_read"
+            ? "read"
+            : input.effect === "allow_write_with_approval"
+              ? "write_draft_approval"
+              : "unknown",
         schemaFingerprint: tool.schemaFingerprint,
         grantedByUserId: actor.userId,
         grantedAt: new Date().toISOString(),
@@ -348,6 +366,41 @@ export async function disconnectScopedExternalMcpConnection(
       connectionId: input.connectionId,
       actorUserId: actor.userId,
     });
+    return {
+      ok: true as const,
+      connection: toExternalMcpPublicConnection(updated),
+    };
+  } catch (error) {
+    return toExternalMcpActionError(error);
+  }
+}
+
+export async function setScopedExternalMcpExecutionMode(
+  actor: ExternalMcpActorContext,
+  input: {
+    scope: ExternalMcpScopeInput;
+    connectionId: string;
+    executionMode: "analysis_only" | "approval_required";
+  },
+  deps?: ExternalMcpCapabilitiesDeps,
+) {
+  const { repo } = createExternalMcpHandlerDeps(deps);
+  const scope = toExternalMcpScope(actor, input.scope);
+  try {
+    await repo.assertAuthorizedScope(scope, actor.userId);
+    if (
+      input.executionMode !== "analysis_only" &&
+      input.executionMode !== "approval_required"
+    ) {
+      throw new ExternalMcpClientError("PERMISSION_DENIED");
+    }
+    const updated = await repo.setExecutionMode({
+      scope,
+      connectionId: input.connectionId,
+      executionMode: input.executionMode,
+      now: new Date().toISOString(),
+    });
+    if (!updated) throw new ExternalMcpClientError("PERMISSION_DENIED");
     return {
       ok: true as const,
       connection: toExternalMcpPublicConnection(updated),

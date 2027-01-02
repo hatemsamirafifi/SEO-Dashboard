@@ -14,9 +14,10 @@ import {
 import {
   buildWordPressMcpEndpointUrl,
   getWordPressSiteUrlFromEndpoint,
-  wordPressPermalinkModeSchema,
   type WordPressPermalinkMode,
+  type WordPressServerChannel,
 } from "@/shared/samWordPressEndpoint";
+import { SamWordPressEndpointFields } from "./SamWordPressEndpointFields";
 import { SamExternalMcpConnectionCard } from "./SamExternalMcpConnectionCard";
 import {
   buildCredentialPayload,
@@ -35,6 +36,7 @@ export function SamExternalMcpPanel({
   const [siteUrl, setSiteUrl] = useState("");
   const [permalinkMode, setPermalinkMode] =
     useState<WordPressPermalinkMode>("pretty");
+  const [wpChannel, setWpChannel] = useState<WordPressServerChannel>("read");
   const [name, setName] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
   const [costClass, setCostClass] = useState<ExternalMcpCostClass>("unknown");
@@ -46,14 +48,18 @@ export function SamExternalMcpPanel({
   const scopeKey = externalMcpScopeQueryKey(scope);
 
   const siteEndpoint = siteUrl
-    ? buildWordPressMcpEndpointUrl(siteUrl, permalinkMode)
+    ? buildWordPressMcpEndpointUrl(siteUrl, permalinkMode, wpChannel)
     : null;
   const validEndpoint =
     kind === "generic_mcp" ||
     getWordPressSiteUrlFromEndpoint(endpointUrl.trim()) !== null;
 
-  function updateWordPressEndpoint(url: string, mode: WordPressPermalinkMode) {
-    const built = buildWordPressMcpEndpointUrl(url, mode);
+  function updateWordPressEndpoint(
+    url: string,
+    mode: WordPressPermalinkMode,
+    channel: WordPressServerChannel = wpChannel,
+  ) {
+    const built = buildWordPressMcpEndpointUrl(url, mode, channel);
     setEndpointUrl(built.ok ? built.endpointUrl : "");
   }
 
@@ -185,49 +191,24 @@ export function SamExternalMcpPanel({
           />
         </label>
         {kind === "wordpress" ? (
-          <>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-medium">WordPress site URL</span>
-              <input
-                className="input input-sm input-bordered"
-                dir="ltr"
-                placeholder="https://example.com/blog"
-                value={siteUrl}
-                aria-invalid={siteEndpoint?.ok === false}
-                onChange={(event) => {
-                  setSiteUrl(event.target.value);
-                  updateWordPressEndpoint(event.target.value, permalinkMode);
-                }}
-              />
-              {siteEndpoint?.ok === false ? (
-                <span role="alert" className="text-error">
-                  {siteEndpoint.error}
-                </span>
-              ) : null}
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-medium">Permalink mode</span>
-              <select
-                className="select select-sm select-bordered"
-                dir="ltr"
-                value={permalinkMode}
-                onChange={(event) => {
-                  const mode = wordPressPermalinkModeSchema.parse(
-                    event.target.value,
-                  );
-                  setPermalinkMode(mode);
-                  updateWordPressEndpoint(siteUrl, mode);
-                }}
-              >
-                <option value="pretty">
-                  Pretty /wp-json/openseo-mcp/v1/mcp
-                </option>
-                <option value="plain">
-                  Plain /?rest_route=/openseo-mcp/v1/mcp
-                </option>
-              </select>
-            </label>
-          </>
+          <SamWordPressEndpointFields
+            siteUrl={siteUrl}
+            siteEndpoint={siteEndpoint}
+            wpChannel={wpChannel}
+            permalinkMode={permalinkMode}
+            onSiteUrlChange={(nextUrl) => {
+              setSiteUrl(nextUrl);
+              updateWordPressEndpoint(nextUrl, permalinkMode);
+            }}
+            onChannelChange={(nextChannel) => {
+              setWpChannel(nextChannel);
+              updateWordPressEndpoint(siteUrl, permalinkMode, nextChannel);
+            }}
+            onPermalinkChange={(nextMode) => {
+              setPermalinkMode(nextMode);
+              updateWordPressEndpoint(siteUrl, nextMode, wpChannel);
+            }}
+          />
         ) : null}
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-medium">HTTPS MCP endpoint</span>
@@ -354,7 +335,8 @@ function WordPressSetupChecklist() {
         </li>
         <li>
           Create a dedicated user with the <code>openseo_seo_reader</code> role
-          and zero editorial write permissions.
+          (read-only) or <code>openseo_draft_writer</code> role (draft-only
+          writes with approval; zero publish/delete/admin permissions).
         </li>
         <li>Generate an Application Password for that user.</li>
         <li>
