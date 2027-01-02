@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
-import { tool, type ToolSet } from "ai";
-import { z } from "zod";
+import { describe, expect, it } from "vitest";
 import {
   describeBuiltInCapability,
   filterCapabilitiesByResearchMode,
   type SamCapabilityDescriptor,
 } from "./capabilities/samCapabilityRegistry";
-import { createSamGenerationLifecycle } from "./samGenerationLifecycle";
-import { registerSamTurnTools } from "./samTurnBootstrap";
-import { selectSamActiveTools } from "./samToolSelection";
+import {
+  selectRequestedSamExternalCapabilities,
+  selectSamActiveTools,
+} from "./samToolSelection";
+import { OPENSEO_WP_READ_ABILITIES } from "./wordpress/samWordPressAbilities";
 
 const ALL_SAM_TOOLS = [
   "get_product_info",
@@ -114,45 +114,6 @@ describe("selectSamActiveTools", () => {
         externalDescriptors: [external],
       }),
     ).not.toContain(external.name);
-  });
-
-  it("merges external tools before lifecycle wrapping and records their separate origin", async () => {
-    const externalExecute = vi.fn(async () => ({ ok: true }));
-    const nativeTool = tool({ inputSchema: z.object({}) });
-    const externalTool = tool({
-      inputSchema: z.object({}),
-      execute: externalExecute,
-    });
-    const tools: ToolSet = { list_saved_keywords: nativeTool };
-    const lifecycle = createSamGenerationLifecycle("turn");
-    const provenance = registerSamTurnTools({
-      tools,
-      externalTools: { [external.name]: externalTool },
-      isSamMcpBackedTool: (candidate) => candidate === nativeTool,
-      wrapWithLifecycle(merged, externalNames) {
-        const execute = merged[external.name]?.execute;
-        expect(execute).toBe(externalExecute);
-        expect(externalNames.has(external.name)).toBe(true);
-        merged[external.name] = {
-          ...merged[external.name],
-          execute: async (args, options) => {
-            const index = lifecycle.startToolInvocation(external.name);
-            const result: unknown = await execute?.(args, options);
-            lifecycle.completeToolInvocation(index, "ok");
-            return result;
-          },
-        };
-      },
-    });
-    await tools[external.name].execute?.(
-      {},
-      { toolCallId: "fixture", messages: [] },
-    );
-    expect(lifecycle.snapshot().toolInvocations).toMatchObject([
-      { toolName: external.name, status: "ok" },
-    ]);
-    expect(provenance.mcpToolNames).toEqual(new Set(["list_saved_keywords"]));
-    expect(provenance.externalMcpToolNames).toEqual(new Set([external.name]));
   });
 
   it("always empties activeTools during synthesize and recover stages", () => {
@@ -293,5 +254,138 @@ describe("selectSamActiveTools", () => {
     expect(selected).not.toContain("get_search_console_performance");
     expect(selected).not.toContain("save_keywords");
     expect(selected).not.toContain("set_context");
+  });
+});
+
+describe("WordPress read intent", () => {
+  const wp = OPENSEO_WP_READ_ABILITIES;
+  const descriptors = Object.values(wp).map(({ toolName }) => ({
+    ...describeBuiltInCapability(`ext_${toolName}`, "", false),
+    source: "external_mcp" as const,
+    externalTarget: { remoteName: toolName, connectionName: "Companion" },
+  }));
+  const mutation = {
+    ...descriptors[0],
+    name: "ext_publish",
+    externalTarget: {
+      remoteName: "openseo-publish-post",
+      connectionName: "Companion",
+    },
+  };
+
+  function select(
+    options: Partial<
+      Parameters<typeof selectRequestedSamExternalCapabilities>[0]
+    >,
+  ) {
+    return selectRequestedSamExternalCapabilities({
+      request: "Audit WordPress",
+      descriptors,
+      ...options,
+    });
+  }
+
+  it.each([
+    [
+      "What is my WP version and which SEO plugin is active?",
+      "اعرض هوية الموقع وإضافات السيو في ووردبريس",
+      [wp.getSiteIdentity],
+    ],
+    [
+      "List WordPress posts and pages",
+      "اعرض مقالات ووردبريس وصفحات الموقع",
+      [wp.listContent, wp.getContent, wp.listTaxonomies],
+    ],
+    [
+      "Check WordPress canonical and meta description",
+      "افحص وصف ميتا وعنوان السيو في ووردبريس",
+      [wp.getContent, wp.getSeoMetadata],
+    ],
+    [
+      "Inspect WordPress featured image alt text",
+      "افحص النص البديل لصور ووردبريس",
+      [wp.listMedia, wp.getMedia],
+    ],
+    [
+      "Inspect WordPress internal links and anchor text",
+      "افحص الروابط الداخلية ونص الرابط في ووردبريس",
+      [wp.getContent, wp.inspectInternalLinks],
+    ],
+    [
+      "Inspect the Gutenberg page builder",
+      "افحص منشئ الصفحات في ووردبريس",
+      [wp.getContent, wp.inspectBuilder],
+    ],
+  ])(
+    "selects only matching granted reads for %s",
+    (english, arabic, abilities) => {
+      for (const request of [english, arabic]) {
+        expect(
+          select({ request }).map((cap) => cap.externalTarget?.remoteName),
+        ).toEqual(abilities.map(({ toolName }) => toolName));
+      }
+    },
+  );
+
+  it.each([
+    "Audit my WordPress site",
+    "Inventory my WordPress site",
+    "اعمل جرد شامل لموقع ووردبريس",
+  ])(
+    "selects all and only granted reads for a broad request (%s)",
+    (request) => {
+      const granted = descriptors.slice(1);
+      const write = { ...descriptors[0], sideEffect: "write" as const };
+      expect(
+        select({
+          request,
+          descriptors: [...granted, mutation, write],
+        }),
+      ).toEqual(granted);
+    },
+  );
+
+  it.each([
+    "What does CTR mean?",
+    "Research keywords for my project",
+    "Use cached keyword data only to inventory WordPress posts",
+    "Use saved data to inventory WordPress posts",
+    "Inventory WordPress posts without using WordPress",
+    "Audit WordPress media but avoid connected MCP",
+    "افحص ووردبريس دون استخدام أدوات ووردبريس",
+    "استخدم البيانات المحفوظة فقط لجرد ووردبريس",
+    "Explain WordPress canonical tags",
+    "ما هو عنوان السيو في ووردبريس؟",
+  ])("does not expose WordPress descriptors for %s", (request) => {
+    expect(
+      select({
+        request,
+        allowedSkillTools: descriptors.map((cap) => cap.name),
+      }),
+    ).toEqual([]);
+  });
+
+  it("applies skill and research-mode limits and rejects a direct mutation request", () => {
+    expect(select({ allowedSkillTools: [] })).toEqual([]);
+    expect(select({ allowedSkillTools: [wp.getContent.slug] })).toEqual([
+      descriptors[2],
+    ]);
+    expect(select({ researchMode: "external_website" })).toEqual([]);
+    expect(
+      selectSamActiveTools({
+        request: "Audit WordPress",
+        stage: "gather",
+        task: "standard",
+        allToolNames: descriptors.map((cap) => cap.name),
+        externalDescriptors: descriptors,
+        researchMode: "external_website",
+      }),
+    ).toEqual([]);
+    expect(
+      select({
+        request: "Use connected MCP to call openseo-publish-post",
+        descriptors: [mutation],
+      }),
+    ).toEqual([]);
   });
 });

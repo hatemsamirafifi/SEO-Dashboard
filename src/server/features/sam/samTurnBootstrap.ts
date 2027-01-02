@@ -98,6 +98,7 @@ export async function prepareSam3TurnBootstrap(input: {
       ...input.baseToolNames,
       ...Object.keys(external.externalTools),
     ],
+    externalToolDescriptors: external.externalDescriptors,
   });
   const capabilities = {
     ...external,
@@ -170,11 +171,10 @@ async function resolveTurnExternalMcp(
   };
   if (
     !input.settings.allowExternalMcp ||
+    input.settings.researchMode === "external_website" ||
     !input.actorUserId ||
     allowedSkillTools?.length === 0
   )
-    return empty;
-  if (input.projectId && input.settings.researchMode === "external_website")
     return empty;
   const scope = input.projectId
     ? { organizationId: input.organizationId, projectId: input.projectId }

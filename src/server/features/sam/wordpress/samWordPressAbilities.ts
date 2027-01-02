@@ -23,6 +23,12 @@ export const OPENSEO_WP_READ_ABILITIES = {
 export type WordPressReadAbility =
   (typeof OPENSEO_WP_READ_ABILITIES)[keyof typeof OPENSEO_WP_READ_ABILITIES];
 
+export function getWordPressReadAbility(name: string | undefined) {
+  return Object.values(OPENSEO_WP_READ_ABILITIES).find(
+    (ability) => name === ability.toolName || name === ability.slug,
+  );
+}
+
 export function matchesWordPressReadAbility(
   tool: { remoteName: string; abilitySlug: string | null },
   ability: WordPressReadAbility,

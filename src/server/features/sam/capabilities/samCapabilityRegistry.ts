@@ -237,7 +237,10 @@ export function filterCapabilitiesByResearchMode(
   return descriptors.filter((cap) => {
     if (cap.availability !== "available") return false;
     if (cap.name === "whoami") return false;
-    if (cap.source === "external_mcp" && options?.allowExternalMcp === false) {
+    if (
+      cap.source === "external_mcp" &&
+      (mode === "external_website" || options?.allowExternalMcp === false)
+    ) {
       return false;
     }
     if (mode === "external_website" && cap.projectDependency) {
