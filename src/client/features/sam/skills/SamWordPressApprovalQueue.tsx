@@ -16,6 +16,7 @@ import {
 } from "@/shared/samExternalMcp";
 import type { WordPressPublicApproval } from "@/shared/samWordPressWriteInputs";
 import { SamWordPressApprovalDiff } from "./SamWordPressApprovalDiff";
+import { SamWordPressProposalForm } from "./SamWordPressProposalForm";
 
 const statusBadge: Record<WordPressPublicApproval["status"], string> = {
   pending: "badge-warning",
@@ -158,6 +159,13 @@ export function SamWordPressApprovalQueue({
           <span>{statusMessage}</span>
         </div>
       ) : null}
+
+      <SamWordPressProposalForm
+        scope={scope}
+        connectionId={connection.id}
+        onCreated={() => void invalidate()}
+        onStatusMessage={setStatusMessage}
+      />
 
       {proposalsQuery.data?.ok === false ? (
         <p role="alert" className="text-error">

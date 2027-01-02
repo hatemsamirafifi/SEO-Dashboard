@@ -3,7 +3,7 @@ Tags: seo, mcp, abilities
 Requires at least: 6.9
 Tested up to: 6.9.4
 Requires PHP: 8.0
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -39,6 +39,9 @@ and strips both OpenSEO capabilities from WordPress roles. Administrators manage
 capability grants made directly to user accounts. Site content is preserved.
 
 == Changelog ==
+
+= 1.1.0 =
+* Added separate openseo-write-v1 server (/openseo-mcp/v1/write), least-privilege openseo_draft_writer role, durable receipt table, concurrency tokens, 8 draft-only write/SEO/link/receipt abilities, Yoast/Rank Math draft write+readback adapters, and Elementor mutation guard. Existing openseo_seo_reader role remains strictly read-only on upgrade.
 
 = 1.0.0 =
 * Added the reader role, permission checks, ability category, and dedicated MCP server wiring.

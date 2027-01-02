@@ -24,6 +24,13 @@ import { createGatewayServer } from "../docker/sam-mcp-gateway/server.mjs";
 const READER_USER = "openseo_reader_e2e";
 const READER_PASS = `wp-e2e-${crypto.randomBytes(12).toString("hex")}`;
 const EXPECTED_BASIC = `Basic ${Buffer.from(`${READER_USER}:${READER_PASS}`, "utf8").toString("base64")}`;
+const WRITER_USER = "openseo_writer_e2e";
+const WRITER_PASS = `wp-e2e-w-${crypto.randomBytes(12).toString("hex")}`;
+const EXPECTED_WRITER_BASIC = `Basic ${Buffer.from(`${WRITER_USER}:${WRITER_PASS}`, "utf8").toString("base64")}`;
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
 
 function generateCerts(dir) {
   const caKey = path.join(dir, "ca.key");
@@ -182,8 +189,300 @@ const TOOL_DEFS = [
   },
 ];
 
-function buildPayload(siteUrl, toolName, args) {
-  const core = { contract_version: "1.0.0" };
+const WRITE_TOOL_DEFS = [
+  {
+    name: "openseo-create-draft-post",
+    description: "Create a WordPress draft post.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idempotency_key: { type: "string" },
+        title: { type: "string" },
+        content: { type: "string" },
+        excerpt: { type: "string" },
+        slug: { type: "string" },
+        seo_metadata: { type: "object" },
+      },
+      required: ["idempotency_key", "title", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-create-draft-page",
+    description: "Create a WordPress draft page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idempotency_key: { type: "string" },
+        title: { type: "string" },
+        content: { type: "string" },
+        excerpt: { type: "string" },
+        slug: { type: "string" },
+        seo_metadata: { type: "object" },
+      },
+      required: ["idempotency_key", "title", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-get-draft-state",
+    description: "Read current draft state and concurrency token.",
+    inputSchema: {
+      type: "object",
+      properties: { post_id: { type: "integer" } },
+      required: ["post_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-update-draft-content",
+    description: "Update authorized draft content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idempotency_key: { type: "string" },
+        post_id: { type: "integer" },
+        expected_concurrency_token: { type: "string" },
+        title: { type: "string" },
+        content: { type: "string" },
+        excerpt: { type: "string" },
+        slug: { type: "string" },
+        targeted_replacements: { type: "array" },
+      },
+      required: ["idempotency_key", "post_id", "expected_concurrency_token"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-patch-draft-seo-metadata",
+    description: "Patch supported SEO metadata on a draft.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idempotency_key: { type: "string" },
+        post_id: { type: "integer" },
+        expected_concurrency_token: { type: "string" },
+        seo_plugin: { type: "string" },
+        patch: { type: "object" },
+      },
+      required: [
+        "idempotency_key",
+        "post_id",
+        "expected_concurrency_token",
+        "seo_plugin",
+        "patch",
+      ],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-apply-draft-internal-links",
+    description: "Apply internal link changes to a draft.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idempotency_key: { type: "string" },
+        post_id: { type: "integer" },
+        expected_concurrency_token: { type: "string" },
+        operations: { type: "array" },
+      },
+      required: [
+        "idempotency_key",
+        "post_id",
+        "expected_concurrency_token",
+        "operations",
+      ],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-get-mutation-receipt",
+    description: "Get mutation receipt by idempotency key.",
+    inputSchema: {
+      type: "object",
+      properties: { idempotency_key: { type: "string" } },
+      required: ["idempotency_key"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "openseo-list-mutation-receipts",
+    description: "List mutation receipts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        page: { type: "integer" },
+        per_page: { type: "integer" },
+      },
+      additionalProperties: false,
+    },
+  },
+];
+
+function createFixtureStore() {
+  let nextPostId = 101;
+  let nextReceiptId = 1;
+  const posts = new Map();
+  posts.set(6, {
+    id: 6,
+    post_type: "post",
+    status: "publish",
+    title: "E2E English Gutenberg Guide",
+    content: "<p>E2E English Gutenberg Guide</p>",
+    builder: "gutenberg",
+    is_elementor_managed: false,
+    seo: {
+      seo_title: "E2E Yoast Title | دليل السيو",
+      meta_description: "E2E Yoast meta description.",
+      canonical_url: null,
+      robots: ["index", "follow"],
+    },
+    version: 1,
+  });
+  posts.set(7, {
+    id: 7,
+    post_type: "post",
+    status: "publish",
+    title: "دليل تحسين محركات البحث للموقع",
+    content: "<p>دليل تحسين محركات البحث للموقع</p>",
+    builder: "gutenberg",
+    is_elementor_managed: false,
+    seo: {},
+    version: 1,
+  });
+  posts.set(10, {
+    id: 10,
+    post_type: "page",
+    status: "publish",
+    title: "Elementor Landing Page",
+    content: "<p>Elementor content</p>",
+    builder: "elementor",
+    is_elementor_managed: true,
+    seo: {},
+    version: 1,
+  });
+  const receipts = new Map();
+
+  function tokenFor(post) {
+    const contentHash = sha256(
+      JSON.stringify([post.title, post.content, post.version]),
+    );
+    const seoHash = sha256(JSON.stringify(post.seo ?? {}));
+    const builderHash = sha256(
+      JSON.stringify([post.builder, post.is_elementor_managed]),
+    );
+    return {
+      content_sha256: contentHash,
+      taxonomies_sha256: sha256("[]"),
+      seo_sha256: seoHash,
+      builder_sha256: builderHash,
+      concurrency_token: sha256(
+        `${post.id}|${post.status}|${contentHash}|${seoHash}|${builderHash}`,
+      ),
+    };
+  }
+
+  function draftState(post) {
+    const tokens = tokenFor(post);
+    const mutable = post.status === "draft" && !post.is_elementor_managed;
+    return {
+      contract_version: "1.1.0",
+      post_id: post.id,
+      post_type: post.post_type,
+      post_status: post.status,
+      post_author: 42,
+      post_modified_gmt: "2027-01-02T12:00:00Z",
+      latest_revision_id: post.version,
+      builder: {
+        post_id: post.id,
+        builder: post.builder,
+        is_elementor_managed: post.is_elementor_managed,
+        safe_for_generic_content_edit: !post.is_elementor_managed,
+      },
+      ...tokens,
+      mutable_in_phase3: mutable,
+      proposal_only: !mutable,
+    };
+  }
+
+  function saveReceipt(
+    idempotencyKey,
+    abilitySlug,
+    targetPostId,
+    resultPostId,
+    args,
+    beforeToken,
+    afterToken,
+  ) {
+    const rec = {
+      receipt_id: nextReceiptId++,
+      blog_id: 1,
+      idempotency_key: idempotencyKey,
+      actor_user_id: 42,
+      ability_slug: abilitySlug,
+      target_post_id: targetPostId,
+      result_post_id: resultPostId,
+      payload_hash: sha256(JSON.stringify(args)),
+      status: "succeeded",
+      before_concurrency_token: beforeToken,
+      after_concurrency_token: afterToken,
+      error_code: null,
+      receipt: { post_id: resultPostId, status: "draft" },
+      created_at: new Date().toISOString(),
+      completed_at: new Date().toISOString(),
+    };
+    receipts.set(idempotencyKey, rec);
+    return rec;
+  }
+
+  return {
+    posts,
+    receipts,
+    draftState,
+    tokenFor,
+    saveReceipt,
+    createDraft(postType, args) {
+      const id = nextPostId++;
+      const seo = {};
+      const patch = args?.seo_metadata?.patch;
+      if (patch && typeof patch === "object") {
+        for (const [k, v] of Object.entries(patch)) {
+          if (v?.action === "set") seo[k] = v.value;
+          if (v?.action === "clear") seo[k] = null;
+        }
+      }
+      const post = {
+        id,
+        post_type: postType,
+        status: "draft",
+        title: String(args.title ?? ""),
+        content: String(args.content ?? ""),
+        builder: "gutenberg",
+        is_elementor_managed: false,
+        seo,
+        version: 1,
+      };
+      posts.set(id, post);
+      return post;
+    },
+    bumpDraft(postId) {
+      const post = posts.get(Number(postId));
+      if (!post) return null;
+      post.version += 1;
+      post.content = `${post.content} <!-- external edit v${post.version} -->`;
+      return draftState(post);
+    },
+  };
+}
+
+function buildPayload(
+  siteUrl,
+  toolName,
+  args,
+  isWriteServer = false,
+  store = null,
+) {
+  const core = { contract_version: isWriteServer ? "1.1.0" : "1.0.0" };
   const untrusted = { untrusted_fields: ["title", "content_raw"] };
   const postEn = {
     id: 6,
@@ -293,10 +592,19 @@ function buildPayload(siteUrl, toolName, args) {
           { post_type: "post", label: "Posts", public: true, readable: true },
           { post_type: "page", label: "Pages", public: true, readable: true },
         ],
-        current_user_scopes: { read_public: true, read_private: false },
-        available_abilities: TOOL_DEFS.map((t) =>
-          t.name.replace("openseo-", "openseo/"),
-        ),
+        current_user_scopes: isWriteServer
+          ? {
+              read_public: true,
+              read_private: false,
+              create_draft: true,
+              edit_draft: true,
+              edit_draft_seo: true,
+            }
+          : { read_public: true, read_private: false },
+        available_abilities: (isWriteServer
+          ? [...TOOL_DEFS, ...WRITE_TOOL_DEFS]
+          : TOOL_DEFS
+        ).map((t) => t.name.replace("openseo-", "openseo/")),
       };
     case "openseo-list-content":
       return {
@@ -309,7 +617,22 @@ function buildPayload(siteUrl, toolName, args) {
         items: [postEn, postAr],
       };
     case "openseo-get-content": {
-      const target = args?.post_id === 7 ? postAr : postEn;
+      const pid = Number(args?.post_id ?? 6);
+      const stored = store?.posts.get(pid);
+      const target =
+        pid === 7
+          ? postAr
+          : stored && pid >= 100
+            ? {
+                ...postEn,
+                id: stored.id,
+                post_type: stored.post_type,
+                status: stored.status,
+                title: stored.title,
+                slug: `draft-${stored.id}`,
+                url: `${siteUrl}/?p=${stored.id}`,
+              }
+            : postEn;
       return {
         ...core,
         ...untrusted,
@@ -394,31 +717,207 @@ function buildPayload(siteUrl, toolName, args) {
         warnings: [],
       };
     }
-    case "openseo-inspect-builder":
-      return { ...core, ...builderEl };
+    case "openseo-inspect-builder": {
+      const pid = Number(args?.post_id ?? 10);
+      const stored = store?.posts.get(pid);
+      const isEl = stored ? stored.is_elementor_managed : pid === 10;
+      if (isEl) return { ...core, ...builderEl, post_id: pid };
+      return {
+        ...core,
+        post_id: pid,
+        builder: "gutenberg",
+        is_elementor_managed: false,
+        elementor: {
+          detected: false,
+          edit_mode: null,
+          version: null,
+          has_data: false,
+          widget_count: null,
+          element_types: [],
+        },
+        gutenberg: {
+          has_blocks: true,
+          block_count: 1,
+          block_names: ["core/paragraph"],
+          unknown_block_names: [],
+        },
+        safe_for_generic_content_edit: true,
+        limitations: [],
+        content_format_notes: "Inspection reports stored structure only.",
+      };
+    }
     default:
       return { ...core, ...untrusted };
   }
+}
+
+function handleWriteTool(store, toolName, args) {
+  const errorReply = (code, message) => ({
+    isError: true,
+    structuredContent: { code, message },
+    content: [{ type: "text", text: JSON.stringify({ code, message }) }],
+  });
+  const okReply = (payload) => ({
+    isError: false,
+    structuredContent: payload,
+    content: [{ type: "text", text: JSON.stringify(payload) }],
+  });
+
+  if (toolName === "openseo-get-draft-state") {
+    const post = store.posts.get(Number(args.post_id));
+    if (!post) return errorReply("openseo_not_found", "Post not found");
+    return okReply(store.draftState(post));
+  }
+  if (toolName === "openseo-get-mutation-receipt") {
+    const rec = store.receipts.get(String(args.idempotency_key ?? "")) ?? null;
+    return okReply({
+      contract_version: "1.1.0",
+      found: Boolean(rec),
+      receipt: rec,
+    });
+  }
+  if (toolName === "openseo-list-mutation-receipts") {
+    const items = [...store.receipts.values()];
+    return okReply({
+      contract_version: "1.1.0",
+      page: Number(args.page ?? 1),
+      per_page: Number(args.per_page ?? 20),
+      items,
+    });
+  }
+
+  const key = String(args.idempotency_key ?? "");
+  const existing = key ? store.receipts.get(key) : null;
+  if (existing) {
+    return okReply({
+      contract_version: "1.1.0",
+      replayed: true,
+      post_id: existing.result_post_id,
+      status: "draft",
+      before_concurrency_token: existing.before_concurrency_token,
+      after_concurrency_token: existing.after_concurrency_token,
+      readback_verified: true,
+      idempotency_key: key,
+      receipt: existing,
+    });
+  }
+
+  if (
+    toolName === "openseo-create-draft-post" ||
+    toolName === "openseo-create-draft-page"
+  ) {
+    const postType = toolName === "openseo-create-draft-page" ? "page" : "post";
+    const abilitySlug =
+      postType === "page"
+        ? "openseo/create-draft-page"
+        : "openseo/create-draft-post";
+    const post = store.createDraft(postType, args);
+    const afterToken = store.tokenFor(post).concurrency_token;
+    const rec = store.saveReceipt(
+      key,
+      abilitySlug,
+      null,
+      post.id,
+      args,
+      null,
+      afterToken,
+    );
+    return okReply({
+      contract_version: "1.1.0",
+      replayed: false,
+      post_id: post.id,
+      status: "draft",
+      before_concurrency_token: null,
+      after_concurrency_token: afterToken,
+      readback_verified: true,
+      idempotency_key: key,
+      receipt: rec,
+    });
+  }
+
+  const post = store.posts.get(Number(args.post_id));
+  if (!post) return errorReply("openseo_not_found", "Post not found");
+  if (post.is_elementor_managed) {
+    return errorReply(
+      "openseo_elementor_protected",
+      "Elementor-managed objects cannot be mutated.",
+    );
+  }
+  if (post.status !== "draft") {
+    return errorReply(
+      "openseo_published_mutation_forbidden",
+      "Only draft objects may be mutated in Phase 3.",
+    );
+  }
+  const currentToken = store.tokenFor(post).concurrency_token;
+  if (args.expected_concurrency_token !== currentToken) {
+    return errorReply(
+      "openseo_revision_conflict",
+      "Concurrency token mismatch: draft changed in WordPress.",
+    );
+  }
+
+  if (toolName === "openseo-update-draft-content") {
+    if (args.title) post.title = String(args.title);
+    if (args.content) post.content = String(args.content);
+  } else if (toolName === "openseo-patch-draft-seo-metadata") {
+    for (const [k, v] of Object.entries(args.patch ?? {})) {
+      if (v?.action === "set") post.seo[k] = v.value;
+      if (v?.action === "clear") post.seo[k] = null;
+    }
+  } else if (toolName === "openseo-apply-draft-internal-links") {
+    post.content = `${post.content} <!-- links:${JSON.stringify(args.operations ?? [])} -->`;
+  }
+  post.version += 1;
+  const afterToken = store.tokenFor(post).concurrency_token;
+  const rec = store.saveReceipt(
+    key,
+    toolName.replace("openseo-", "openseo/"),
+    post.id,
+    post.id,
+    args,
+    currentToken,
+    afterToken,
+  );
+  return okReply({
+    contract_version: "1.1.0",
+    replayed: false,
+    post_id: post.id,
+    status: "draft",
+    before_concurrency_token: currentToken,
+    after_concurrency_token: afterToken,
+    readback_verified: true,
+    idempotency_key: key,
+    receipt: rec,
+  });
 }
 
 export async function startE2eWordPressFixture() {
   const certDir = fs.mkdtempSync(path.join(os.tmpdir(), "openseo-e2e-wp-"));
   const certs = generateCerts(certDir);
   const gatewayToken = crypto.randomBytes(24).toString("hex");
+  const store = createFixtureStore();
   let siteUrl = "";
 
   const wpServer = https.createServer(
     { key: certs.key, cert: certs.cert },
     (req, res) => {
-      if (
-        !req.url?.startsWith("/wp-json/openseo-mcp/v1/mcp") &&
-        !req.url?.startsWith("/?rest_route=/openseo-mcp/v1/mcp")
-      ) {
+      const isReadRoute =
+        req.url?.startsWith("/wp-json/openseo-mcp/v1/mcp") ||
+        req.url?.startsWith("/?rest_route=/openseo-mcp/v1/mcp");
+      const isWriteRoute =
+        req.url?.startsWith("/wp-json/openseo-mcp/v1/write") ||
+        req.url?.startsWith("/?rest_route=/openseo-mcp/v1/write");
+      if (!isReadRoute && !isWriteRoute) {
         res.writeHead(404);
         res.end();
         return;
       }
-      if (req.headers.authorization !== EXPECTED_BASIC) {
+      const allowed = isWriteRoute
+        ? req.headers.authorization === EXPECTED_WRITER_BASIC
+        : req.headers.authorization === EXPECTED_BASIC ||
+          req.headers.authorization === EXPECTED_WRITER_BASIC;
+      if (!allowed) {
         res.writeHead(401, { "content-type": "application/json" });
         res.end(JSON.stringify({ code: "unauthorized" }));
         return;
@@ -437,7 +936,9 @@ export async function startE2eWordPressFixture() {
         const reply = (result) => {
           res.writeHead(200, {
             "content-type": "application/json",
-            "mcp-session-id": "e2e-wp-session-1",
+            "mcp-session-id": isWriteRoute
+              ? "e2e-wp-write-session-1"
+              : "e2e-wp-session-1",
             "mcp-protocol-version": "2025-03-26",
           });
           res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }));
@@ -446,19 +947,52 @@ export async function startE2eWordPressFixture() {
           reply({
             protocolVersion: "2025-03-26",
             capabilities: { tools: {} },
-            serverInfo: { name: "openseo-read-v1", version: "1.0.0" },
+            serverInfo: {
+              name: isWriteRoute ? "openseo-write-v1" : "openseo-read-v1",
+              version: isWriteRoute ? "1.1.0" : "1.0.0",
+            },
           });
         } else if (msg.method === "notifications/initialized") {
           res.writeHead(202);
           res.end();
         } else if (msg.method === "tools/list") {
-          reply({ tools: TOOL_DEFS });
+          reply({
+            tools: isWriteRoute
+              ? [...TOOL_DEFS, ...WRITE_TOOL_DEFS]
+              : TOOL_DEFS,
+          });
         } else if (msg.method === "tools/call") {
+          const toolName = msg.params?.name;
+          const toolArgs = msg.params?.arguments ?? {};
+          if (
+            isWriteRoute &&
+            WRITE_TOOL_DEFS.some((t) => t.name === toolName)
+          ) {
+            reply(handleWriteTool(store, toolName, toolArgs));
+            return;
+          }
           const payload = buildPayload(
             siteUrl,
-            msg.params?.name,
-            msg.params?.arguments ?? {},
+            toolName,
+            toolArgs,
+            isWriteRoute,
+            store,
           );
+          if (toolName === "openseo-get-seo-metadata") {
+            const p = store.posts.get(Number(toolArgs.post_id ?? 6));
+            if (p?.seo) {
+              for (const [k, val] of Object.entries(p.seo)) {
+                if (payload.fields[k]) {
+                  payload.fields[k] = {
+                    value: val,
+                    source: val === null ? "inherited" : "explicit",
+                    provenance: val === null ? "default" : `_yoast_wpseo_${k}`,
+                    read_only: !isWriteRoute,
+                  };
+                }
+              }
+            }
+          }
           reply({
             isError: false,
             structuredContent: payload,
@@ -496,6 +1030,13 @@ export async function startE2eWordPressFixture() {
       });
       return;
     }
+    if (req.method === "POST" && req.url?.startsWith("/bump-draft/")) {
+      const postId = Number(req.url.split("/").pop());
+      const state = store.bumpDraft(postId);
+      res.writeHead(state ? 200 : 404, { "content-type": "application/json" });
+      res.end(JSON.stringify(state ?? { error: "not_found" }));
+      return;
+    }
     res.writeHead(404);
     res.end();
   });
@@ -510,6 +1051,8 @@ export async function startE2eWordPressFixture() {
         siteUrl,
         username: READER_USER,
         appPassword: READER_PASS,
+        writerUsername: WRITER_USER,
+        writerAppPassword: WRITER_PASS,
         controlUrl,
       }),
       { mode: 0o600 },
