@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- keeps normalized external MCP and approval schema definitions together for SQLite/PG parity */
 import { sql } from "drizzle-orm";
 import {
   check,

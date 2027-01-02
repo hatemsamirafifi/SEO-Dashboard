@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- keeps WordPress identity verification, capability mapping, and read helpers together */
 import type { z } from "zod";
 import type { ExternalMcpErrorCode } from "@/shared/samExternalMcp";
 import {
