@@ -10,7 +10,7 @@ declare( strict_types=1 );
 
 namespace {
 	define( 'ABSPATH', __DIR__ . '/' );
-	define( 'OPENSEO_WP_COMPANION_VERSION', '1.1.0' );
+	define( 'OPENSEO_WP_COMPANION_VERSION', '1.1.1' );
 	define( 'OPENSEO_WP_COMPANION_CONTRACT_VERSION', '1.1.0' );
 	define( 'WPSEO_VERSION', '28.0' );
 
@@ -100,6 +100,8 @@ namespace {
 	function set_post_thumbnail( int $id, int $media_id ): bool { $GLOBALS['post_meta'][ $id ]['_thumbnail_id'] = $media_id; return true; }
 	function delete_post_thumbnail( int $id ): bool { unset( $GLOBALS['post_meta'][ $id ]['_thumbnail_id'] ); return true; }
 	function clean_post_cache( int $id ): void {}
+	function wp_cache_delete( int|string $key, string $group = '' ): bool { return true; }
+	function apply_filters( string $hook, mixed $value ): mixed { return $value; }
 	function do_action( string $hook, ...$args ): void { if ( 'save_post' === $hook ) { ++$GLOBALS['save_post_hits']; } }
 	function home_url( string $path = '/' ): string { return 'https://example.test' . $path; }
 	function get_permalink( object $post ): string { return 'https://example.test/' . ( $post->post_name ?: '?p=' . $post->ID ); }
@@ -500,6 +502,56 @@ namespace OpenSEO\WordPressCompanion {
 		expect_same( true, Permissions::can_access_write_mcp_server() instanceof \WP_Error );
 		$GLOBALS['multisite']  = false;
 		$GLOBALS['user_blogs'] = array( 1 );
+	} );
+
+	run_test( 'Native WP _edit_lock blocks mutations and non-transactional storage fails closed', static function () use ( $writer_caps ): void {
+		$GLOBALS['user_caps'] = $writer_caps;
+		$GLOBALS['posts'][800] = new \WP_Post( 800, 'post', 'draft', post_title: 'Locked Draft', post_author: 7, post_content: '<p>Locked body with anchor text.</p>' );
+		$tok = Concurrency::compute_token( $GLOBALS['posts'][800] );
+
+		// Simulate another WP Admin user (ID 1) actively editing this draft.
+		update_post_meta( 800, '_edit_lock', time() . ':1' );
+		$state = call_write( 'get-draft-state', array( 'post_id' => 800 ) );
+		expect_same( true, $state['native_editor_lock_active'] );
+		expect_same( false, $state['mutable_in_phase3'] );
+
+		$blocked_content = call_write( 'update-draft-content', array(
+			'idempotency_key'            => 'key-editor-lock-cnt-1',
+			'post_id'                    => 800,
+			'expected_concurrency_token' => $tok,
+			'title'                      => 'Should Fail',
+		) );
+		expect_same( true, $blocked_content instanceof \WP_Error );
+		expect_same( 'openseo_editor_lock_active', $blocked_content->code );
+
+		$blocked_seo = call_write( 'patch-draft-seo-metadata', array(
+			'idempotency_key'            => 'key-editor-lock-seo-1',
+			'post_id'                    => 800,
+			'expected_concurrency_token' => $tok,
+			'seo_plugin'                 => 'wordpress-seo',
+			'patch'                      => array( 'seo_title' => array( 'action' => 'set', 'value' => 'Blocked' ) ),
+		) );
+		expect_same( true, $blocked_seo instanceof \WP_Error );
+		expect_same( 'openseo_editor_lock_active', $blocked_seo->code );
+
+		// Own expired lock does not block.
+		update_post_meta( 800, '_edit_lock', ( time() - 300 ) . ':1' );
+		$unlocked = call_write( 'get-draft-state', array( 'post_id' => 800 ) );
+		expect_same( false, $unlocked['native_editor_lock_active'] );
+
+		// Non-transactional storage engine fails closed.
+		Concurrency::set_test_transactional_storage_override( false );
+		$blocked_engine = call_write( 'update-draft-content', array(
+			'idempotency_key'            => 'key-non-innodb-deny-1',
+			'post_id'                    => 800,
+			'expected_concurrency_token' => $tok,
+			'title'                      => 'Should Fail Engine',
+		) );
+		Concurrency::set_test_transactional_storage_override( null );
+		expect_same( true, $blocked_engine instanceof \WP_Error );
+		expect_same( 'openseo_non_transactional_storage', $blocked_engine->code );
+		expect_same( 'Locked Draft', $GLOBALS['posts'][800]->post_title );
+		delete_post_meta( 800, '_edit_lock' );
 	} );
 
 	echo "$passed passed, $failed failed\n";

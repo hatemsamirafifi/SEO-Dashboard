@@ -160,7 +160,7 @@ final class Seo_Adapter_Manager {
 	 * @param array<string, mixed> $patch
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function patch_post( object $post, string $seo_plugin, array $patch ): array|\WP_Error {
+	public static function patch_post( object $post, string $seo_plugin, array $patch, bool $dispatch_save_post = true ): array|\WP_Error {
 		$validated = self::validate_patch( $seo_plugin, $patch );
 		if ( $validated instanceof \WP_Error ) {
 			return $validated;
@@ -169,8 +169,8 @@ final class Seo_Adapter_Manager {
 		$id     = (int) $post->ID;
 		$before = self::inspect_post( $post, false );
 		$status = 'wordpress-seo' === $seo_plugin
-			? Yoast_Adapter::patch_post( $id, $validated )
-			: RankMath_Adapter::patch_post( $id, $validated );
+			? Yoast_Adapter::patch_post( $id, $validated, $dispatch_save_post )
+			: RankMath_Adapter::patch_post( $id, $validated, $dispatch_save_post );
 		if ( $status instanceof \WP_Error ) {
 			return $status;
 		}

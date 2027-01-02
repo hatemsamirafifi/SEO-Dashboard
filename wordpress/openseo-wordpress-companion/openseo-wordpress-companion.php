@@ -2,7 +2,7 @@
 /**
  * Plugin Name: OpenSEO WordPress Companion
  * Description: Scoped read-only and approval-controlled draft-write WordPress MCP companion for OpenSEO.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Requires at least: 6.9
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
@@ -18,9 +18,9 @@ namespace OpenSEO\WordPressCompanion;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OPENSEO_WP_COMPANION_VERSION', '1.1.0' );
+define( 'OPENSEO_WP_COMPANION_VERSION', '1.1.1' );
 define( 'OPENSEO_WP_COMPANION_CONTRACT_VERSION', '1.1.0' );
-define( 'OPENSEO_WP_COMPANION_DB_VERSION', '1.1.0' );
+define( 'OPENSEO_WP_COMPANION_DB_VERSION', '1.1.1' );
 define( 'OPENSEO_WP_COMPANION_MIN_WP', '6.9' );
 define( 'OPENSEO_WP_COMPANION_MIN_PHP', '8.0' );
 define( 'OPENSEO_WP_COMPANION_SERVER_ID', 'openseo-read-v1' );

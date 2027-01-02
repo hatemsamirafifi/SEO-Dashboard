@@ -3,7 +3,7 @@ Tags: seo, mcp, abilities
 Requires at least: 6.9
 Tested up to: 6.9.4
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -39,6 +39,9 @@ and strips both OpenSEO capabilities from WordPress roles. Administrators manage
 capability grants made directly to user accounts. Site content is preserved.
 
 == Changelog ==
+
+= 1.1.1 =
+* Upgraded draft mutation concurrency to atomic InnoDB transactions (`START TRANSACTION` + `FOR UPDATE` row and gap locks on `posts`, `postmeta`, and `term_relationships`), InnoDB engine verification (fail-closed on non-transactional tables), post-lock cache flushing, native WordPress `_edit_lock` protection, post-write invariant verification before commit, and deferred post-commit `save_post` dispatch. Verified all 10 Yoast SEO 28.0 and Rank Math 1.0.285 writable fields live.
 
 = 1.1.0 =
 * Added separate openseo-write-v1 server (/openseo-mcp/v1/write), least-privilege openseo_draft_writer role, durable receipt table, concurrency tokens, 8 draft-only write/SEO/link/receipt abilities, Yoast/Rank Math draft write+readback adapters, and Elementor mutation guard. Existing openseo_seo_reader role remains strictly read-only on upgrade.

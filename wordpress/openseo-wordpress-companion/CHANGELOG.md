@@ -2,6 +2,12 @@
 
 All notable changes to the OpenSEO WordPress Companion plugin are documented here.
 
+## [1.1.1] - 2027-01-02
+
+### Security & Concurrency
+- Upgraded draft mutation concurrency in `Concurrency::with_atomic_post_transaction()` to combine MySQL `GET_LOCK`, InnoDB engine verification (fail-closed `openseo_non_transactional_storage`), explicit `START TRANSACTION` with `SELECT ... FOR UPDATE` row/gap locks across `posts`, `postmeta`, and `term_relationships`, post-lock cache flushing, native WordPress `_edit_lock` detection (`openseo_editor_lock_active`), post-write invariant re-check before `COMMIT`, and deferred post-commit `save_post` dispatch.
+- Added `native_editor_lock_active` to `openseo/get-draft-state` responses.
+
 ## [1.1.0] - 2027-01-02
 
 ### Added

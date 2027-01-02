@@ -407,7 +407,9 @@ final class Write_Abilities {
 		$snapshot = Concurrency::snapshot( $post );
 		$is_draft = 'draft' === $post->post_status;
 		$managed  = ! empty( $snapshot['builder']['is_elementor_managed'] );
+		$locked   = ! empty( $snapshot['native_editor_lock_active'] );
 		$mutable  = $is_draft
+			&& ! $locked
 			&& Permissions::is_writable_post_type( (string) $post->post_type )
 			&& ! $managed
 			&& ( true === Permissions::can_edit_draft( $post ) || true === Permissions::can_edit_draft_seo( $post ) );
@@ -432,9 +434,9 @@ final class Write_Abilities {
 			return array( 'replayed' => true, 'receipt' => $replay['receipt'] ) + ( is_array( $replay['receipt']['receipt'] ?? null ) ? $replay['receipt']['receipt'] : array() );
 		}
 
-		return Concurrency::with_post_lock(
+		return Concurrency::with_atomic_post_transaction(
 			$post_id,
-			static function () use ( $post_id, $key, $token, $input, $payload_hash ): array|\WP_Error {
+			static function ( callable $defer_post_commit ) use ( $post_id, $key, $token, $input, $payload_hash ): array|\WP_Error {
 				$post = get_post( $post_id );
 				if ( ! $post ) {
 					return self::error( 'openseo_not_found', 'Draft was not found.', 404 );
@@ -507,9 +509,7 @@ final class Write_Abilities {
 
 				$updated = wp_update_post( wp_slash( $postarr ), true );
 				if ( $updated instanceof \WP_Error || (int) $updated <= 0 ) {
-					$code = $updated instanceof \WP_Error ? $updated->get_error_code() : 'openseo_update_failed';
-					Receipt_Store::complete_failure( $key, $code );
-					return self::error( $code, 'Failed to update draft.', 500 );
+					return self::error( $updated instanceof \WP_Error ? $updated->get_error_code() : 'openseo_update_failed', 'Failed to update draft.', 500 );
 				}
 
 				if ( isset( $validated_refs['tag_ids'] ) ) {
@@ -523,22 +523,33 @@ final class Write_Abilities {
 					}
 				}
 
-				if ( function_exists( 'clean_post_cache' ) ) {
-					clean_post_cache( $post_id );
-				}
+				Concurrency::flush_post_caches( $post_id );
 				$after_post = get_post( $post_id );
-				$after      = $after_post ? Concurrency::snapshot( $after_post ) : null;
-				$response   = array(
+				if ( ! $after_post || 'draft' !== $after_post->post_status ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Draft status invariant failed after update; transaction rolled back.', 409 );
+				}
+				$after = Concurrency::snapshot( $after_post );
+				if ( ! empty( $after['builder']['is_elementor_managed'] ) ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Builder ownership invariant failed after update; transaction rolled back.', 409 );
+				}
+				$response = array(
 					'replayed'                 => false,
 					'post_id'                  => $post_id,
-					'status'                   => $after_post ? (string) $after_post->post_status : 'unknown',
+					'status'                   => (string) $after_post->post_status,
 					'before_concurrency_token' => $before['concurrency_token'],
-					'after_concurrency_token'  => $after ? $after['concurrency_token'] : null,
-					'readback_verified'        => $after_post && 'draft' === $after_post->post_status,
+					'after_concurrency_token'  => $after['concurrency_token'],
+					'readback_verified'        => true,
 					'idempotency_key'          => $key,
 				);
-				Receipt_Store::complete_success( $key, $post_id, $after ? (string) $after['concurrency_token'] : null, $response );
+				Receipt_Store::complete_success( $key, $post_id, (string) $after['concurrency_token'], $response );
 				$response['receipt'] = Receipt_Store::get_by_key_for_actor( $key, get_current_user_id() );
+				$defer_post_commit(
+					static function () use ( $post_id ): void {
+						if ( function_exists( 'do_action' ) ) {
+							do_action( 'save_post', $post_id, get_post( $post_id ), true );
+						}
+					}
+				);
 				return $response;
 			}
 		);
@@ -564,9 +575,9 @@ final class Write_Abilities {
 			return array( 'replayed' => true, 'receipt' => $replay['receipt'] ) + ( is_array( $replay['receipt']['receipt'] ?? null ) ? $replay['receipt']['receipt'] : array() );
 		}
 
-		return Concurrency::with_post_lock(
+		return Concurrency::with_atomic_post_transaction(
 			$post_id,
-			static function () use ( $post_id, $key, $token, $seo_plugin, $patch, $payload_hash ): array|\WP_Error {
+			static function ( callable $defer_post_commit ) use ( $post_id, $key, $token, $seo_plugin, $patch, $payload_hash ): array|\WP_Error {
 				$post = get_post( $post_id );
 				if ( ! $post ) {
 					return self::error( 'openseo_not_found', 'Draft was not found.', 404 );
@@ -598,24 +609,40 @@ final class Write_Abilities {
 					return array( 'replayed' => true, 'receipt' => $claim['receipt'] ) + ( is_array( $claim['receipt']['receipt'] ?? null ) ? $claim['receipt']['receipt'] : array() );
 				}
 
-				$result = Seo_Adapter_Manager::patch_post( $post, $seo_plugin, $patch );
+				$result = Seo_Adapter_Manager::patch_post( $post, $seo_plugin, $patch, false );
 				if ( $result instanceof \WP_Error ) {
-					Receipt_Store::complete_failure( $key, $result->get_error_code() );
 					return $result;
 				}
+				if ( empty( $result['readback_verified'] ) ) {
+					return self::error( 'openseo_readback_mismatch', 'SEO metadata readback did not match the approved patch; transaction rolled back.', 409 );
+				}
 
+				Concurrency::flush_post_caches( $post_id );
 				$after_post = get_post( $post_id );
-				$after      = $after_post ? Concurrency::snapshot( $after_post ) : null;
-				$response   = array(
+				if ( ! $after_post || 'draft' !== $after_post->post_status ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Draft status invariant failed after SEO patch; transaction rolled back.', 409 );
+				}
+				$after = Concurrency::snapshot( $after_post );
+				if ( ! empty( $after['builder']['is_elementor_managed'] ) ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Builder ownership invariant failed after SEO patch; transaction rolled back.', 409 );
+				}
+				$response = array(
 					'replayed'                 => false,
 					'post_id'                  => $post_id,
-					'status'                   => $after_post ? (string) $after_post->post_status : 'unknown',
+					'status'                   => (string) $after_post->post_status,
 					'before_concurrency_token' => $before['concurrency_token'],
-					'after_concurrency_token'  => $after ? $after['concurrency_token'] : null,
+					'after_concurrency_token'  => $after['concurrency_token'],
 					'idempotency_key'          => $key,
 				) + $result;
-				Receipt_Store::complete_success( $key, $post_id, $after ? (string) $after['concurrency_token'] : null, $response );
+				Receipt_Store::complete_success( $key, $post_id, (string) $after['concurrency_token'], $response );
 				$response['receipt'] = Receipt_Store::get_by_key_for_actor( $key, get_current_user_id() );
+				$defer_post_commit(
+					static function () use ( $post_id ): void {
+						if ( function_exists( 'do_action' ) ) {
+							do_action( 'save_post', $post_id, get_post( $post_id ), true );
+						}
+					}
+				);
 				return $response;
 			}
 		);
@@ -640,9 +667,9 @@ final class Write_Abilities {
 			return array( 'replayed' => true, 'receipt' => $replay['receipt'] ) + ( is_array( $replay['receipt']['receipt'] ?? null ) ? $replay['receipt']['receipt'] : array() );
 		}
 
-		return Concurrency::with_post_lock(
+		return Concurrency::with_atomic_post_transaction(
 			$post_id,
-			static function () use ( $post_id, $key, $token, $ops, $payload_hash ): array|\WP_Error {
+			static function ( callable $defer_post_commit ) use ( $post_id, $key, $token, $ops, $payload_hash ): array|\WP_Error {
 				$post = get_post( $post_id );
 				if ( ! $post ) {
 					return self::error( 'openseo_not_found', 'Draft was not found.', 404 );
@@ -737,30 +764,39 @@ final class Write_Abilities {
 					true
 				);
 				if ( $updated instanceof \WP_Error || (int) $updated <= 0 ) {
-					$code = $updated instanceof \WP_Error ? $updated->get_error_code() : 'openseo_update_failed';
-					Receipt_Store::complete_failure( $key, $code );
-					return self::error( $code, 'Failed to apply internal links.', 500 );
+					return self::error( $updated instanceof \WP_Error ? $updated->get_error_code() : 'openseo_update_failed', 'Failed to apply internal links.', 500 );
 				}
 
-				if ( function_exists( 'clean_post_cache' ) ) {
-					clean_post_cache( $post_id );
-				}
+				Concurrency::flush_post_caches( $post_id );
 				$after_post = get_post( $post_id );
-				$after      = $after_post ? Concurrency::snapshot( $after_post ) : null;
-				$inspection = $after_post ? Link_Inspector::inspect_post_links( $after_post, 100 ) : null;
+				if ( ! $after_post || 'draft' !== $after_post->post_status ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Draft status invariant failed after link update; transaction rolled back.', 409 );
+				}
+				$after = Concurrency::snapshot( $after_post );
+				if ( ! empty( $after['builder']['is_elementor_managed'] ) ) {
+					return self::error( 'openseo_post_write_invariant_failed', 'Builder ownership invariant failed after link update; transaction rolled back.', 409 );
+				}
+				$inspection = Link_Inspector::inspect_post_links( $after_post, 100 );
 				$response   = array(
 					'replayed'                 => false,
 					'post_id'                  => $post_id,
-					'status'                   => $after_post ? (string) $after_post->post_status : 'unknown',
+					'status'                   => (string) $after_post->post_status,
 					'applied_operations'       => $applied,
 					'before_concurrency_token' => $before['concurrency_token'],
-					'after_concurrency_token'  => $after ? $after['concurrency_token'] : null,
+					'after_concurrency_token'  => $after['concurrency_token'],
 					'link_inspection'          => $inspection,
-					'readback_verified'        => $after_post && 'draft' === $after_post->post_status,
+					'readback_verified'        => true,
 					'idempotency_key'          => $key,
 				);
-				Receipt_Store::complete_success( $key, $post_id, $after ? (string) $after['concurrency_token'] : null, $response );
+				Receipt_Store::complete_success( $key, $post_id, (string) $after['concurrency_token'], $response );
 				$response['receipt'] = Receipt_Store::get_by_key_for_actor( $key, get_current_user_id() );
+				$defer_post_commit(
+					static function () use ( $post_id ): void {
+						if ( function_exists( 'do_action' ) ) {
+							do_action( 'save_post', $post_id, get_post( $post_id ), true );
+						}
+					}
+				);
 				return $response;
 			}
 		);

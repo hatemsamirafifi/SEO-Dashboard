@@ -59,7 +59,7 @@ final class RankMath_Adapter {
 	 * @param array<string, array{action: string, value?: mixed}> $patch
 	 * @return true|\WP_Error
 	 */
-	public static function patch_post( int $id, array $patch ): bool|\WP_Error {
+	public static function patch_post( int $id, array $patch, bool $dispatch_save_post = true ): bool|\WP_Error {
 		foreach ( $patch as $field => $op ) {
 			if ( 'robots' === $field ) {
 				if ( 'clear' === $op['action'] ) {
@@ -96,7 +96,7 @@ final class RankMath_Adapter {
 		if ( function_exists( 'clean_post_cache' ) ) {
 			clean_post_cache( $id );
 		}
-		if ( function_exists( 'do_action' ) ) {
+		if ( $dispatch_save_post && function_exists( 'do_action' ) ) {
 			do_action( 'save_post', $id, get_post( $id ), true );
 		}
 		return true;
